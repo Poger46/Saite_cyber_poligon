@@ -80,7 +80,25 @@ export async function checkBids({db,request,company,invite}) {
   const decisions=await Promise.all([confirm(billed.preview,200),confirm(billed.preview,200)]);
   assert.deepEqual(decisions[0],decisions[1]);assert.equal(await submitted(),1);assert.equal(await reserve(a),101n);
   console.log('PASS reconfirm upkeep: invoice 6, free 149 -> 143, cash 244; duplicate confirmation reserves 101 once; 249 refused');
+  const prepared=async(org,lot,amount)=>{
+    const input={requestId:randomUUID(),lotId:lot,amount:String(amount)};
+    const quote=await request('/wave1/bids',{...input,action:'bid-preview'},org.token);
+    return {input,quote,submit:(status)=>request('/wave1/bids',{...input,action:'bid',forecastToken:quote.forecastToken},org.token,status)};
+  };
+  const lower=await prepared(c,l.id,111),higher=await prepared(c,l.id,125);
+  assert.equal(lower.quote.market.minimum,'111');
   await offer(b,l.id,115);assert.equal(await reserve(b),115n);
+  const moved=await lower.submit(409);
+  assert.deepEqual([moved.error.code,moved.market.minimum,moved.market.price,moved.market.leader],['BID_RANGE','116','115',b.id]);
+  const valid=await higher.submit(409);
+  assert.deepEqual([valid.error.code,valid.preview.market.minimum,valid.preview.amount],['BID_PREVIEW_CHANGED','116','125']);
+  assert.equal(await reserve(c),0n);
+  assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=ANY($1)',[[lower.input.requestId,higher.input.requestId]])).n,0);
+  const revised=await prepared(c,l.id,116);
+  assert.equal(revised.quote.market.minimum,'116');assert.equal(await reserve(c),0n);
+  await revised.submit(200);assert.equal(await reserve(c),116n);assert.equal(await reserve(b),0n);
+  console.log('PASS same lot repriced: 111 -> minimum 116 after leader 115; legal 125 needs fresh review; only confirmed 116 reserved');
+
   const race=await Promise.all([offer(c,l.id,120,[200,409]),offer(b,l.id,120,[200,409])]);
   assert.equal(race.filter(x=>x.error?.code==='BID_RANGE').length,1);
   assert.equal((await one("SELECT count(*)::int AS n FROM wave1_bids WHERE lot=$1 AND amount=120",[l.id])).n,1);
@@ -92,7 +110,16 @@ export async function checkBids({db,request,company,invite}) {
   await offer(a,l.id,161,409);assert.equal(await reserve(a),101n);
   console.log('PASS AU outbid and concurrent bids: 200 -> 100 on remaining lot; 110 -> 115; one equal bid accepted; final 160');
   const buyerCash=await cash(b),sellerCash=await cash(seller);
+  const late=await prepared(c,l.id,161);
   await jump(Number(l.closes_ms)+20);
+  const closed=await late.submit(409);
+  const winnerName=(await one('SELECT name FROM corporations WHERE id=$1',[b.id])).name;
+  assert.equal(closed.error.code,'LOT_CLOSED');
+  assert.deepEqual(closed.lotResult,{id:l.id,status:'sold',winner:b.id,winnerName,price:'160'});
+  assert.deepEqual((await late.submit(409)).lotResult,closed.lotResult);
+  assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=$1',[late.input.requestId])).n,0);
+  assert.equal(await reserve(c),0n);
+  console.log('PASS same lot sold: stale 161 receives winner and final price 160; repeat leaves losing reserve at zero');
   await Promise.all([b.me(),seller.me(),a.me()]);
   const deal=await one('SELECT * FROM wave1_auction_lots WHERE id=$1',[l.id]);
   assert.deepEqual([deal.status,deal.leader,deal.price,deal.debt_status,Number(deal.debt_due)-Number(deal.transferred_ms)],['sold',b.id,'160','pending',H]);
@@ -139,5 +166,13 @@ export async function checkBids({db,request,company,invite}) {
   await jump(Number(other.closes_ms)+H+20);const insolvent=await a.me();
   assert.equal(insolvent.online,false);assert.equal(insolvent.debt,10);assert.ok(insolvent.auction.caseId);
   assert.equal((await one('SELECT debt_status FROM wave1_auction_lots WHERE id=$1',[other.id])).debt_status,'overdue');
+  const capped=(await action(a,'publish',{caseId:insolvent.auction.caseId})).lotId;
+  const terms=await one('SELECT min_bid,max_bid FROM wave1_auction_lots WHERE id=$1',[capped]);
+  const beforeCap=await prepared(b,capped,terms.min_bid);
+  await offer(c,capped,terms.max_bid);
+  const ceiling=await beforeCap.submit(409);
+  assert.deepEqual([ceiling.error.code,ceiling.market.minimum,ceiling.market.price],['BID_RANGE',null,terms.max_bid]);
+  assert.equal(await reserve(b),0n);assert.equal(await reserve(c),BigInt(terms.max_bid));
+  console.log('PASS same lot ceiling: price '+terms.max_bid+', no higher bid, no new reserve');
   console.log('PASS AU sale and inherited debt: 3 server IDs, 7 data with full buyer warehouse, 160 to seller, 10 due at +1h once; overdue buyer retains debt');
 }

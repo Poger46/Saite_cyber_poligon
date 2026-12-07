@@ -1,4 +1,4 @@
-import {placeReviewedBid} from './bid-warning.mjs';
+import {placeAuctionBid} from './bid-warning.mjs';
 import { formatCredits } from "./credits.mjs";
 import { hackPayout, splitHackCredits } from "./hack-payout.mjs";
 import { createRefreshQueue, patchIncident, clientUUID, mergeProfile } from "./live-sync.mjs";
@@ -54,7 +54,7 @@ async function api(path, options = {}) {
   try {
     const response = await fetch(`/api/v1${path}`, { ...options, signal: controller.signal, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) { const error = new Error(data.error?.message || `HTTP ${response.status}`); error.status = response.status; error.code = data.error?.code; error.preview = data.preview; throw error; }
+    if (!response.ok) { const error = new Error(data.error?.message || `HTTP ${response.status}`); error.status = response.status; error.code = data.error?.code; error.preview = data.preview; error.market = data.market; error.lotResult = data.lotResult; throw error; }
     return data;
   } catch (error) {
     if (error.name === "AbortError") throw new Error("Сервер не ответил вовремя. Проверьте результат операции перед повторной отправкой.");
@@ -519,13 +519,16 @@ async function action(name, element) {
       const lot=state.wave.auction.lots.find(l=>l.id===id);
       if(!lot) return;
       const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
-      const amount=window.prompt('Ставка в кредитах · от '+minimum+' до '+lot.max_bid,String(minimum))?.trim();
-      if(!amount) return;
-      const input={requestId:clientUUID(),lotId:id,amount};
       const session=token;
-      const send=command=>api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,...command})});
-      if (!await placeReviewedBid(send,()=>token===session)) return;
-      await refresh(); notice('Ставка принята');
+      const sendForAmount=amount=>{
+        const input={requestId:clientUUID(),lotId:id,amount};
+        return command=>api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,...command})});
+      };
+      const accepted=await placeAuctionBid(String(minimum),lot.max_bid,sendForAmount,()=>token===session);
+      if(token===session) {
+        await refresh();
+        if(accepted) notice('Ставка принята');
+      }
       return;
     }
     if(['wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {

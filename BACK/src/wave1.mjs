@@ -64,9 +64,11 @@ export async function settle(c,id,options={}) {
       await settleCompany(c,entry.corporation_id,at);
     }
   }
-  if(options.offer && options.offer.action==='bid') {
-    const prior=(await c.query("SELECT leader FROM wave1_auction_lots WHERE id=$1 AND status='open'",[options.offer.lotId])).rows[0];
-    if(prior?.leader && prior.leader!==id) await settleCompany(c,prior.leader,now);
+  if(options.offer) {
+    const prior=(await c.query("SELECT leader,corporation_id,closes_ms FROM wave1_auction_lots WHERE id=$1 AND status='open'",[options.offer.lotId])).rows[0];
+    if(prior && !prior.leader && Number(prior.closes_ms)<=now && prior.corporation_id!==id)
+      await settleCompany(c,prior.corporation_id,now);
+    if(options.offer.action==='bid' && prior?.leader && prior.leader!==id) await settleCompany(c,prior.leader,now);
   }
   const raid=await trainingState(c,id);
   if(raid.target && options.actorId) await settleCompany(c,raid.target,now);

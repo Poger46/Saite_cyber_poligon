@@ -598,7 +598,7 @@ async function api(req, res, url) {
     const m=await membership(pool,player.id);
     if(!m) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
     const result=await tx(c=>settle(c,m.corporation_id,{offer,actorId:player.id,fail}));
-    return json(res,result.error?.code==='BID_PREVIEW_CHANGED'?409:200,result);
+    return json(res,result.error?409:200,result);
   }
   if(waveEnabled && path==='/api/v1/wave1/recovery' && method==='POST') {
     const data=await body(req);

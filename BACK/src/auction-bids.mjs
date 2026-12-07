@@ -20,11 +20,27 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
     if(old.actor!==actor||old.lot!==lotId||old.amount!==amount) fail(409,'REPLAY_CONFLICT','Ключ использован для другой ставки');
     return old.receipt;
   }
-  const lot=(await c.query('SELECT * FROM wave1_auction_lots WHERE id=$1 FOR UPDATE',[lotId])).rows[0];
-  if(!lot||lot.status!=='open'||Number(lot.closes_ms)<=now) fail(409,'LOT_CLOSED','Торги завершены');
+  const lot=(await c.query(`SELECT l.*,leader.name AS leader_name FROM wave1_auction_lots l
+    LEFT JOIN corporations leader ON leader.id=l.leader WHERE l.id=$1 FOR UPDATE OF l`,[lotId])).rows[0];
+  if(!lot) fail(409,'LOT_CLOSED','Лот недоступен');
+  if(lot.status!=='open') {
+    const sold=lot.status==='sold';
+    const message=sold?'Торги завершены. Победитель — '+lot.leader_name+'. Цена продажи '+lot.price+' кр.':
+      'Торги завершены без ставок. Серверы остались у продавца.';
+    return {error:{code:'LOT_CLOSED',message},lotResult:{id:lot.id,status:lot.status,
+      winner:sold?lot.leader:null,winnerName:sold?lot.leader_name:null,price:sold?lot.price:null}};
+  }
+  if(Number(lot.closes_ms)<=now) throw Error('Expired auction was not settled');
   if(lot.corporation_id===company) fail(409,'OWN_LOT','Своя компания не участвует в торгах по этому лоту');
   const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
-  if(proposed<minimum||proposed>BigInt(lot.max_bid)) fail(409,'BID_RANGE','Ставка вне доступного диапазона');
+  const ceiling=BigInt(lot.max_bid);
+  const market={leader:lot.leader,leaderName:lot.leader_name,price:lot.price,
+    minimum:minimum<=ceiling?String(minimum):null,maximum:lot.max_bid};
+  if(proposed<minimum||proposed>ceiling) {
+    const message=market.minimum?'Допустимая ставка от '+minimum+' до '+ceiling+' кр.':
+      'Достигнут потолок '+ceiling+' кр. Повысить ставку больше нельзя.';
+    return {error:{code:'BID_RANGE',message},market};
+  }
   const delta=proposed-(lot.leader===company?BigInt(lot.price):0n);
   const free=BigInt(row.credits)-BigInt(row.reserved_credits)-delta;
   if(free<0n) fail(409,'BID_FUNDS','Свободных кредитов недостаточно для ставки');
@@ -35,11 +51,11 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
     WHERE l.id=$2 OR (l.leader=$1 AND (l.status='open' OR l.debt_status='pending'))
     ORDER BY due,l.id`,[company,lotId])).rows;
   const forecast=forecastBidDebts(row,meters,now,free,liabilities);
-  const result={lotId,amount,free:String(free),now,existingCase:row.auction_case,existingDebt:String(row.debt),forecast};
+  const result={lotId,amount,market,free:String(free),now,existingCase:row.auction_case,existingDebt:String(row.debt),forecast};
   // A moving one-hour checkpoint changes its timestamp on every request.
   // Keep the actual due time for fixed events and compare the economic values of every point.
   const timeline=forecast.map(p=>({...p,at:p.at===now+hour && !p.debts.length && !p.missedBills.length ? '+1h' : p.at}));
-  const snapshot=[company,actor,requestId,lotId,amount,result.free,result.existingCase,result.existingDebt,timeline];
+  const snapshot=[company,actor,requestId,lotId,amount,market,result.free,result.existingCase,result.existingDebt,timeline];
   result.forecastToken=createHmac('sha256',config.tokenSecret).update(JSON.stringify(snapshot)).digest('hex');
   if(cmd.action==='bid-preview') return result;
   if(cmd.forecastToken!==result.forecastToken) {

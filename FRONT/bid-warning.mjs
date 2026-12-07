@@ -20,6 +20,11 @@ export function confirmBid(preview, previous=null) {
   const opening = preview.forecast.find(p => p.opensCase);
   const after = at => 'через ' + Math.ceil((at-preview.now)/60000) + ' игровых мин.';
   dialog.append(title);
+  if (preview.market) {
+    const market=preview.market;
+    const leader=market.leader ? 'Лидирует '+market.leaderName+' со ставкой '+market.price+' кр.' : 'Пока нет ставок.';
+    dialog.append(element('p', leader+' Минимальная ставка '+market.minimum+' кр.'));
+  }
   if (previous) {
     dialog.append(element('strong', 'Прогноз изменился. Для ставки требуется новое подтверждение.'));
     if (previous.free !== preview.free) dialog.append(element('p',
@@ -84,6 +89,31 @@ export async function placeReviewedBid(send, isCurrent) {
       if (error.code !== 'BID_PREVIEW_CHANGED' || !error.preview) throw error;
       previous=quote;
       quote=error.preview;
+    }
+  }
+  return false;
+}
+
+export async function placeAuctionBid(minimum, maximum, sendForAmount, isCurrent) {
+  let promptText='Ставка в кредитах · от '+minimum+' до '+maximum;
+  while(isCurrent()) {
+    const amount=window.prompt(promptText,minimum)?.trim();
+    if(!amount) return false;
+    try {
+      return await placeReviewedBid(sendForAmount(amount),isCurrent);
+    } catch(error) {
+      if(!isCurrent()) return false;
+      if(error.code==='LOT_CLOSED' && error.lotResult) {
+        window.alert(error.message);
+        return false;
+      }
+      if(error.code!=='BID_RANGE' || !error.market) throw error;
+      minimum=error.market.minimum;
+      if(minimum===null) {
+        window.alert(error.message);
+        return false;
+      }
+      promptText=error.message+' Введите сумму для нового прогноза.';
     }
   }
   return false;

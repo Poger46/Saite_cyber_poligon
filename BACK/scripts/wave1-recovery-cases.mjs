@@ -140,7 +140,16 @@ export async function checkRecovery({db,request,company,invite}) {
       const reader=await invite(outsider,'q'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
       assert.ok((await request('/me',null,reader)).wave.auction.lots.some(x=>x.id===lot.id));
       await recover('start',{node:ids.gpu},409);
+      const attempt={requestId:randomUUID(),lotId:lot.id,amount:lot.min_bid};
+      const preview=await request('/wave1/bids',{...attempt,action:'bid-preview'},reader);
       await jump(Number(lot.closes_ms)+20);
+      const closed=await request('/wave1/bids',{...attempt,action:'bid',forecastToken:preview.forecastToken},reader,409);
+      assert.equal(closed.error.code,'LOT_CLOSED');
+      assert.deepEqual(closed.lotResult,{id:lot.id,status:'unsold',winner:null,winnerName:null,price:null});
+      assert.equal((await one('SELECT reserved_credits FROM wave1_companies WHERE corporation_id=$1',[outsider.id])).reserved_credits,'0');
+      assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE lot=$1',[lot.id])).n,0);
+      assert.equal((await one('SELECT status FROM wave1_auction_lots WHERE id=$1',[lot.id])).status,'unsold');
+      console.log('PASS no-bid result: preview 40 then expiry, unsold, no winner, no price, reserve zero');
       state=await me();
       assert.equal((await one('SELECT status FROM wave1_auction_lots WHERE id=$1',[lot.id])).status,'unsold');
       assert.ok(!state.auction.lots.some(x=>x.id===lot.id));
