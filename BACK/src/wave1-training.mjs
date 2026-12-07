@@ -1,3 +1,4 @@
+import {memoryApprovals,memoryDataCost} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
 import {uuid} from './uuid.mjs';
 import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
@@ -88,7 +89,8 @@ export async function finishTraining(c,row,s,time) {
 async function dailyTaken(c,id,now) {
   return (await c.query("SELECT coalesce(sum(amount),0)::int n FROM wave1_training_events WHERE kind='TRANSFER' AND source_id IS NULL AND corporation_id=$1 AND game_ms>$2",[id,now-24*hour])).rows[0].n;
 }
-export async function trainingView(c,id,player,now,s) {
+export async function trainingView(c,row,player,now,s) {
+  const id=row.corporation_id;
   const ch=await character(c,player,now);
   const member=await waveMember(c,id,player);
   const game=s.game;
@@ -99,7 +101,12 @@ export async function trainingView(c,id,player,now,s) {
   const pending=canApprove?(await c.query(`SELECT r.id,p.display_name FROM wave1_memory_requests r
     JOIN corporation_memberships m ON m.id=r.membership_id JOIN players p ON p.id=m.player_id
     WHERE m.corporation_id=$1 AND m.status='ACTIVE' AND r.status='pending' ORDER BY r.created_at,r.id`,[id])).rows:[];
-  return {...ch,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+  const memoryBudget=canApprove?{
+    available:row.online && !row.storage_frozen && row.storage_status==='AVAILABLE'?row.stored_data:0,
+    requested:pending.length*memoryDataCost,unitCost:memoryDataCost
+  }:null;
+  const recentApprovals=member?await memoryApprovals(c,id,'company'):[];
+  return {...ch,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
     target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
     availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
@@ -132,13 +139,13 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
       const applicant=await character(c,request.player_id,now);
       if(applicant.memory) fail(409,'ALREADY_INSTALLED','Улучшение уже установлено');
       const available=await c.query("SELECT id FROM nodes WHERE id=$1 AND status='AVAILABLE' FOR UPDATE",[row.storage_id]);
-      if(!row.online || row.storage_frozen || !available.rowCount || row.stored_data<10)
+      if(!row.online || row.storage_frozen || !available.rowCount || row.stored_data<memoryDataCost)
         fail(409,'COMPANY_DATA_REQUIRED','Нужно 10 данных в доступном хранилище компании');
       if(!applicant.actions) fail(409,'NO_ACTIONS','У заявителя нет свободного действия');
       const debit=await c.query('UPDATE players SET personal_credits=personal_credits-300 WHERE id=$1 AND personal_credits>=300',[request.player_id]);
       if(!debit.rowCount) fail(409,'MEMORY_CREDITS','На личном счёте заявителя нужно 300 кредитов');
-      await withdraw(c,id,10);
-      await c.query('UPDATE wave1_companies SET stored_data=stored_data-10 WHERE corporation_id=$1',[id]);
+      await withdraw(c,id,memoryDataCost);
+      await c.query('UPDATE wave1_companies SET stored_data=stored_data-$2 WHERE corporation_id=$1',[id,memoryDataCost]);
       await c.query('UPDATE wave1_characters SET actions=actions-1,memory=true WHERE player_id=$1',[request.player_id]);
       await event(c,id,request.player_id,'MEMORY',now,300,300);
     }

@@ -57,7 +57,7 @@ export async function settle(c,id,options={}) {
 }
 
 async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDelivery=false}={}) {
-  const row = (await c.query(`SELECT w.*,c.credits FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id
+  const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
   if (newMode) {
@@ -132,7 +132,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
     await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data);
     return {ok:true};
   }
-  const training=actorId ? await trainingView(c,id,actorId,now,raid) : null;
+  const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   return {training,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }
 

@@ -1,3 +1,4 @@
+import {memoryApprovals} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
 import {waveEnabled, createCompany, issueInvitation, admit, settle,buySupport} from './wave1.mjs';
 import { activePayroll, awardComponents, payServerWork } from "./payroll.mjs";
@@ -294,7 +295,7 @@ async function state(player, compact = false) {
   const wave = waveEnabled && m ? await tx(c=>settle(c,m.corporation_id,{actorId:player.id})) : null;
   if (wave) m.credits=wave.credits;
   const corpId = m?.corporation_id;
-  const [members, nodes, incidents, rewards, invites, watchlist, transactions, resources, items, requests, gameSession, assignments, corporateRequests, proposals] = await Promise.all([
+  const [members, nodes, incidents, rewards, invites, watchlist, transactions, resources, items, requests, gameSession, assignments, corporateRequests, proposals, ownApprovals] = await Promise.all([
     corpId ? pool.query(`SELECT p.id,p.display_name,p.experience,m.role,m.joined_at,m.accountant,m.hack_credit_pct,m.hack_data_pct,m.purchase_pay,m.upgrade_pay,m.payroll_version,
       EXISTS(SELECT 1 FROM player_sessions s WHERE s.player_id=p.id AND s.revoked_at IS NULL AND s.expires_at>now() AND s.last_seen_at>now()-interval '2 minutes') online
       FROM corporation_memberships m JOIN players p ON p.id=m.player_id WHERE m.corporation_id=$1 AND m.status='ACTIVE' ORDER BY m.joined_at`, [corpId]) : { rows: [] },
@@ -325,9 +326,10 @@ async function state(player, compact = false) {
     currentGameSession(),
     pool.query("SELECT a.* FROM corporate_operation_assignments a JOIN incidents i ON i.id=a.incident_id WHERE a.player_id=$1 AND i.finished_at IS NULL",[player.id]),
     corpId&&["OWNER","OFFICER"].includes(m?.role)?pool.query("SELECT r.*,p.display_name FROM approval_requests r JOIN players p ON p.id=r.player_id WHERE r.corporation_id=$1 AND r.status='PENDING_CORPORATE' ORDER BY r.created_at",[corpId]):{rows:[]},
-    corpId?pool.query("SELECT q.*,p.display_name,n.name target_node_name FROM corporation_proposals q JOIN players p ON p.id=q.proposed_by_player_id LEFT JOIN nodes n ON n.id=q.target_node_id WHERE q.corporation_id=$1 ORDER BY q.created_at DESC LIMIT 50",[corpId]):{rows:[]}
+    corpId?pool.query("SELECT q.*,p.display_name,n.name target_node_name FROM corporation_proposals q JOIN players p ON p.id=q.proposed_by_player_id LEFT JOIN nodes n ON n.id=q.target_node_id WHERE q.corporation_id=$1 ORDER BY q.created_at DESC LIMIT 50",[corpId]):{rows:[]},
+    waveEnabled?memoryApprovals(pool,player.id,'player'):[]
   ]);
-  return {...(wave ? {wave} : {}), player: { id: player.id, displayName: player.display_name, experience: player.experience, personalCredits: walletValue(player.personal_credits || 0), cyberCapacity: player.cyber_capacity, specialization: player.specialization }, corporation: m ? { id: corpId, membershipId:m.id, name: m.corporation_name, role: m.role, credits: walletValue(m.credits), level: m.level, memberLimit: m.member_limit, serverSlotLimit: m.server_slot_limit, members: members.rows, transactions: transactions.rows, approvalRequests:corporateRequests.rows,proposals:proposals.rows } : null, nodes: nodes.rows, incidents: incidents.rows, rewards: rewards.rows, invitations: invites.rows, watchlist: watchlist.rows, resources: resources.rows, items: items.rows, approvalRequests: requests.rows, corporateAssignments:assignments.rows, itemCatalog: ITEM_CATALOG, gameSession, serverTime: new Date().toISOString() };
+  return {...(waveEnabled?{memoryApproval:ownApprovals[0]??null}:{}), ...(wave ? {wave} : {}), player: { id: player.id, displayName: player.display_name, experience: player.experience, personalCredits: walletValue(player.personal_credits || 0), cyberCapacity: player.cyber_capacity, specialization: player.specialization }, corporation: m ? { id: corpId, membershipId:m.id, name: m.corporation_name, role: m.role, credits: walletValue(m.credits), level: m.level, memberLimit: m.member_limit, serverSlotLimit: m.server_slot_limit, members: members.rows, transactions: transactions.rows, approvalRequests:corporateRequests.rows,proposals:proposals.rows } : null, nodes: nodes.rows, incidents: incidents.rows, rewards: rewards.rows, invitations: invites.rows, watchlist: watchlist.rows, resources: resources.rows, items: items.rows, approvalRequests: requests.rows, corporateAssignments:assignments.rows, itemCatalog: ITEM_CATALOG, gameSession, serverTime: new Date().toISOString() };
 }
 
 async function revealGatewaySegment(client, incident) {

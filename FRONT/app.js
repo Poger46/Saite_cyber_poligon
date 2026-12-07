@@ -334,7 +334,12 @@ let trainingRequest=10;
 function transferLabel(amount) { return `Перенести до ${amount} ед. · 1 действие`; }
 function renderTraining() {
   const wave = state.wave, t = wave?.training;
-  if (!t) return;
+  const own=state.memoryApproval;
+  const decision=own?`<p>Согласовал(а): ${esc(own.approvedByName)} · ${esc(own.companyName)} · ${esc(new Date(own.approvedAt).toLocaleString("ru-RU"))}</p>`:"";
+  if (!t) {
+    if(own) $("#profilePanel").insertAdjacentHTML("afterbegin",`<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Установлена · предел 22 действия</p>${decision}</div>`);
+    return;
+  }
   const control = (label, action, attrs = "") =>
     button(label, "wave-training", `data-command="${action}" data-version="${t.version}" ${attrs}`);
   let controls = "";
@@ -368,12 +373,19 @@ function renderTraining() {
   const requestButton=waiting
     ? button("Отменить заявку","data-decision",`data-command="cancel-memory" data-id="${req.id}"`,"ghost")
     : button("Запросить 10 данных","data-request");
-  $("#profilePanel").insertAdjacentHTML("afterbegin", `<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Действия: ${t.actions}/${t.cap}</p>${t.memory?"Установлена · предел 22 действия":`<p>Предел действий увеличится с 20 до 22. При одобрении компания предоставит 10 данных. С вашего счёта спишутся 300 кредитов и 1 действие.</p><p>${statusText[req?.status]||""}</p>${requestButton}`}</div>`);
+  $("#profilePanel").insertAdjacentHTML("afterbegin", `<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Действия: ${t.actions}/${t.cap}</p>${t.memory?"Установлена · предел 22 действия"+decision:`<p>Предел действий увеличится с 20 до 22. При одобрении компания предоставит 10 данных. С вашего счёта спишутся 300 кредитов и 1 действие.</p><p>${statusText[req?.status]||""}</p>${requestButton}`}</div>`);
+  if(t.recentApprovals?.length) {
+    const receipts=t.recentApprovals.map(r=>`<div class="item"><b>${esc(r.applicantName)} · Оперативная память I</b>
+      <p>10 данных · Согласовал(а): ${esc(r.approvedByName)}${r.applicantId===r.approvedById?" (своя заявка)":""} · ${esc(new Date(r.approvedAt).toLocaleString("ru-RU"))}</p></div>`).join("");
+    $("#corporation").insertAdjacentHTML("afterbegin",`<section id="memoryReceipts"><h3>Согласованные расходы данных</h3>${receipts}</section>`);
+  }
   if(t.pendingMemory?.length) {
+    const budget=t.memoryBudget;
+    const available=budget.available>=budget.unitCost;
     const rows=t.pendingMemory.map(r=>`<div class="item"><b>${esc(r.display_name)} · Оперативная память I</b><p>10 данных компании. Заявитель оплачивает 300 кредитов и 1 действие.</p><div class="actions">
-      ${button("Одобрить","data-decision",`data-command="approve-memory" data-id="${r.id}"`)}
+      ${button("Одобрить","data-decision",`data-command="approve-memory" data-id="${r.id}" ${available?"":"disabled"}`)}
       ${button("Отклонить","data-decision",`data-command="reject-memory" data-id="${r.id}"`,"ghost")}</div></div>`).join("");
-    $("#corporation").insertAdjacentHTML("afterbegin",`<section><h3>Заявки на данные</h3>${rows}</section>`);
+    $("#corporation").insertAdjacentHTML("afterbegin",`<section id="memoryQueue"><h3>Заявки на данные</h3><p>Доступно: ${budget.available} · Запрошено: ${budget.requested}. Данные списываются при одобрении.</p>${rows}</section>`);
   }
 }
 
