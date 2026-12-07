@@ -451,7 +451,7 @@ async function api(req, res, url) {
         const target=await waveMember(c,corpId,playerId);
         if(!target) fail(404,'MEMBER_NOT_FOUND','Участник не найден');
         if(data.role==='OWNER'?target.role==='OWNER':target.accountant) return;
-        if(!target.needsAppointment) fail(409,'APPOINTMENT_UNAVAILABLE','Первичное назначение доступно группе без директора и бухгалтера');
+        if(target.size<2 || target.permanent_finance) fail(409,'APPOINTMENT_UNAVAILABLE','Первичное назначение доступно группе без директора и бухгалтера');
         if(data.role==='OWNER') await c.query("UPDATE corporation_memberships SET role='OWNER' WHERE id=$1",[target.id]);
         else await c.query('UPDATE corporation_memberships SET accountant=true,payroll_version=payroll_version+1 WHERE id=$1',[target.id]);
         await audit(c,'operator','WAVE1_LEADERSHIP_APPOINTED','corporation',corpId,{playerId,role:data.role});
@@ -621,11 +621,11 @@ async function api(req, res, url) {
       fail(400,'COMPANY_DATA_ONLY','Все данные поступают компании');
     const corpId = await tx(async c => {
       const actor = await managementMembership(c,player.id);
-      if (!actor || !(actor.role === "OWNER" || actor.accountant)) fail(403,"FORBIDDEN","Нужны полномочия директора или бухгалтера");
+      if (!actor || !(["OWNER","DEPUTY"].includes(actor.role) || actor.accountant)) fail(403,"FORBIDDEN","Нужны полномочия директора или бухгалтера");
       const target = (await c.query("SELECT * FROM corporation_memberships WHERE corporation_id=$1 AND player_id=$2 AND status='ACTIVE' FOR UPDATE",[actor.corporation_id,targetId])).rows[0];
       if (!target) fail(404,"MEMBER_NOT_FOUND","Участник не найден");
       if (data.version !== target.payroll_version) fail(409,"STALE_RATE","Настройки уже изменились. Обновите страницу.");
-      if (data.accountant !== undefined && (actor.role !== 'OWNER' || typeof data.accountant !== 'boolean')) fail(403,"FORBIDDEN","Бухгалтера назначает директор");
+      if (data.accountant !== undefined && (!['OWNER','DEPUTY'].includes(actor.role) || typeof data.accountant !== 'boolean')) fail(403,"FORBIDDEN","Бухгалтера назначает директор или заместитель");
       const settings = {};
       for (const [field,max] of Object.entries({hack_credit_pct:100,hack_data_pct:100,purchase_pay:1000000,upgrade_pay:1000000})) {
         const value = data[field] === undefined ? target[field] : data[field];
@@ -649,7 +649,7 @@ async function api(req, res, url) {
   if (path === "/api/v1/corporations" && method === "POST") { const data = await body(req); const corp = await tx(async (c) => { if (await membership(c, player.id, true)) fail(409, "ALREADY_IN_CORPORATION", "Игрок уже состоит в корпорации"); const id = randomUUID(); const created = (await c.query("INSERT INTO corporations(id,name) VALUES($1,$2) RETURNING *", [id, text(data.name, "name")])).rows[0]; await c.query("INSERT INTO corporation_memberships(id,corporation_id,player_id,role) VALUES($1,$2,$3,'OWNER')", [randomUUID(), id, player.id]); await c.query(`INSERT INTO nodes(id,corporation_id,owner_type,name,server_type,difficulty,loot,is_gateway) VALUES($1,$2,'PLAYER',$3,'INFRASTRUCTURE',1,$4,true)`, [randomUUID(), id, `${created.name} — Gateway`, { credits: 100 }]); await audit(c, player.id, "CORPORATION_CREATED", "corporation", id); return created; }); return json(res, 201, corp); }
   if (path === "/api/v1/corporations/invitations" && method === "POST") { const data = await body(req); const invite = await tx(async (c) => { const m = await managementMembership(c,player.id);
     const acting=waveEnabled && m && (await waveMember(c,m.corporation_id,player.id))?.actingDirector;
-    if (!m || (!acting && !["OWNER", "OFFICER"].includes(m.role))) fail(403, "FORBIDDEN", "Приглашать может директор, и. о. или офицер"); const count = Number((await c.query("SELECT count(*) FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'", [m.corporation_id])).rows[0].count); if (count >= m.member_limit) fail(409, "MEMBER_LIMIT", "Достигнут лимит участников"); const candidates=(await c.query("SELECT id,(lower(username)=lower($1)) AS exact_login FROM players WHERE status='ACTIVE' AND (lower(username)=lower($1) OR lower(display_name)=lower($1)) ORDER BY exact_login DESC LIMIT 2",[text(data.playerName,"playerName")])).rows;
+    if (!m || (!acting && !["OWNER", "DEPUTY", "OFFICER"].includes(m.role))) fail(403, "FORBIDDEN", "Приглашать может директор, и. о., заместитель или офицер"); const count = Number((await c.query("SELECT count(*) FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'", [m.corporation_id])).rows[0].count); if (count >= m.member_limit) fail(409, "MEMBER_LIMIT", "Достигнут лимит участников"); const candidates=(await c.query("SELECT id,(lower(username)=lower($1)) AS exact_login FROM players WHERE status='ACTIVE' AND (lower(username)=lower($1) OR lower(display_name)=lower($1)) ORDER BY exact_login DESC LIMIT 2",[text(data.playerName,"playerName")])).rows;
     if(candidates.length>1&&!candidates[0].exact_login) fail(409,"AMBIGUOUS_NAME","Укажите уникальный логин игрока");
     const target=candidates[0]; if (!target) fail(404, "PLAYER_NOT_FOUND", "Игрок не найден"); if (await membership(c, target.id)) fail(409, "TARGET_ALREADY_MEMBER", "Игрок уже в корпорации"); const row = (await c.query("INSERT INTO corporation_invitations(id,corporation_id,target_player_id,invited_by_player_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '24 hours') RETURNING *", [randomUUID(), m.corporation_id, target.id, player.id])).rows[0]; return row; }); broadcast([invite.target_player_id], "invitation", { id: invite.id }); return json(res, 201, invite); }
   match = path.match(/^\/api\/v1\/corporations\/invitations\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/accept$/);
@@ -675,9 +675,41 @@ async function api(req, res, url) {
     return json(res,200,{ok:true});
   }
   match = path.match(/^\/api\/v1\/corporations\/invitations\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/(decline|cancel)$/);
-  if(match&&method==="POST"){const action=match[2];const row=await tx(async(c)=>{const invite=(await c.query("SELECT * FROM corporation_invitations WHERE id=$1 AND status='PENDING' FOR UPDATE",[match[1]])).rows[0];if(!invite)fail(404,"INVITATION_NOT_FOUND","Приглашение не найдено");if(action==="decline"&&invite.target_player_id!==player.id)fail(403,"FORBIDDEN","Отклонить приглашение может адресат");if(action==="cancel"){const m=await managementMembership(c,player.id);const acting=waveEnabled && m && (await waveMember(c,m.corporation_id,player.id))?.actingDirector;if(!m||m.corporation_id!==invite.corporation_id||(!acting&&!["OWNER","OFFICER"].includes(m.role)))fail(403,"FORBIDDEN","Отменить приглашение может руководство корпорации");}return(await c.query("UPDATE corporation_invitations SET status=$2 WHERE id=$1 RETURNING *",[invite.id,action==="decline"?"DECLINED":"CANCELLED"])).rows[0];});return json(res,200,row);}
+  if(match&&method==="POST"){const action=match[2];const row=await tx(async(c)=>{const invite=(await c.query("SELECT * FROM corporation_invitations WHERE id=$1 AND status='PENDING' FOR UPDATE",[match[1]])).rows[0];if(!invite)fail(404,"INVITATION_NOT_FOUND","Приглашение не найдено");if(action==="decline"&&invite.target_player_id!==player.id)fail(403,"FORBIDDEN","Отклонить приглашение может адресат");if(action==="cancel"){const m=await managementMembership(c,player.id);const acting=waveEnabled && m && (await waveMember(c,m.corporation_id,player.id))?.actingDirector;if(!m||m.corporation_id!==invite.corporation_id||(!acting&&!["OWNER","DEPUTY","OFFICER"].includes(m.role)))fail(403,"FORBIDDEN","Отменить приглашение может руководство корпорации");}return(await c.query("UPDATE corporation_invitations SET status=$2 WHERE id=$1 RETURNING *",[invite.id,action==="decline"?"DECLINED":"CANCELLED"])).rows[0];});return json(res,200,row);}
   match=path.match(/^\/api\/v1\/corporations\/me\/members\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/);
-  if(match&&method==="PATCH"){const data=await body(req);const result=await tx(async(c)=>{const actor=await managementMembership(c,player.id);if(!actor||actor.role!=="OWNER")fail(403,"FORBIDDEN","Только OWNER управляет ролями");const target=(await c.query("SELECT * FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[match[1],actor.corporation_id])).rows[0];if(!target)fail(404,"MEMBER_NOT_FOUND","Участник не найден");const action=String(data.action||"ROLE").toUpperCase();if(action==="TRANSFER_OWNER"){if(target.player_id===player.id)fail(409,"ALREADY_OWNER","Участник уже OWNER");await c.query("UPDATE corporation_memberships SET role='MEMBER' WHERE id=$1",[actor.id]);await c.query("UPDATE corporation_memberships SET role='OWNER' WHERE id=$1",[target.id]);}else if(action==="REMOVE"){if(target.role==="OWNER")fail(409,"OWNER_REQUIRED","Сначала передайте роль OWNER");await c.query("UPDATE corporation_memberships SET status='LEFT',left_at=now() WHERE id=$1",[target.id]);await cancelMemberTraining(c,target,'Участник вышел. Резерв освобождён.');}else{const role=String(data.role||"").toUpperCase();if(!["MEMBER","OFFICER"].includes(role))fail(400,"INVALID_ROLE","Допустимо MEMBER или OFFICER");if(target.role==="OWNER")fail(409,"OWNER_REQUIRED","OWNER нельзя понизить без передачи");await c.query("UPDATE corporation_memberships SET role=$2 WHERE id=$1",[target.id,role]);}await audit(c,player.id,"CORPORATION_MEMBER_CHANGED","corporation",actor.corporation_id,{targetPlayerId:target.player_id,action,role:data.role,reason:String(data.reason||"").slice(0,500)});return {ok:true,corporationId:actor.corporation_id};});broadcast([...await corporationPlayerIds(pool,result.corporationId),match[1]],"corporation",result);return json(res,200,result);}
+  if(match&&method==="PATCH") {
+    const data=await body(req);
+    const result=await tx(async c=>{
+      const actor=await managementMembership(c,player.id);
+      if(!actor || !["OWNER","DEPUTY"].includes(actor.role)) fail(403,"FORBIDDEN","Нужны полномочия директора или заместителя");
+      const target=(await c.query("SELECT * FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[match[1],actor.corporation_id])).rows[0];
+      if(!target) fail(404,"MEMBER_NOT_FOUND","Участник не найден");
+      const action=String(data.action||"ROLE").toUpperCase(), role=String(data.role||"").toUpperCase();
+      if(actor.role==="DEPUTY" && (action==="TRANSFER_OWNER" || ["OWNER","DEPUTY"].includes(target.role) || role==="DEPUTY"))
+        fail(403,"DIRECTOR_REQUIRED","Назначение и снятие заместителя и передача должности директора доступны только директору");
+      if(action==="TRANSFER_OWNER") {
+        if(target.player_id===player.id) fail(409,"ALREADY_OWNER","Участник уже директор");
+        await c.query("UPDATE corporation_memberships SET role='MEMBER' WHERE id=$1",[actor.id]);
+        await c.query("UPDATE corporation_memberships SET role='OWNER' WHERE id=$1",[target.id]);
+      } else if(action==="REMOVE") {
+        if(target.role==="OWNER") fail(409,"OWNER_REQUIRED","Сначала передайте должность директора");
+        await c.query("UPDATE corporation_memberships SET status='LEFT',left_at=now() WHERE id=$1",[target.id]);
+        await cancelMemberTraining(c,target,'Участник вышел. Резерв освобождён.');
+      } else if(action==="ROLE") {
+        if(!["MEMBER","OFFICER",...(waveEnabled?["DEPUTY"]:[])].includes(role)) fail(400,"INVALID_ROLE","Недопустимая роль");
+        if(target.role==="OWNER") fail(409,"OWNER_REQUIRED","Директора нельзя понизить без передачи должности");
+        if(role==="DEPUTY" && target.role!==role) {
+          const count=await c.query("SELECT count(*)::int AS n FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE' AND role='DEPUTY'",[actor.corporation_id]);
+          if(count.rows[0].n>=2) fail(409,"DEPUTY_LIMIT","У компании уже два заместителя");
+        }
+        await c.query("UPDATE corporation_memberships SET role=$2 WHERE id=$1",[target.id,role]);
+      } else fail(400,"INVALID_ACTION","Неизвестное кадровое действие");
+      await audit(c,player.id,"CORPORATION_MEMBER_CHANGED","corporation",actor.corporation_id,{targetPlayerId:target.player_id,action,role:data.role,reason:String(data.reason||"").slice(0,500)});
+      return {ok:true,corporationId:actor.corporation_id};
+    });
+    broadcast([...await corporationPlayerIds(pool,result.corporationId),match[1]],"corporation",result);
+    return json(res,200,result);
+  }
   if(path==="/api/v1/corporations/me/leave"&&method==="POST") {
     const data=await body(req);
     const quoted=waveEnabled && Object.keys(data).length>0;

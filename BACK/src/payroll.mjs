@@ -6,7 +6,7 @@ export async function activePayroll(client, corporationId, playerId) {
     [corporationId]
   );
   return {
-    managed: rows.length > 1 && rows.some(member => member.role === 'OWNER'),
+    managed: rows.length > 1 && rows.some(member => ['OWNER','DEPUTY'].includes(member.role)),
     member: rows.find(member => member.player_id === playerId)
   };
 }

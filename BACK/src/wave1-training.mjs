@@ -39,7 +39,7 @@ async function policy(c,id,member) {
   const rows=(await c.query("SELECT id,player_id,role,netrunner,hack_credit_pct FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'",[id])).rows;
   const actor=rows.find(r=>r.id===member);
   if (!actor?.netrunner) return null;
-  const managed=rows.some(r=>r.role==='OWNER');
+  const managed=rows.some(r=>['OWNER','DEPUTY'].includes(r.role));
   return {actor,credits:rows.length===1?100:managed?actor.hack_credit_pct:null};
 }
 async function event(c,id,player,kind,now,total,personal,remaining=0) {
@@ -121,7 +121,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
   }
   if(['approve-memory','reject-memory','cancel-memory'].includes(cmd.action)) {
     const cancel=cmd.action==='cancel-memory';
-    if(!cancel && !member.canSpend) fail(403,'FORBIDDEN','Требуются полномочия директора или бухгалтера');
+    if(!cancel && !member.canSpend) fail(403,'FORBIDDEN','Требуются полномочия директора, заместителя или бухгалтера');
     const request=(await c.query(`SELECT r.*,m.player_id FROM wave1_memory_requests r JOIN corporation_memberships m ON m.id=r.membership_id
       WHERE r.id=$1 AND m.corporation_id=$2 AND m.status='ACTIVE' FOR UPDATE OF r,m`,[uuid(cmd.requestId,'requestId'),id])).rows[0];
     if(!request || (cancel && request.membership_id!==member.id)) fail(404,'REQUEST_NOT_FOUND','Заявка не найдена');

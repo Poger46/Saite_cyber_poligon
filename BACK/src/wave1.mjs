@@ -62,7 +62,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
   if (!row) return null;
   if (newMode) {
     const member=await waveMember(c,id,actorId);
-    if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Режим меняет директор, и. о. директора или бухгалтер');
+    if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Режим меняет директор, и. о., заместитель или бухгалтер');
   }
   let bill=Number(row.next_bill), storage=Number(row.next_storage), balance=BigInt(row.credits);
   const fees=[[row.gpu_id,profile.servers.gpu.M],[row.storage_id,profile.servers.storage.M]];
@@ -139,7 +139,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
 export async function buySupport(c,id,actor,requestId,fail) {
   const stock=await settle(c,id);
   const rights=await waveMember(c,id,actor);
-  if(!rights?.canSpend) fail(403,'ROLE_REQUIRED','Для покупки нужны полномочия директора или бухгалтера');
+  if(!rights?.canSpend) fail(403,'ROLE_REQUIRED','Для покупки нужны полномочия директора, заместителя или бухгалтера');
   const prior=(await c.query('SELECT node_id FROM wave1_support WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
   if(prior) return {...prior,created:false};
   const count=stock.supportCount, factor=1+profile.formula.a*count;
