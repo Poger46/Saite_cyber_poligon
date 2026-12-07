@@ -15,11 +15,12 @@ def main():
     parser.add_argument("--known-hosts", type=Path, required=True)
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
+    parser.add_argument("--publish-if-passed", action="store_true", help="Switch the game service only after the restored-copy acceptance passes")
     args = parser.parse_args()
     back = Path(__file__).resolve().parents[1]
     files = ["src/recovery.mjs", "src/wave1.mjs", "src/storage-lots.mjs",
              "src/server.mjs", "src/wave1-training.mjs", "src/migrate.mjs",
-             "sql/014_gateway_recovery.sql", "scripts/wave1-smoke.mjs",
+             "sql/014_gateway_recovery.sql", "sql/015_auction_publication.sql", "src/auction-publication.mjs", "scripts/wave1-smoke.mjs",
              "scripts/wave1-recovery-cases.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["public/app.js"] = back.parent / "FRONT/app.js"
@@ -47,7 +48,7 @@ def main():
                         f.write(blob)
                     uploaded.append(path)
                     checks.append("echo '" + hashlib.sha256(blob).hexdigest() + "  " + path + "' | sha256sum --quiet -c -")
-                command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag])
+                command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag + (" publish" if args.publish_if_passed else " verify")])
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()

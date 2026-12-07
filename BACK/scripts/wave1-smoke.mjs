@@ -15,6 +15,7 @@ if(recoveryCopy) {
   const {rows:[source]}=await db.query('SELECT current_database() AS name,count(*)::int AS companies FROM wave1_companies');
   assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
   await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
+  await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
   console.log('PASS migration on restored copy with '+source.companies+' existing companies');
 } else {
   const tables=await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");

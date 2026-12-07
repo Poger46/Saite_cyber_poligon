@@ -1,0 +1,64 @@
+import {randomUUID} from 'node:crypto';
+import {hour} from './recovery.mjs';
+
+export function beginCase(row,now) {
+  row.auction_case=randomUUID();
+  row.auction_state='awaiting';
+  row.auction_due=now+7*24*hour;
+}
+export function clearCase(row) {
+  row.auction_case=null;
+  row.auction_state='none';
+  row.auction_due=null;
+}
+export async function lotTerms(c,row,meters) {
+  const ids=meters.map(m=>m.id);
+  const assets=(await c.query(`SELECT n.id,n.name,n.difficulty AS level,
+    coalesce(-sum(e.amount) FILTER(WHERE e.amount<0),0)::text AS invested
+    FROM nodes n LEFT JOIN economy_transactions e ON e.entity_id=n.id
+      AND e.corporation_id=n.corporation_id AND e.type IN ('SERVER_PURCHASE','SERVER_UPGRADE')
+    WHERE n.id=ANY($1::uuid[]) AND n.corporation_id=$2 GROUP BY n.id ORDER BY n.id`,[ids,row.corporation_id])).rows;
+  if(assets.length!==ids.length) throw Error('Auction asset ownership changed');
+  const invested=assets.reduce((sum,n)=>sum+BigInt(n.invested),0n);
+  const carry=Math.ceil(meters.reduce((sum,m)=>sum+m.accrued,0)/hour);
+  const debt=BigInt(row.debt), assumed=debt+BigInt(carry);
+  const lower=invested/10n-assumed;
+  const min=lower>debt?lower:debt;
+  const max=invested*3n/4n-assumed;
+  return {assets:assets.map(n=>({...n,kind:meters.find(m=>m.id===n.id).kind,
+    stored:n.id===row.storage_id?row.stored_data:0})),invested:String(invested),assumed:String(assumed),
+    min:String(min),max:String(max),allowed:min>0n&&max>=min,carry};
+}
+// Called only while settlement holds the company and treasury locks.
+export async function publishLot(c,row,meters,now,actor,reason) {
+  if(!row.debt || row.online || row.storage_frozen || meters.some(m=>m.since!==null))
+    throw Error('Invalid auction transition');
+  const terms=await lotTerms(c,row,meters);
+  row.auction_due=null;
+  if(!terms.allowed) {row.auction_state='blocked';return null;}
+  const lot=randomUUID(), closes=now+24*hour;
+  await c.query(`INSERT INTO wave1_auction_lots
+    (id,corporation_id,case_id,opened_ms,closes_ms,opened_by,reason,status,assets,invested,debt_at_open,assumed_debt,min_bid,max_bid)
+    VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$9,$10,$11,$12,$13)`,
+    [lot,row.corporation_id,row.auction_case,now,closes,actor,reason,JSON.stringify(terms.assets),
+     terms.invested,row.debt,terms.assumed,terms.min,terms.max]);
+  row.storage_frozen=true;row.auction_state='open';row.auction_due=closes;
+  return lot;
+}
+export async function advanceCase(c,row,meters,now) {
+  if(!row.debt) {if(row.auction_case&&row.auction_state!=='open') clearCase(row);return;}
+  if(!row.auction_case) beginCase(row,now);
+  if(row.auction_due===null||Number(row.auction_due)>now) return;
+  if(row.auction_state==='open') {
+    await c.query("UPDATE wave1_auction_lots SET status='unsold' WHERE corporation_id=$1 AND case_id=$2 AND status='open'",[row.corporation_id,row.auction_case]);
+    row.storage_frozen=false;row.auction_state='unsold';row.auction_due=null;
+  } else if(!row.storage_frozen) {
+    await publishLot(c,row,meters,now,null,row.auction_state==='recovering'?'recovery_timeout':'response_timeout');
+  }
+}
+export async function publicLots(c,now) {
+  return (await c.query(`SELECT l.id,c.name,l.corporation_id,l.opened_ms,l.closes_ms,l.assets,
+    l.invested,l.debt_at_open,l.assumed_debt,l.min_bid,l.max_bid
+    FROM wave1_auction_lots l JOIN corporations c ON c.id=l.corporation_id
+    WHERE l.status='open' AND l.closes_ms>$1 ORDER BY l.closes_ms,l.id`,[now])).rows;
+}

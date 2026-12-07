@@ -864,7 +864,7 @@ async function sweepExpiredIncidents() {
   try {
     if (waveEnabled) {
       const due=await pool.query(`SELECT corporation_id FROM wave1_companies LEFT JOIN wave1_training USING(corporation_id) CROSS JOIN wave1_clock
-        WHERE least(next_bill,CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
+        WHERE least(CASE WHEN NOT storage_frozen OR auction_state='open' THEN auction_due END,next_bill,(SELECT min(m.due_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND (m.running_since IS NOT NULL OR (auction_state<>'open' AND m.accrued>=3600000))),CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
         ORDER BY next_bill LIMIT 100`);
       for (const row of due.rows) await tx(c=>settle(c,row.corporation_id));
       return;

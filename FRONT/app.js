@@ -327,9 +327,19 @@ function render() {
         `Первая выручка через ${remaining(forecast.saleAt)} игровых мин. Запас до неё: ${forecast.required} кр. Не хватает: ${esc(forecast.missing)} кр.`;
       const startButtons=canManage?forecast.nodes.filter(n=>!n.on).map(n=>
         button('Включить '+names[n.kind]+' · 1 действие'+(n.withSupport?.required!=null?' · запас с поддержкой '+n.withSupport.required+' кр.':''),'wave-start',`data-id="${esc(n.id)}"`)).join(''):'';
+      const auction=stock.auction;
+      const owner=corporation?.role==='OWNER'||stock.training?.actingDirector;
+      const decisions=owner&&auction?.caseId&&auction.state!=='open'
+        ? button('Выставить на торги','wave-publish')+(auction.state==='awaiting'?button('Восстановить · 48 часов','wave-restore'):'')+
+          (auction.state==='blocked'?button('Погасить минимум и выставить','wave-minimum'):''):'';
+      const notices={awaiting:'Ожидается решение владельца',recovering:'Идёт срок погашения долга',open:'Имущество выставлено на торги',
+        blocked:'Долг блокирует торги. Шлюз погашает долг.',minimum:'Шлюз погашает минимум для открытия торгов',unsold:'Лот закрыт без продажи. Серверы остаются у компании.'};
+      if(auction?.caseId) $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Дело о банкротстве</b><p>${esc(notices[auction.state]||'')}${auction.due?' · до окончания '+remaining(Number(auction.due))+' игровых мин.':''}</p>${decisions}</div>`);
+      if(auction?.lots.length) $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Торги · опубликованные лоты</b>${auction.lots.map(l=>
+        `<p><b>${esc(l.name)}</b> · ${l.assets.map(n=>esc(n.name)).join(', ')} · ${l.assets.reduce((s,n)=>s+n.stored,0)} данных · диапазон ставок ${esc(l.min_bid)}–${esc(l.max_bid)} кр. · переходящий долг ${esc(l.assumed_debt)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>`).join('')}</div>`);
       const controls=canManage?`<div class="actions"><label>Внешние данные для продажи <input id="gatewaySale" type="number" min="1" max="${stock.externalData}" value="${stock.externalData}"></label>
         ${button('Продать через шлюз · 1 действие','wave-sell')}
-        ${stock.debt?button('Погасить долг · '+stock.debt+' кр.','wave-pay'):''}${!stock.debt?startButtons:''}</div>`:'';
+        ${stock.debt&&auction?.state!=='open'?button('Погасить долг · '+stock.debt+' кр.','wave-pay'):''}${!stock.debt?startButtons:''}</div>`:'';
       $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>${stock.online?'Прогноз выручки':'Восстановление оборудования'}</b>
         <p>Долг: ${stock.debt} кр. · Свободно после погашения: ${esc(forecast.afterDebt)} кр. · Шлюз: ${stock.externalData}/120, следующее пополнение через ${remaining(forecast.nextGateway)} игровых мин.</p>
         <p>${forecastText}${problem?' Первый неоплаченный счёт: '+names[problem.kind]+' через '+remaining(forecast.problem.at)+' мин.':''}
@@ -483,11 +493,13 @@ async function action(name, element) {
       } finally { await refresh(); }
       return;
     }
-    if(['wave-sell','wave-pay','wave-start'].includes(name)) {
+    if(['wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
       const command={action:name.slice(5),requestId:element.dataset.requestId||clientUUID()};
       element.dataset.requestId=command.requestId;
       if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
       if(name==='wave-start') command.node=id;
+      if(['wave-publish','wave-restore','wave-minimum'].includes(name)) command.caseId=state.wave.auction.caseId;
+      if(name==='wave-publish'&&!window.confirm('Опубликовать лот? На время торгов погашение долга и включение серверов будут заблокированы.')) return;
       await api('/wave1/recovery',{method:'POST',body:JSON.stringify(command)});
     }
     if (name === "wave-auto") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:"auto"})});

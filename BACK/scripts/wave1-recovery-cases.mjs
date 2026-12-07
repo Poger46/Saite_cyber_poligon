@@ -22,7 +22,7 @@ export async function checkRecovery({db,request,company,invite}) {
     await db.query('UPDATE corporations SET credits=$2 WHERE id=$1',[id,cash]);
     await db.query(`UPDATE wave1_companies SET stored_data=$2,debt=$3,external_data=$4,online=$5,mode=$6,
       auto_sell=$2>=60,next_bill=$7,next_storage=$7,recovery_pending=NOT $5,protection_until=NULL,reserved_credits=$8,
-      storage_frozen=false WHERE corporation_id=$1`,[id,stock,debt,external,online,mode,at+H,reserve]);
+      storage_frozen=false,auction_case=NULL,auction_state='none',auction_due=NULL WHERE corporation_id=$1`,[id,stock,debt,external,online,mode,at+H,reserve]);
     await db.query('UPDATE wave1_training_events SET corporate_remaining=0 WHERE corporation_id=$1',[id]);
     await depositCorporate(db,id,stock,at,'QA_OPENING');
     await db.query('UPDATE wave1_meter SET due_ms=$2,running_since=$3,accrued=0 WHERE corporation_id=$1',[id,at+H,online?at:null]);
@@ -95,9 +95,77 @@ export async function checkRecovery({db,request,company,invite}) {
   await db.query('UPDATE corporations SET credits=0 WHERE id=$1',[id]);
   await jump(restarted.recovery.now+2*H+200);state=await me();
   assert.equal(state.online,false);assert.equal(await protectedUntil(),protection);
-  await db.query('UPDATE wave1_companies SET storage_frozen=true WHERE corporation_id=$1',[id]);
-  await recover('pay',{},409);
-  await db.query('UPDATE wave1_companies SET debt=0 WHERE corporation_id=$1',[id]);
-  await recover('start',{node:ids.gpu},409);
-  console.log('PASS AT-78 recovery state reread, second outage, single protection window and frozen-assets guard');
+  // Queue two live HTTP requests behind the settlement lock, then let PostgreSQL
+  // admit them in the observed order. Both requests are in flight before release.
+  async function race(first) {
+    await fixture({cash:100,debt:10,stock:7});
+    const {caseId}=(await me()).auction;
+    const second=first==='pay'?'publish':'pay';
+    const keys={pay:randomUUID(),publish:randomUUID()};
+    const args=action=>action==='publish'?{caseId,requestId:keys.publish}:{requestId:keys.pay};
+    const gate=await db.connect();
+    let settled;
+    try {
+      await gate.query('BEGIN');
+      await gate.query('SELECT singleton FROM wave1_training_target WHERE singleton FOR UPDATE');
+      async function queued(action) {
+        for(let i=0;i<200;i++) {
+          const waiter=await one("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND application_name=$1 AND wait_event_type='Lock'",['wave1:'+action]);
+          if(waiter.n) return;
+          await new Promise(done=>setTimeout(done,15));
+        }
+        throw Error('HTTP command did not reach the lock: '+action);
+      }
+      const winner=recover(first,args(first));winner.catch(()=>{});
+      await queued(first);
+      const loser=recover(second,args(second),409);loser.catch(()=>{});
+      await queued(second);
+      await gate.query('COMMIT');
+      settled=await Promise.all([winner,loser]);
+    } finally {await gate.query('ROLLBACK');gate.release();}
+    const [win,lose]=settled;
+    assert.deepEqual(await recover(first,args(first)),win);
+    const lots=await db.query('SELECT * FROM wave1_auction_lots WHERE case_id=$1',[caseId]);
+    const payments=await one("SELECT count(*)::int AS n FROM economy_transactions WHERE type='UPKEEP_REPAYMENT' AND idempotency_key LIKE $1",['%'+keys.pay]);
+    state=await me();
+    if(first==='pay') {
+      assert.deepEqual([lose.error.code,lots.rowCount,payments.n,state.credits,state.debt,state.auction.caseId],['CASE_CLOSED',0,1,'90',0,null]);
+    } else {
+      assert.deepEqual([lose.error.code,lots.rowCount,payments.n,state.credits,state.debt,state.auction.state],['ASSETS_LOCKED',1,0,'100',10,'open']);
+      const lot=lots.rows[0];
+      assert.equal(win.lotId,lot.id);assert.equal(Number(lot.closes_ms)-Number(lot.opened_ms),24*H);
+      assert.equal(lot.assets.length,3);assert.equal(lot.assets.find(x=>x.kind==='storage').stored,7);
+      assert.deepEqual([lot.invested,lot.min_bid,lot.max_bid],['500','40','365']);
+      const outsider=await company('Observer '+randomUUID());
+      const reader=await invite(outsider,'q'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
+      assert.ok((await request('/me',null,reader)).wave.auction.lots.some(x=>x.id===lot.id));
+      await recover('start',{node:ids.gpu},409);
+      await jump(Number(lot.closes_ms)+20);
+      state=await me();
+      assert.equal((await one('SELECT status FROM wave1_auction_lots WHERE id=$1',[lot.id])).status,'unsold');
+      assert.ok(!state.auction.lots.some(x=>x.id===lot.id));
+      assert.equal((await one('SELECT storage_frozen FROM wave1_companies WHERE corporation_id=$1',[id])).storage_frozen,false);
+    }
+    console.log('PASS AT-78 simultaneous HTTP '+first+' first; loser='+lose.error.code+' lots='+lots.rowCount+' payments='+payments.n);
+  }
+  await race('pay');await race('publish');
+  for(const [restore,limit] of [[false,7*24*H],[true,48*H]]) {
+    at=await fixture({cash:0,debt:10});
+    const pending=(await me()).auction;
+    if(restore) await recover('restore',{caseId:pending.caseId});
+    const waiting=(await me()).auction;
+    assert.ok(Math.abs((Number(waiting.due)-at)-limit)<5000);
+    await jump(Number(waiting.due)+100);
+    state=await me();assert.equal(state.auction.state,'open');
+    const lot=await one('SELECT reason FROM wave1_auction_lots WHERE case_id=$1',[pending.caseId]);
+    assert.equal(lot.reason,restore?'recovery_timeout':'response_timeout');
+    await jump(Number(state.auction.due)+100);await me();
+  }
+  await fixture({debt:200});
+  const blocked=(await me()).auction;
+  const result=await recover('publish',{caseId:blocked.caseId});
+  assert.equal(result.auctionState,'blocked');
+  assert.equal((await one('SELECT count(*)::int AS n FROM wave1_auction_lots WHERE case_id=$1',[blocked.caseId])).n,0);
+  console.log('PASS auction eligibility, 7-day response, 48-hour recovery and no-bid expiry');
+  console.log('PASS AT-78 COMPLETE: both database lock orders, replay, public lot, expiry, recovery and protection');
 }
