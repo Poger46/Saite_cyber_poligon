@@ -594,10 +594,11 @@ async function api(req, res, url) {
   if(waveEnabled && path==='/api/v1/wave1/bids' && method==='POST') {
     const data=await body(req);
     if(!['bid','bid-preview'].includes(data.action)) fail(400,'INVALID_ACTION','Неизвестная операция');
-    const offer={action:data.action,amount:data.amount,lotId:uuid(data.lotId,'lotId'),requestId:uuid(data.requestId,'requestId')};
+    const offer={action:data.action,amount:data.amount,forecastToken:data.forecastToken,lotId:uuid(data.lotId,'lotId'),requestId:uuid(data.requestId,'requestId')};
     const m=await membership(pool,player.id);
     if(!m) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
-    return json(res,200,await tx(c=>settle(c,m.corporation_id,{offer,actorId:player.id,fail})));
+    const result=await tx(c=>settle(c,m.corporation_id,{offer,actorId:player.id,fail}));
+    return json(res,result.error?.code==='BID_PREVIEW_CHANGED'?409:200,result);
   }
   if(waveEnabled && path==='/api/v1/wave1/recovery' && method==='POST') {
     const data=await body(req);

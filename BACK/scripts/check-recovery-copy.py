@@ -20,7 +20,7 @@ def main():
     mode.add_argument("--publish-if-passed", action="store_true", help="Switch the game service only after the restored-copy acceptance passes")
     args = parser.parse_args()
     back = Path(__file__).resolve().parents[1]
-    files = ["src/auction-bids.mjs", "src/bid-forecast.mjs", "test/bid-forecast.test.mjs",
+    files = ["src/server.mjs", "src/auction-bids.mjs", "src/bid-forecast.mjs", "test/bid-forecast.test.mjs",
              "scripts/wave1-bid-cases.mjs", "scripts/wave1-cascade-cases.mjs", "scripts/wave1-smoke.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["public/app.js"] = back.parent / "FRONT/app.js"

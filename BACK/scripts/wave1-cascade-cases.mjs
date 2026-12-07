@@ -15,7 +15,12 @@ export async function checkCascade({db,request,company,invite}) {
     await me();return {id,token,me};
   }
   const act=(who,action,args)=>request('/wave1/recovery',{requestId:randomUUID(),action,...args},who.token);
-  const bid=(who,lot,amount,action='bid')=>request('/wave1/bids',{requestId:randomUUID(),action,lotId:lot,amount:String(amount)},who.token);
+  async function bid(who,lot,amount,action='bid') {
+    const input={requestId:randomUUID(),lotId:lot,amount:String(amount)};
+    const quote=await request('/wave1/bids',{...input,action:'bid-preview'},who.token);
+    if(action==='bid-preview') return quote;
+    return request('/wave1/bids',{...input,action,forecastToken:quote.forecastToken},who.token);
+  }
   const lot=id=>one('SELECT * FROM wave1_auction_lots WHERE id=$1',[id]);
   const cash=async who=>Number((await one('SELECT credits FROM corporations WHERE id=$1',[who.id])).credits);
   const snapshot=async(ids)=>rows('SELECT id,debt_status,price,assumed_debt,debt_due,transferred_ms FROM wave1_auction_lots WHERE id=ANY($1) ORDER BY debt_due,id',[ids]);

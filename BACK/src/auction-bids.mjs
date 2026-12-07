@@ -1,4 +1,5 @@
-import {randomUUID} from 'node:crypto';
+import {config} from './config.mjs';
+import {createHmac,randomUUID} from 'node:crypto';
 import {hour} from './recovery.mjs';
 import {forecastBidDebts} from './bid-forecast.mjs';
 import {withdraw,depositCorporate} from './storage-lots.mjs';
@@ -35,7 +36,15 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
     ORDER BY due,l.id`,[company,lotId])).rows;
   const forecast=forecastBidDebts(row,meters,now,free,liabilities);
   const result={lotId,amount,free:String(free),now,existingCase:row.auction_case,existingDebt:String(row.debt),forecast};
+  // A moving one-hour checkpoint changes its timestamp on every request.
+  // Keep the actual due time for fixed events and compare the economic values of every point.
+  const timeline=forecast.map(p=>({...p,at:p.at===now+hour && !p.debts.length && !p.missedBills.length ? '+1h' : p.at}));
+  const snapshot=[company,actor,requestId,lotId,amount,result.free,result.existingCase,result.existingDebt,timeline];
+  result.forecastToken=createHmac('sha256',config.tokenSecret).update(JSON.stringify(snapshot)).digest('hex');
   if(cmd.action==='bid-preview') return result;
+  if(cmd.forecastToken!==result.forecastToken) {
+    return {error:{code:'BID_PREVIEW_CHANGED',message:'Прогноз нужно подтвердить заново. Если окно не обновилось, обновите страницу.'},preview:result};
+  }
   if(lot.leader&&lot.leader!==company) {
     const released=await c.query('UPDATE wave1_companies SET reserved_credits=reserved_credits-$2 WHERE corporation_id=$1 AND reserved_credits>=$2',[lot.leader,lot.price]);
     if(!released.rowCount) throw Error('Missing leading bid reserve');

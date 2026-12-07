@@ -8,7 +8,7 @@ function element(tag, text) {
   return node;
 }
 
-export function confirmBid(preview) {
+export function confirmBid(preview, previous=null) {
   const dialog = document.createElement('dialog');
   dialog.id = 'bidWarning';
   dialog.className = 'card';
@@ -19,7 +19,17 @@ export function confirmBid(preview) {
   const last = preview.forecast.at(-1);
   const opening = preview.forecast.find(p => p.opensCase);
   const after = at => 'через ' + Math.ceil((at-preview.now)/60000) + ' игровых мин.';
-  dialog.append(title, element('p', 'После резерва свободно ' + preview.free + ' кр.'));
+  dialog.append(title);
+  if (previous) {
+    dialog.append(element('strong', 'Прогноз изменился. Для ставки требуется новое подтверждение.'));
+    if (previous.free !== preview.free) dialog.append(element('p',
+      'Свободно после резерва по прежнему расчёту ' + previous.free + ' кр., теперь ' + preview.free + ' кр.'));
+    const currentLots = new Set(preview.forecast.flatMap(point => point.lots));
+    for (const debt of previous.forecast.flatMap(point => point.debts)) {
+      if (!currentLots.has(debt.id)) dialog.append(element('p', 'Из расчёта выбыл лот ' + debt.seller + ' · ' + debt.id.slice(0,8)));
+    }
+  }
+  dialog.append(element('p', 'После резерва свободно ' + preview.free + ' кр.'));
   const caseText = preview.existingCase
     ? 'У компании уже открыто дело на ' + preview.existingDebt + ' кр.'
     : opening ? 'Откроется дело на ' + opening.caseDebt + ' кр. ' + after(opening.at)
@@ -60,4 +70,21 @@ export function confirmBid(preview) {
     }, {once:true});
     dialog.showModal();
   });
+}
+
+export async function placeReviewedBid(send, isCurrent) {
+  let quote=await send({action:'bid-preview'});
+  let previous=null;
+  while (isCurrent() && await confirmBid(quote,previous)) {
+    if (!isCurrent()) return false;
+    try {
+      await send({action:'bid',forecastToken:quote.forecastToken});
+      return true;
+    } catch (error) {
+      if (error.code !== 'BID_PREVIEW_CHANGED' || !error.preview) throw error;
+      previous=quote;
+      quote=error.preview;
+    }
+  }
+  return false;
 }

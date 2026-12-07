@@ -13,7 +13,10 @@ export async function checkBids({db,request,company,invite}) {
     await me();return {id:org.id,token,me};
   }
   async function offer(who,lot,amount,status=200,key=randomUUID(),action='bid') {
-    return request('/wave1/bids',{action,requestId:key,lotId:lot,amount:String(amount)},who.token,status);
+    const payload={requestId:key,lotId:lot,amount:String(amount)};
+    if(action==='bid-preview') return request('/wave1/bids',{...payload,action},who.token,status);
+    const quote=await request('/wave1/bids',{...payload,action:'bid-preview'},who.token,[200,409]);
+    return request('/wave1/bids',{...payload,action,forecastToken:quote.forecastToken},who.token,status);
   }
   const action=(who,cmd,body={},status=200)=>request('/wave1/recovery',{action:cmd,requestId:randomUUID(),...body},who.token,status);
   async function sell(org,quantity) {
@@ -44,10 +47,39 @@ export async function checkBids({db,request,company,invite}) {
   await offer(a,other.id,100);
   await offer(a,l.id,100);
   assert.equal(await reserve(a),200n);
+  // A stopped GPU has earned one full fee. Its final invoice falls between two confirmations.
+  const due=Number(other.opened_ms)+H/2;
+  await db.query("UPDATE wave1_meter SET due_ms=$2,accrued=$3 WHERE corporation_id=$1 AND kind='gpu'",[a.id,due,6*H]);
+  const intent={requestId:randomUUID(),lotId:other.id,amount:'101'};
+  const review=(input=intent)=>request('/wave1/bids',{...input,action:'bid-preview'},a.token);
+  const confirm=(quote,status,input=intent)=>request('/wave1/bids',{...input,action:'bid',forecastToken:quote?.forecastToken},a.token,status);
+  const submitted=async()=>(await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=$1',[intent.requestId])).n;
+  const initial=await review();
+  assert.equal(initial.free,'49');
+  assert.equal((await confirm(null,409)).error.code,'BID_PREVIEW_CHANGED');
   const receiptKey=randomUUID(),receipt=await offer(b,l.id,110,200,receiptKey);
   assert.deepEqual(await offer(b,l.id,110,200,receiptKey),receipt);
   assert.equal(await reserve(a),100n);assert.equal(await cash(a),250n);
   assert.equal(await reserve(b),110n);
+  const stale=await confirm(initial,409);
+  assert.equal(stale.error.code,'BID_PREVIEW_CHANGED');
+  assert.equal(stale.preview.free,'149');
+  assert.deepEqual(initial.forecast.flatMap(p=>p.lots),[l.id,other.id]);
+  assert.deepEqual(stale.preview.forecast.flatMap(p=>p.lots),[other.id]);
+  assert.equal(await reserve(a),100n);assert.equal(await submitted(),0);
+  assert.equal((await one('SELECT price FROM wave1_auction_lots WHERE id=$1',[other.id])).price,'100');
+  console.log('PASS reconfirm outbid: free 49 -> 149; other lot removed, original reserve 100, no new bid');
+  const expensive={...intent,requestId:randomUUID(),amount:'249'},nearLimit=await review(expensive);
+  assert.equal(nearLimit.free,'1');
+  await jump(due+50);
+  const billed=await confirm(stale.preview,409);
+  assert.equal(billed.error.code,'BID_PREVIEW_CHANGED');assert.equal(billed.preview.free,'143');
+  assert.equal(await cash(a),244n);assert.equal(await reserve(a),100n);assert.equal(await submitted(),0);
+  assert.equal((await confirm(nearLimit,409,expensive)).error.code,'BID_FUNDS');
+  assert.equal((await confirm(initial,409)).preview.forecastToken,billed.preview.forecastToken);
+  const decisions=await Promise.all([confirm(billed.preview,200),confirm(billed.preview,200)]);
+  assert.deepEqual(decisions[0],decisions[1]);assert.equal(await submitted(),1);assert.equal(await reserve(a),101n);
+  console.log('PASS reconfirm upkeep: invoice 6, free 149 -> 143, cash 244; duplicate confirmation reserves 101 once; 249 refused');
   await offer(b,l.id,115);assert.equal(await reserve(b),115n);
   const race=await Promise.all([offer(c,l.id,120,[200,409]),offer(b,l.id,120,[200,409])]);
   assert.equal(race.filter(x=>x.error?.code==='BID_RANGE').length,1);
@@ -57,16 +89,16 @@ export async function checkBids({db,request,company,invite}) {
   assert.equal(projection.forecast.at(-1).balance,String(await cash(b)-170n));
   await offer(b,l.id,160);
   assert.equal(await reserve(b),160n);assert.equal(await reserve(c),0n);
-  await offer(a,l.id,161,409);assert.equal(await reserve(a),100n);
+  await offer(a,l.id,161,409);assert.equal(await reserve(a),101n);
   console.log('PASS AU outbid and concurrent bids: 200 -> 100 on remaining lot; 110 -> 115; one equal bid accepted; final 160');
   const buyerCash=await cash(b),sellerCash=await cash(seller);
   await jump(Number(l.closes_ms)+20);
   await Promise.all([b.me(),seller.me(),a.me()]);
   const deal=await one('SELECT * FROM wave1_auction_lots WHERE id=$1',[l.id]);
   assert.deepEqual([deal.status,deal.leader,deal.price,deal.debt_status,Number(deal.debt_due)-Number(deal.transferred_ms)],['sold',b.id,'160','pending',H]);
-  assert.equal(await reserve(b),0n);assert.equal(await reserve(a),100n);
+  assert.equal(await reserve(b),0n);assert.equal(await reserve(a),101n);
   assert.equal(await cash(b),buyerCash-160n);assert.equal(await cash(seller),sellerCash+160n);
-  const pending=await offer(b,other.id,101,200,randomUUID(),'bid-preview');
+  const pending=await offer(b,other.id,102,200,randomUUID(),'bid-preview');
   assert.deepEqual(pending.forecast.flatMap(p=>p.debts.map(d=>[d.id,d.source,d.status])),[
     [l.id,'won','paid'],[other.id,'proposed','paid']]);
   assert.equal(pending.forecast.find(p=>p.debts.some(d=>d.id===l.id)).at,Number(deal.debt_due));
@@ -102,7 +134,7 @@ export async function checkBids({db,request,company,invite}) {
   assert.equal((await one('SELECT units FROM wave1_meter WHERE node_id=$1',[inherited])).units,0);
   await action(seller,'kit',{node:l.id});assert.ok((await seller.me()).online);
   await action(seller,'kit',{node:l.id},409);
-  await offer(a,other.id,249);await jump(Number(other.closes_ms)+20);await a.me();
+  await offer(a,other.id,243);await jump(Number(other.closes_ms)+20);await a.me();
   assert.equal(await cash(a),1n);
   await jump(Number(other.closes_ms)+H+20);const insolvent=await a.me();
   assert.equal(insolvent.online,false);assert.equal(insolvent.debt,10);assert.ok(insolvent.auction.caseId);
