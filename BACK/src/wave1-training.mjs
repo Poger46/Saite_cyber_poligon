@@ -1,3 +1,4 @@
+import {waveMember} from './wave1-authority.mjs';
 import {uuid} from './uuid.mjs';
 import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
 import {hackPayout,splitHackCredits} from '../../FRONT/hack-payout.mjs';
@@ -89,16 +90,16 @@ async function dailyTaken(c,id,now) {
 }
 export async function trainingView(c,id,player,now,s) {
   const ch=await character(c,player,now);
-  const member=(await c.query("SELECT id,netrunner,role,accountant FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE'",[player,id])).rows[0];
+  const member=await waveMember(c,id,player);
   const game=s.game;
   const availableStock=(await c.query('SELECT least(30,stock+5*greatest(0,$1::bigint-replenished_hour))::int AS n FROM wave1_training_target WHERE singleton',[Math.floor(now/hour)])).rows[0].n;
   const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
   const ownRequest=(await c.query('SELECT id,status FROM wave1_memory_requests WHERE membership_id=$1 ORDER BY created_at DESC LIMIT 1',[member?.id])).rows[0]??null;
-  const canApprove=member?.role==='OWNER'||member?.accountant===true;
+  const canApprove=member?.canSpend===true;
   const pending=canApprove?(await c.query(`SELECT r.id,p.display_name FROM wave1_memory_requests r
     JOIN corporation_memberships m ON m.id=r.membership_id JOIN players p ON p.id=m.player_id
     WHERE m.corporation_id=$1 AND m.status='ACTIVE' AND r.status='pending' ORDER BY r.created_at,r.id`,[id])).rows:[];
-  return {...ch,memoryRequest:ownRequest,pendingMemory:pending,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+  return {...ch,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
     target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
     availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
@@ -106,7 +107,7 @@ export async function trainingView(c,id,player,now,s) {
 }
 export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
   const id=row.corporation_id;
-  const member=(await c.query("SELECT id,netrunner,role,accountant FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[player,id])).rows[0];
+  const member=await waveMember(c,id,player);
   if (!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется активное членство');
   const ch=await character(c,player,now);
   if(cmd.action==='memory') fail(409,'REQUEST_REQUIRED','Для улучшения подайте заявку на данные компании');
@@ -120,7 +121,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
   }
   if(['approve-memory','reject-memory','cancel-memory'].includes(cmd.action)) {
     const cancel=cmd.action==='cancel-memory';
-    if(!cancel && member.role!=='OWNER' && !member.accountant) fail(403,'FORBIDDEN','Требуются полномочия директора или бухгалтера');
+    if(!cancel && !member.canSpend) fail(403,'FORBIDDEN','Требуются полномочия директора или бухгалтера');
     const request=(await c.query(`SELECT r.*,m.player_id FROM wave1_memory_requests r JOIN corporation_memberships m ON m.id=r.membership_id
       WHERE r.id=$1 AND m.corporation_id=$2 AND m.status='ACTIVE' FOR UPDATE OF r,m`,[uuid(cmd.requestId,'requestId'),id])).rows[0];
     if(!request || (cancel && request.membership_id!==member.id)) fail(404,'REQUEST_NOT_FOUND','Заявка не найдена');
@@ -202,6 +203,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
   } else {
     fail(409,'INVALID_PHASE','Действие недоступно на этом этапе рейда');
   }
+  if(external && member.needsAppointment) fail(409,'LEADERSHIP_REQUIRED','Для расхода буфера организатор должен назначить директора или бухгалтера');
   if(ch.actions<cost || row.external_data<external) fail(409,'TRAINING_RESOURCES','Недостаточно действий или внешних данных');
   await c.query('INSERT INTO wave1_training_receipts(corporation_id,version,player_id,command) VALUES($1,$2,$3,$4)',[id,cmd.version,player,cmd]);
   if(cost) await c.query('UPDATE wave1_characters SET actions=actions-$2 WHERE player_id=$1',[player,cost]);

@@ -1,3 +1,4 @@
+import {waveMember} from './wave1-authority.mjs';
 import {randomUUID, randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
@@ -60,8 +61,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
   if (newMode) {
-    const member = (await c.query("SELECT role FROM corporation_memberships WHERE corporation_id=$1 AND player_id=$2 AND status='ACTIVE' FOR UPDATE",[id,actorId])).rows[0];
-    if (!member || !['OWNER','OFFICER'].includes(member.role)) fail(403,'ROLE_REQUIRED','Для переключения нужен руководитель');
+    const member=await waveMember(c,id,actorId);
+    if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Режим меняет директор, и. о. директора или бухгалтер');
   }
   let bill=Number(row.next_bill), storage=Number(row.next_storage), balance=BigInt(row.credits);
   const fees=[[row.gpu_id,profile.servers.gpu.M],[row.storage_id,profile.servers.storage.M]];
@@ -137,8 +138,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
 
 export async function buySupport(c,id,actor,requestId,fail) {
   const stock=await settle(c,id);
-  const rights=(await c.query("SELECT role FROM corporation_memberships WHERE corporation_id=$1 AND player_id=$2 AND status='ACTIVE'",[id,actor])).rows[0];
-  if(!['OWNER','OFFICER'].includes(rights?.role)) fail(403,'ROLE_REQUIRED','Для покупки нужен руководитель');
+  const rights=await waveMember(c,id,actor);
+  if(!rights?.canSpend) fail(403,'ROLE_REQUIRED','Для покупки нужны полномочия директора или бухгалтера');
   const prior=(await c.query('SELECT node_id FROM wave1_support WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
   if(prior) return {...prior,created:false};
   const count=stock.supportCount, factor=1+profile.formula.a*count;

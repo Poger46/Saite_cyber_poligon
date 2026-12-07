@@ -44,6 +44,12 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--leadership')) {
+    const {checkLeadership}=await import('./wave1-leadership.mjs');
+    await checkLeadership({db,request,company,invite,origin});
+    await db.end();
+    process.exit(0);
+  }
   if(process.argv.includes('--company-data')) {
     const {checkCompanyData}=await import('./wave1-company-data.mjs');
     await checkCompanyData({db,request,company,invite});

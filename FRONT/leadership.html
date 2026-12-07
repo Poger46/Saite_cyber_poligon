@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Назначения · Киберпространство Cyberpunk</title>
+<link rel="stylesheet" href="/styles.css"><script type="module" src="/leadership.js"></script>
+</head><body><main class="card">
+<h1>Назначение ответственного</h1>
+<p>Откройте форму через административное подключение к игровому серверу.</p>
+<form id="access" class="auth-form">
+<label class="field">Токен организатора<input id="operator" type="password" required autocomplete="off"></label>
+<button>Загрузить компании</button>
+</form>
+<form id="appointment" class="auth-form" hidden>
+<label class="field">Компания<select id="company" required></select></label>
+<label class="field">Участник<select id="member" required></select></label>
+<label class="field">Должность<select id="role" required>
+<option value="">Выберите должность</option><option value="OWNER">Директор</option><option value="ACCOUNTANT">Бухгалтер</option>
+</select></label>
+<button>Назначить</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+</main></body></html>
