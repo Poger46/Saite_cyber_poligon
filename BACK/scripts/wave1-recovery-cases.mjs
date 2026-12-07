@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {depositCorporate} from '../src/storage-lots.mjs';
 
-export async function checkRecovery({db,request,company,invite}) {
+export async function checkRecovery({db,request,company,invite,dropBidBeforeDelivery}) {
   const H=3600000, M=60000;
   const org=await company('Recovery '+randomUUID());
   const id=org.id;
@@ -142,13 +142,16 @@ export async function checkRecovery({db,request,company,invite}) {
       await recover('start',{node:ids.gpu},409);
       const attempt={requestId:randomUUID(),lotId:lot.id,amount:lot.min_bid};
       const preview=await request('/wave1/bids',{...attempt,action:'bid-preview'},reader);
+      const command={...attempt,companyId:outsider.id,action:'bid',forecastToken:preview.forecastToken};
+      await dropBidBeforeDelivery(outsider.id,command);
       await jump(Number(lot.closes_ms)+20);
-      const closed=await request('/wave1/bids',{...attempt,action:'bid',forecastToken:preview.forecastToken},reader,409);
+      const closed=await request('/wave1/bids',command,reader,409);
       assert.equal(closed.error.code,'LOT_CLOSED');
       assert.deepEqual(closed.lotResult,{id:lot.id,status:'unsold',winner:null,winnerName:null,price:null});
       assert.equal((await one('SELECT reserved_credits FROM wave1_companies WHERE corporation_id=$1',[outsider.id])).reserved_credits,'0');
       assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE lot=$1',[lot.id])).n,0);
       assert.equal((await one('SELECT status FROM wave1_auction_lots WHERE id=$1',[lot.id])).status,'unsold');
+      console.log('PASS undelivered unsold: dropped 40 before delivery; retry after expiry has no winner, sale price, bid or reserve');
       console.log('PASS no-bid result: preview 40 then expiry, unsold, no winner, no price, reserve zero');
       state=await me();
       assert.equal((await one('SELECT status FROM wave1_auction_lots WHERE id=$1',[lot.id])).status,'unsold');

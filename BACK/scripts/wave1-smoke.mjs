@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
+import {createServer as createHttpServer} from 'node:http';
 import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
@@ -41,6 +42,29 @@ async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   assert.ok([expected].flat().includes(res.status),JSON.stringify({path,status:res.status,error:body.error||body.code}));
   return body;
 }
+// This loopback transport accepts the client's bytes and never forwards them to the application.
+async function dropBidBeforeDelivery(company,command) {
+  const snapshot=async()=>(await db.query(`SELECT c.credits,w.reserved_credits,
+    (SELECT count(*)::int FROM wave1_bids WHERE company=c.id AND request_id=$2) AS bids
+    FROM corporations c JOIN wave1_companies w ON w.corporation_id=c.id WHERE c.id=$1`,[company,command.requestId])).rows[0];
+  const before=await snapshot();
+  assert.equal(before.bids,0);assert.equal(before.reserved_credits,'0');
+  let received;
+  const cut=createHttpServer(async(req,res)=>{
+    const chunks=[];
+    for await(const chunk of req) chunks.push(chunk);
+    received=Buffer.concat(chunks).toString();
+    res.destroy();
+  });
+  await new Promise(resolve=>cut.listen(0,'127.0.0.1',resolve));
+  try {
+    await assert.rejects(fetch('http://127.0.0.1:'+cut.address().port+'/api/v1/wave1/bids',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(command)
+    }),TypeError);
+  } finally {await new Promise(resolve=>cut.close(resolve));}
+  assert.deepEqual(JSON.parse(received),command);
+  assert.deepEqual(await snapshot(),before);
+}
 const admin=process.env.OPERATOR_TOKEN;
 async function invite(corp,username,role,netrunner=false,onCredentials) {
   const password=randomBytes(20).toString('hex');
@@ -65,12 +89,12 @@ try {
   }
   if(process.argv.includes('--bids')||process.argv.includes('--bids-copy')) {
     const {checkBids}=await import('./wave1-bid-cases.mjs');
-    await checkBids({db,request,company,invite,origin});
+    await checkBids({db,request,company,invite,origin,dropBidBeforeDelivery});
     await db.end();process.exit(0);
   }
   if(recoveryCopy||process.argv.includes('--recovery')) {
     const {checkRecovery}=await import('./wave1-recovery-cases.mjs');
-    await checkRecovery({db,request,company,invite});
+    await checkRecovery({db,request,company,invite,dropBidBeforeDelivery});
     await db.end();
     process.exit(0);
   }

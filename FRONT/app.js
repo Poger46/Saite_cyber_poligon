@@ -1,4 +1,4 @@
-import {placeAuctionBid,placeReviewedBid,bidOutbox} from './bid-warning.mjs';
+import {placeAuctionBid,bidOutbox} from './bid-warning.mjs';
 import { formatCredits } from "./credits.mjs";
 import { hackPayout, splitHackCredits } from "./hack-payout.mjs";
 import { createRefreshQueue, patchIncident, clientUUID, mergeProfile } from "./live-sync.mjs";
@@ -531,22 +531,19 @@ async function action(name, element) {
       try {
         const pending=outbox.pending();
         const saved=name==='wave-bid-retry'?pending.find(p=>p.requestId===id):pending.find(p=>p.lotId===id);
-        if(saved) {
-          const {requestId,lotId,amount}=saved;
-          receipt=await placeReviewedBid(sender({requestId,lotId,amount}),isCurrent,saved);
-        } else if(name==='wave-bid') {
-          const lot=state.wave.auction.lots.find(l=>l.id===id);
-          if(!lot) return;
-          const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
-          receipt=await placeAuctionBid(String(minimum),lot.max_bid,amount=>sender({requestId:clientUUID(),lotId:id,amount}),isCurrent);
-        }
+        const lotId=saved?.lotId??id;
+        const lot=state.wave.auction.lots.find(l=>l.id===lotId);
+        if(!saved && (name==='wave-bid-retry' || !lot)) return;
+        const sendForAmount=(amount,requestId=clientUUID())=>sender({requestId,lotId,amount});
+        receipt=await placeAuctionBid(lot,sendForAmount,isCurrent,saved);
       } catch(error) {
         if(isCurrent()) notice((name==='wave-bid-retry' && error.code?'Ставка не принята. ':'')+error.message,true);
+        return;
       } finally {
         if(isCurrent()) render();
       }
-      if(isCurrent() && receipt) {
-        notice('Ставка '+receipt.amount+' кр. по лоту '+receipt.lotId.slice(0,8)+' принята. Квитанция '+receipt.requestId.slice(0,8)+'.');
+      if(isCurrent()) {
+        if(receipt) notice('Ставка '+receipt.amount+' кр. по лоту '+receipt.lotId.slice(0,8)+' принята. Квитанция '+receipt.requestId.slice(0,8)+'.');
         await refresh();
       }
       return;

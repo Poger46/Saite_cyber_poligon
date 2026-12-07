@@ -129,26 +129,33 @@ export async function placeReviewedBid(send, isCurrent, savedCommand=null) {
   return false;
 }
 
-export async function placeAuctionBid(minimum, maximum, sendForAmount, isCurrent) {
-  let promptText='Ставка в кредитах · от '+minimum+' до '+maximum;
-  while(isCurrent()) {
-    const amount=window.prompt(promptText,minimum)?.trim();
-    if(!amount) return false;
+export async function placeAuctionBid(lot, sendForAmount, isCurrent, saved=null) {
+  let minimum, promptText;
+  if (!saved) {
+    minimum=lot.leader ? String(BigInt(lot.price)+1n) : lot.min_bid;
+    promptText='Ставка в кредитах · от '+minimum+' до '+lot.max_bid;
+  }
+  while (isCurrent()) {
+    const amount=saved ? saved.amount : window.prompt(promptText,minimum)?.trim();
+    if (!amount) return false;
     try {
-      return await placeReviewedBid(sendForAmount(amount),isCurrent);
-    } catch(error) {
-      if(!isCurrent()) return false;
-      if(error.code==='LOT_CLOSED' && error.lotResult) {
-        window.alert(error.message);
+      return await placeReviewedBid(sendForAmount(amount,saved?.requestId),isCurrent,saved);
+    } catch (error) {
+      if (!isCurrent()) return false;
+      const message=(saved?'Ставка '+amount+' кр. не принята. ':'')+error.message;
+      if (error.code==='LOT_CLOSED' && error.lotResult) {
+        window.alert(message);
         return false;
       }
-      if(error.code!=='BID_RANGE' || !error.market) throw error;
+      if (error.code!=='BID_RANGE' || !error.market) throw error;
       minimum=error.market.minimum;
-      if(minimum===null) {
-        window.alert(error.message);
+      if (minimum===null) {
+        window.alert(message);
         return false;
       }
-      promptText=error.message+' Введите сумму для нового прогноза.';
+      // A replacement amount starts a new preview and must be confirmed separately.
+      saved=null;
+      promptText=message+' Введите сумму для нового прогноза.';
     }
   }
   return false;

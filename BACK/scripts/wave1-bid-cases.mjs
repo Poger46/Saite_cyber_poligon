@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {withdraw,depositCorporate} from '../src/storage-lots.mjs';
 
-export async function checkBids({db,request,company,invite,origin}) {
+export async function checkBids({db,request,company,invite,origin,dropBidBeforeDelivery}) {
   const H=3600000;
   const one=async(s,args=[])=>(await db.query(s,args)).rows[0];
   const jump=ms=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[ms]);
@@ -112,11 +112,19 @@ export async function checkBids({db,request,company,invite,origin}) {
   const prepared=async(org,lot,amount)=>{
     const input={requestId:randomUUID(),lotId:lot,amount:String(amount)};
     const quote=await request('/wave1/bids',{...input,action:'bid-preview'},org.token);
-    return {input,quote,submit:(status)=>request('/wave1/bids',{...input,action:'bid',forecastToken:quote.forecastToken},org.token,status)};
+    const command={...input,companyId:org.id,action:'bid',forecastToken:quote.forecastToken};
+    return {input,quote,command,submit:(status)=>request('/wave1/bids',command,org.token,status)};
   };
   const lower=await prepared(c,l.id,111),higher=await prepared(c,l.id,125);
   assert.equal(lower.quote.market.minimum,'111');
-  if(process.env.WAVE1_BROWSER_DRIVER) await checkBrowserRetry(origin,b.token,l.id,'115');
+  const beforeUndelivered=await cash(c);
+  await dropBidBeforeDelivery(c.id,lower.command);
+  await dropBidBeforeDelivery(c.id,higher.command);
+  if(process.env.WAVE1_BROWSER_DRIVER) {
+    await checkBrowserRetry(origin,c.token,l.id,'111',{
+      change:()=>checkBrowserRetry(origin,b.token,l.id,'115'),minimum:'116'
+    });
+  }
   else await offer(b,l.id,115);
   assert.equal(await reserve(b),115n);
   const moved=await lower.submit(409);
@@ -125,9 +133,16 @@ export async function checkBids({db,request,company,invite,origin}) {
   assert.deepEqual([valid.error.code,valid.preview.market.minimum,valid.preview.amount],['BID_PREVIEW_CHANGED','116','125']);
   assert.equal(await reserve(c),0n);
   assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=ANY($1)',[[lower.input.requestId,higher.input.requestId]])).n,0);
+  assert.equal(await cash(c),beforeUndelivered);
+  assert.equal(valid.preview.accepted,undefined);
+  assert.notEqual(valid.preview.forecastToken,higher.quote.forecastToken);
   const revised=await prepared(c,l.id,116);
   assert.equal(revised.quote.market.minimum,'116');assert.equal(await reserve(c),0n);
   await revised.submit(200);assert.equal(await reserve(c),116n);assert.equal(await reserve(b),0n);
+  assert.notEqual(revised.input.requestId,lower.input.requestId);
+  assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=$1',[revised.input.requestId])).n,1);
+  assert.equal(await cash(c),beforeUndelivered);
+  console.log('PASS undelivered repriced: zero original records/reserves; retry 111 gets minimum 116, retry 125 gets new preview; only confirmed replacement 116 reserved');
   assert.deepEqual(await retry(),record.receipt);assert.equal(await reserve(b),0n);
   assert.equal(await reserve(c),116n);assert.equal(await cash(b),treasury);
   const conflict=await request('/wave1/bids',{...original,amount:'111'},b.token,409);
@@ -148,7 +163,11 @@ export async function checkBids({db,request,company,invite,origin}) {
   console.log('PASS AU outbid and concurrent bids: 200 -> 100 on remaining lot; 110 -> 115; one equal bid accepted; final 160');
   const buyerCash=await cash(b),sellerCash=await cash(seller);
   const late=await prepared(c,l.id,161);
-  await jump(Number(l.closes_ms)+20);
+  const lateCash=await cash(c);
+  await dropBidBeforeDelivery(c.id,late.command);
+  if(process.env.WAVE1_BROWSER_DRIVER) {
+    await checkBrowserRetry(origin,c.token,l.id,'161',{change:()=>jump(Number(l.closes_ms)+20),salePrice:'160'});
+  } else await jump(Number(l.closes_ms)+20);
   const closed=await late.submit(409);
   const winnerName=(await one('SELECT name FROM corporations WHERE id=$1',[b.id])).name;
   assert.equal(closed.error.code,'LOT_CLOSED');
@@ -156,6 +175,8 @@ export async function checkBids({db,request,company,invite,origin}) {
   assert.deepEqual((await late.submit(409)).lotResult,closed.lotResult);
   assert.equal((await one('SELECT count(*)::int AS n FROM wave1_bids WHERE request_id=$1',[late.input.requestId])).n,0);
   assert.equal(await reserve(c),0n);
+  assert.equal(await cash(c),lateCash);
+  console.log('PASS undelivered sold: attempted 161 absent before close; identical retry returns winner at 160, zero records and reserve');
   console.log('PASS same lot sold: stale 161 receives winner and final price 160; repeat leaves losing reserve at zero');
   await Promise.all([b.me(),seller.me(),a.me()]);
   const deal=await one('SELECT * FROM wave1_auction_lots WHERE id=$1',[l.id]);
@@ -218,7 +239,7 @@ export async function checkBids({db,request,company,invite,origin}) {
   console.log('PASS AU sale and inherited debt: 3 server IDs, 7 data with full buyer warehouse, 160 to seller, 10 due at +1h once; overdue buyer retains debt');
 }
 
-async function checkBrowserRetry(origin,token,lot,amount) {
+async function checkBrowserRetry(origin,token,lot,amount,undelivered=null) {
   const {createRequire}=await import('node:module');
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
@@ -232,8 +253,10 @@ async function checkBrowserRetry(origin,token,lot,amount) {
       if(command.action!=='bid') return route.continue();
       commands.push(command);
       if(commands.length>1) return route.continue();
-      const committed=await route.fetch();
-      assert.equal(committed.status(),200);
+      if(!undelivered) {
+        const committed=await route.fetch();
+        assert.equal(committed.status(),200);
+      }
       await route.abort('connectionreset');
     });
     await page.goto(origin);
@@ -242,10 +265,34 @@ async function checkBrowserRetry(origin,token,lot,amount) {
     await page.getByRole('button',{name:'Сделать ставку',exact:true}).click();
     const retry=page.getByRole('button',{name:'Повторить отправку',exact:true});
     await retry.waitFor();
-    await page.reload();await retry.click();
-    await page.locator('#notice').getByText(new RegExp('Ставка '+amount+' кр.*принята')).waitFor();
+    if(undelivered) await undelivered.change();
+    await page.reload();
+    if(undelivered) {
+      // Handle the native price prompt / final-result alert without auto-accepting a bid.
+      const dialogDone=page.waitForEvent('dialog',{timeout:10000}).then(async dialog=>{
+        try {
+          assert.match(dialog.message(),new RegExp('Ставка '+amount+' кр. не принята'));
+          if(undelivered.minimum) {
+            assert.equal(dialog.defaultValue(),undelivered.minimum);
+            await dialog.accept(undelivered.minimum);
+          } else {
+            assert.ok(dialog.message().includes('Победитель') && dialog.message().includes(undelivered.salePrice+' кр.'));
+            await dialog.accept();
+          }
+        } catch(error) {await dialog.dismiss().catch(()=>{});throw error;}
+      });
+      await Promise.all([dialogDone,retry.click()]);
+      if(undelivered.minimum) {
+        const review=page.getByRole('dialog',{name:'Подтвердить ставку '+undelivered.minimum+' кр.?'});
+        await review.getByRole('button',{name:'Отмена'}).click();
+      }
+      console.log('PASS browser undelivered: reload, identical retry, '+(undelivered.minimum?'new minimum and forecast cancelled':'sale result shown'));
+    } else {
+      await retry.click();
+      await page.locator('#notice').getByText(new RegExp('Ставка '+amount+' кр.*принята')).waitFor();
+      console.log('PASS browser reload: response cut after acceptance; same confirmed payload, receipt visible and retry cleared');
+    }
     assert.equal(commands.length,2);assert.deepEqual(commands[0],commands[1]);
-    assert.equal(await retry.count(),0);
-    console.log('PASS browser reload: response cut after acceptance; same confirmed payload, receipt visible and retry cleared');
+    await retry.waitFor({state:'detached'});
   } finally {await browser.close();}
 }
