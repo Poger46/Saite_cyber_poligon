@@ -1,0 +1,4 @@
+/* Feedback stays visible even when an action is below the map or a long catalogue. */
+#notice:not(:empty) { position: fixed; inset: auto 18px 18px auto; z-index: 50; width: min(420px, calc(100vw - 36px)); padding: 14px 18px; border: 1px solid #496960; border-radius: 10px; background: #10251e; box-shadow: 0 8px 24px #06100e80; pointer-events: none; }
+#notice > div { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+button[aria-busy="true"] { opacity: .65; cursor: progress; }

@@ -1,0 +1,198 @@
+import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
+import {hackPayout,splitHackCredits} from '../../FRONT/hack-payout.mjs';
+import {antiFarmMultiplier} from './platform.mjs';
+import {withdraw,targetInventory} from './storage-lots.mjs';
+import profile from '../config/mvp-economy-r5.json' with {type:'json'};
+
+const hour=3600000, quarter=hour/4;
+const fresh=()=>({phase:'unknown',version:0,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message:''});
+export async function trainingState(c,id) {
+  return (await c.query('SELECT state FROM wave1_training WHERE corporation_id=$1',[id])).rows[0]?.state ?? fresh();
+}
+async function save(c,id,s) {
+  s.version++;
+  await c.query('INSERT INTO wave1_training VALUES($1,$2) ON CONFLICT(corporation_id) DO UPDATE SET state=excluded.state',[id,s]);
+}
+export async function personalStock(c,id,player=null) {
+  return (await c.query("SELECT coalesce(sum(remaining),0)::int n FROM wave1_training_events WHERE corporation_id=$1 AND ($2::uuid IS NULL OR player_id=$2) AND remaining>0",[id,player])).rows[0].n;
+}
+async function character(c,player,now) {
+  const tick=Math.floor(now/quarter);
+  await c.query('INSERT INTO wave1_characters(player_id,action_tick) VALUES($1,$2) ON CONFLICT DO NOTHING',[player,tick]);
+  const ch=(await c.query('SELECT * FROM wave1_characters WHERE player_id=$1 FOR UPDATE',[player])).rows[0];
+  const cap=ch.memory?22:20;
+  if (tick>Number(ch.action_tick)) {
+    ch.actions=Math.min(cap,ch.actions+tick-Number(ch.action_tick));
+    await c.query('UPDATE wave1_characters SET actions=$2,action_tick=$3 WHERE player_id=$1',[player,ch.actions,tick]);
+  }
+  return {actions:ch.actions,cap,memory:ch.memory};
+}
+export async function spendAction(c,player,now,fail) {
+  const ch=await character(c,player,now);
+  if(ch.actions<1) fail(409,'NO_ACTIONS','Не хватает действий');
+  await c.query('UPDATE wave1_characters SET actions=actions-1 WHERE player_id=$1',[player]);
+}
+async function targetStock(c,now) {
+  const period=Math.floor(now/hour);
+  return (await c.query('UPDATE wave1_training_target SET stock=least(30,stock+5*greatest(0,$1::bigint-replenished_hour)),replenished_hour=greatest(replenished_hour,$1) WHERE singleton RETURNING stock',[period])).rows[0].stock;
+}
+async function policy(c,id,member) {
+  const rows=(await c.query("SELECT id,player_id,role,netrunner,hack_credit_pct,hack_data_pct FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'",[id])).rows;
+  const actor=rows.find(r=>r.id===member);
+  if (!actor?.netrunner) return null;
+  const managed=rows.some(r=>r.role==='OWNER');
+  return {actor,credits:rows.length===1?100:managed?actor.hack_credit_pct:null,data:rows.length===1?100:managed?actor.hack_data_pct:0};
+}
+async function event(c,id,player,kind,now,total,personal,remaining=0) {
+  await c.query('INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,player,kind,now,total,personal,remaining]);
+}
+function reset(s,phase,message) {
+  Object.assign(s,{phase,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message});
+}
+export function nextTrainingTime(s) {
+  return Math.min(s.due??Infinity,s.accessUntil??Infinity);
+}
+// The caller holds the company lock and merges this event with the hourly bills and production.
+export async function finishTraining(c,row,s,time) {
+  const id=row.corporation_id;
+  const pay=await policy(c,id,s.member);
+  let credited=0;
+  const lostOwner=s.owner && s.owner!==s.member && !(await policy(c,id,s.owner));
+  if (!row.online || !pay || lostOwner || (s.accessUntil!==null && time>=s.accessUntil)) {
+    reset(s,s.phase==='scanning'?'unknown':'known','Доступ закончился. Резерв освобождён.');
+  } else if (s.phase==='scanning') {
+    reset(s,'known',s.target?'Шлюз компании обнаружен.':'Учебный шлюз L2 обнаружен.');
+  } else if (s.phase==='playing') {
+    reset(s,'known','Время мини-игры истекло.');
+  } else if (s.phase==='decrypting') {
+    Object.assign(s,{phase:'decoded',due:null,message:'Хранилище расшифровано.'});
+  } else if (s.phase==='transferring') {
+    const victim=s.target?await targetInventory(c,id,s.target,time,profile.pvp):null;
+    const available=s.target?(victim&&!victim.protected?victim.stock:0):await targetStock(c,time);
+    const n=Math.min(s.reserved,available);
+    const key='WAVE1_ORDINARY';
+    const old=(await c.query('SELECT remainder FROM payroll_resource_remainders WHERE membership_id=$1 AND resource_code=$2',[s.member,key])).rows[0]?.remainder??0;
+    const scaled=n*pay.data+old;
+    const own=Math.floor(scaled/100);
+    await c.query('INSERT INTO payroll_resource_remainders(membership_id,resource_code,remainder) VALUES($1,$2,$3) ON CONFLICT(membership_id,resource_code) DO UPDATE SET remainder=excluded.remainder',[s.member,key,scaled%100]);
+    let debits=null;
+    if(s.target) {
+      const taken=await withdraw(c,s.target,n,true);
+      debits=taken.debits;
+      await c.query('UPDATE wave1_companies SET stored_data=stored_data-$2 WHERE corporation_id=$1',[s.target,taken.corporate]);
+    } else await c.query('UPDATE wave1_training_target SET stock=stock-$1 WHERE singleton',[n]);
+    await c.query(`INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining,corporate_remaining,source_id,debits)
+      VALUES($1,$2,'TRANSFER',$3,$4,$5,$5,$4::integer-$5::integer,$6,$7::jsonb)`,[id,pay.actor.player_id,time,n,own,s.target??null,JSON.stringify(debits)]);
+    row.stored_data+=n-own;
+    credited=own;
+    const requested=s.requested??s.reserved;
+    const message=n
+      ? `Доставлено ${n} из ${requested}. Лично: ${own}, компании: ${n-own}.`
+      : `Запрошено ${requested}. К моменту доставки запас цели исчерпан. Добычи нет, резерв освобождён.`;
+    Object.assign(s,{phase:'decoded',due:null,reserved:0,requested:null,message});
+  }
+  await save(c,id,s);
+  return credited;
+}
+async function dailyTaken(c,id,now) {
+  return (await c.query("SELECT coalesce(sum(amount),0)::int n FROM wave1_training_events WHERE kind='TRANSFER' AND source_id IS NULL AND corporation_id=$1 AND game_ms>$2",[id,now-24*hour])).rows[0].n;
+}
+export async function trainingView(c,id,player,now,s) {
+  const ch=await character(c,player,now);
+  const own=await personalStock(c,id,player);
+  const member=(await c.query("SELECT id,netrunner FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE'",[player,id])).rows[0];
+  const game=s.game;
+  const availableStock=(await c.query('SELECT least(30,stock+5*greatest(0,$1::bigint-replenished_hour))::int AS n FROM wave1_training_target WHERE singleton',[Math.floor(now/hour)])).rows[0].n;
+  const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
+  return {...ch,personalData:own,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+    target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
+    availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
+    position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
+    allowance:victim?victim.allowance:Math.max(0,30-await dailyTaken(c,id,now)-s.reserved)};
+}
+export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
+  const id=row.corporation_id;
+  const member=(await c.query("SELECT id,netrunner FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[player,id])).rows[0];
+  if (!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется активное членство');
+  const ch=await character(c,player,now);
+  if(cmd.action==='memory') {
+    if(ch.memory) return;
+    if(!row.online || ch.actions<1 || await personalStock(c,id,player)<10) fail(409,'MEMORY_RESOURCES','Нужны доступное хранилище, 10 личных данных и 1 действие');
+    const debit=await c.query('UPDATE players SET personal_credits=personal_credits-300 WHERE id=$1 AND personal_credits>=300 RETURNING id',[player]);
+    if(!debit.rowCount) fail(409,'MEMORY_CREDITS','Нужно 300 личных кредитов');
+    let need=10;
+    const lots=(await c.query('SELECT id,remaining FROM wave1_training_events WHERE corporation_id=$1 AND player_id=$2 AND remaining>0 ORDER BY id FOR UPDATE',[id,player])).rows;
+    for(const lot of lots) {
+      const used=Math.min(need,lot.remaining);
+      await c.query('UPDATE wave1_training_events SET remaining=remaining-$2 WHERE id=$1',[lot.id,used]);
+      need-=used;
+      if(!need) break;
+    }
+    await c.query('UPDATE wave1_characters SET actions=actions-1,memory=true WHERE player_id=$1',[player]);
+    await event(c,id,player,'MEMORY',now,300,300);
+    return;
+  }
+  if(!member.netrunner) fail(403,'NETRUNNER_REQUIRED','Нужен допуск нетраннера');
+  if(!row.online) fail(409,'OFFLINE','Оборудование отключено');
+  if (!Number.isSafeInteger(cmd.version) || cmd.version<0 || cmd.version>2147483647) fail(400,'INVALID_VERSION','Неверная версия рейда');
+  if(cmd.version!==s.version) {
+    const replay=await c.query('SELECT 1 FROM wave1_training_receipts WHERE corporation_id=$1 AND version=$2 AND player_id=$3 AND command=$4::jsonb',[id,cmd.version,player,cmd]);
+    if(replay.rowCount) return;
+    fail(409,'STALE_TRAINING','Состояние рейда изменилось. Обновите экран.');
+  }
+  if(s.member && s.member!==member.id && !['access','decoded'].includes(s.phase)) fail(409,'TRAINING_BUSY','Рейд выполняет другой участник');
+  let cost=0, external=0;
+  if(cmd.action==='scan' && ['unknown','known','decoded','access'].includes(s.phase)) {
+    let target=null;
+    if(cmd.gateway) {
+      if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(cmd.gateway)) fail(400,'INVALID_GATEWAY','Неверный шлюз');
+      target=(await c.query('SELECT corporation_id FROM wave1_companies WHERE gateway_id=$1 AND corporation_id<>$2',[cmd.gateway,id])).rows[0]?.corporation_id;
+      if(!target) fail(404,'INVALID_GATEWAY','Чужой шлюз не найден');
+    }
+    if(s.owner && s.owner!==member.id) fail(409,'TRAINING_BUSY','Сеанс открыт другим игроком');
+    reset(s,'unknown','');
+    s.target=target;
+    cost=1; external=2;
+    Object.assign(s,{phase:'scanning',member:member.id,due:now+60000,message:'Идёт разведка.'});
+  } else if(cmd.action==='play' && s.phase==='known') {
+    cost=2; external=3;
+    const game=createGameMode('PACKET_ROUTE',2);
+    Object.assign(s,{phase:'playing',member:member.id,game:game.state,due:now+game.durationSeconds*1000,message:'Доведите пакет до EXIT по соседним узлам.'});
+  } else if(cmd.action==='move' && s.phase==='playing') {
+    const incident={minigame_type:'PACKET_ROUTE',difficulty_snapshot:2,owner_type:'SYSTEM'};
+    const {result}=applyMinigameAction(incident,s.game,'ATTACKER',{command:'ROUTE',node:cmd.node});
+    s.message=result.message;
+    const outcome=gameOutcome('PACKET_ROUTE',s.game);
+    if(outcome.defenseWon) reset(s,'known','Учебная защита остановила пакет.');
+    if(outcome.attackWon) {
+      const recent=(await c.query("SELECT count(*)::int n FROM wave1_training_events WHERE kind='WIN' AND corporation_id=$1 AND game_ms>$2",[id,now-15*60000])).rows[0].n;
+      const base=hackPayout(2,antiFarmMultiplier(recent));
+      const pay=await policy(c,id,s.member);
+      const award=pay.credits===null?base:splitHackCredits(base,pay.credits);
+      await c.query('UPDATE players SET personal_credits=personal_credits+$2 WHERE id=$1',[player,award.personalCredits]);
+      await c.query('UPDATE corporations SET credits=credits+$2 WHERE id=$1',[id,award.credits]);
+      await event(c,id,player,'WIN',now,award.credits+award.personalCredits,award.personalCredits);
+      Object.assign(s,{phase:'access',owner:member.id,game:null,due:null,accessUntil:now+30*60000,message:`Шлюз открыт. Лично: ${award.personalCredits} кредитов, компании: ${award.credits}.`});
+    }
+  } else if(cmd.action==='decode' && s.phase==='access') {
+    cost=1;
+    Object.assign(s,{phase:'decrypting',member:member.id,due:now+300000,message:'Идёт расшифровка.'});
+  } else if(cmd.action==='transfer' && s.phase==='decoded') {
+    const requested=cmd.amount;
+    if (!Number.isInteger(requested)||requested<1||requested>10) fail(400,'INVALID_AMOUNT','Допустимо от 1 до 10 единиц');
+    const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
+    if(victim?.protected) fail(409,'PVP_PROTECTED','Перенос между компаниями доступен через 48 игровых часов после создания обеих компаний');
+    const quota=victim?victim.allowance:30-await dailyTaken(c,id,now);
+    const n=Math.min(requested,quota,100-occupied,s.target?victim?.stock??0:await targetStock(c,now));
+    if(n<=0) fail(409,'TRANSFER_UNAVAILABLE','Нет места, доступных данных или суточной квоты');
+    cost=1;
+    Object.assign(s,{phase:'transferring',member:member.id,requested,reserved:n,due:now+120000,message:`Зарезервировано ${n} мест. Запрошено ${requested}.`});
+  } else {
+    fail(409,'INVALID_PHASE','Действие недоступно на этом этапе рейда');
+  }
+  if(ch.actions<cost || row.external_data<external) fail(409,'TRAINING_RESOURCES','Недостаточно действий или внешних данных');
+  await c.query('INSERT INTO wave1_training_receipts(corporation_id,version,player_id,command) VALUES($1,$2,$3,$4)',[id,cmd.version,player,cmd]);
+  if(cost) await c.query('UPDATE wave1_characters SET actions=actions-$2 WHERE player_id=$1',[player,cost]);
+  if(external) await c.query('UPDATE wave1_companies SET external_data=external_data-$2 WHERE corporation_id=$1',[id,external]);
+  await save(c,id,s);
+}

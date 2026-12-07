@@ -1,0 +1,887 @@
+[
+  {
+    "scenario": "equal",
+    "global_bill": false,
+    "snapshots": {
+      "30": {
+        "S": {
+          "cash": 33462,
+          "personal": 0,
+          "data": 161,
+          "debt": 0,
+          "unpaid_pending_units": 48,
+          "remainder_units": 0,
+          "accrued_units": 123828,
+          "billed": 20630,
+          "closing_roundup_units": 0,
+          "stores": 3,
+          "gpu": 1,
+          "cost": 18,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 4831,
+          "monetization": 79850,
+          "paid": 20573,
+          "capex": 67350,
+          "stolen": 300,
+          "shutdowns": 1,
+          "resumes": [
+            [
+              2740,
+              4110
+            ]
+          ],
+          "kit": {
+            "S:2740": 4108
+          },
+          "rounding_sixths": 0
+        },
+        "T": {
+          "cash": 33462,
+          "personal": 0,
+          "data": 141,
+          "debt": 0,
+          "unpaid_pending_units": 48,
+          "remainder_units": 0,
+          "accrued_units": 124242,
+          "billed": 20699,
+          "closing_roundup_units": 0,
+          "stores": 3,
+          "gpu": 1,
+          "cost": 18,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 4831,
+          "monetization": 80050,
+          "paid": 20642,
+          "capex": 67350,
+          "stolen": 300,
+          "shutdowns": 1,
+          "resumes": [
+            [
+              2740,
+              4110
+            ]
+          ],
+          "kit": {
+            "T:2740": 4108
+          },
+          "rounding_sixths": 0
+        },
+        "R": {
+          "cash": 12442,
+          "personal": 0,
+          "data": 1422,
+          "debt": 0,
+          "unpaid_pending_units": 456,
+          "remainder_units": 0,
+          "accrued_units": 301320,
+          "billed": 50144,
+          "closing_roundup_units": 0,
+          "stores": 31,
+          "gpu": 4,
+          "cost": 150,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 206750,
+          "paid": 50144,
+          "capex": 213610,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "B": {
+          "cash": 14644,
+          "personal": 0,
+          "data": 2099,
+          "debt": 0,
+          "unpaid_pending_units": 600,
+          "remainder_units": 0,
+          "accrued_units": 326952,
+          "billed": 54392,
+          "closing_roundup_units": 0,
+          "stores": 44,
+          "gpu": 7,
+          "cost": 222,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 226450,
+          "paid": 54449,
+          "capex": 189210,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "C": {
+          "cash": 15302,
+          "personal": 0,
+          "data": 2208,
+          "debt": 0,
+          "unpaid_pending_units": 576,
+          "remainder_units": 0,
+          "accrued_units": 328080,
+          "billed": 54584,
+          "closing_roundup_units": 0,
+          "stores": 44,
+          "gpu": 7,
+          "cost": 222,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 227300,
+          "paid": 54641,
+          "capex": 189210,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        }
+      },
+      "90": {
+        "S": {
+          "cash": 20124,
+          "personal": 0,
+          "data": 1423,
+          "debt": 0,
+          "unpaid_pending_units": 528,
+          "remainder_units": 0,
+          "accrued_units": 812556,
+          "billed": 135338,
+          "closing_roundup_units": 0,
+          "stores": 33,
+          "gpu": 5,
+          "cost": 162,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 16816,
+          "monetization": 586650,
+          "paid": 135169,
+          "capex": 521670,
+          "stolen": 1290,
+          "shutdowns": 2,
+          "resumes": [
+            [
+              2740,
+              4110
+            ],
+            [
+              7780,
+              9150
+            ]
+          ],
+          "kit": {
+            "S:2740": 4108,
+            "S:7780": 9148
+          },
+          "rounding_sixths": 0
+        },
+        "T": {
+          "cash": 12003,
+          "personal": 0,
+          "data": 1040,
+          "debt": 0,
+          "unpaid_pending_units": 456,
+          "remainder_units": 0,
+          "accrued_units": 804738,
+          "billed": 134047,
+          "closing_roundup_units": 0,
+          "stores": 33,
+          "gpu": 4,
+          "cost": 156,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 16816,
+          "monetization": 581400,
+          "paid": 133880,
+          "capex": 519370,
+          "stolen": 1310,
+          "shutdowns": 2,
+          "resumes": [
+            [
+              2740,
+              4110
+            ],
+            [
+              7780,
+              9150
+            ]
+          ],
+          "kit": {
+            "T:2740": 4108,
+            "T:7780": 9148
+          },
+          "rounding_sixths": 0
+        },
+        "R": {
+          "cash": 55025,
+          "personal": 0,
+          "data": 4056,
+          "debt": 0,
+          "unpaid_pending_units": 1334,
+          "remainder_units": 0,
+          "accrued_units": 2844260,
+          "billed": 473821,
+          "closing_roundup_units": 0,
+          "stores": 92,
+          "gpu": 11,
+          "cost": 436,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 2213350,
+          "paid": 473821,
+          "capex": 1768050,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "B": {
+          "cash": 97257,
+          "personal": 0,
+          "data": 4323,
+          "debt": 0,
+          "unpaid_pending_units": 1880,
+          "remainder_units": 0,
+          "accrued_units": 3970802,
+          "billed": 661487,
+          "closing_roundup_units": 0,
+          "stores": 135,
+          "gpu": 16,
+          "cost": 640,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 3119350,
+          "paid": 661654,
+          "capex": 2363520,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "C": {
+          "cash": 76823,
+          "personal": 0,
+          "data": 5122,
+          "debt": 0,
+          "unpaid_pending_units": 1730,
+          "remainder_units": 0,
+          "accrued_units": 3489854,
+          "billed": 581354,
+          "closing_roundup_units": 0,
+          "stores": 129,
+          "gpu": 15,
+          "cost": 610,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 2702650,
+          "paid": 581523,
+          "capex": 2040700,
+          "stolen": 0,
+          "shutdowns": 1,
+          "resumes": [
+            [
+              8872,
+              9149
+            ]
+          ],
+          "kit": {},
+          "rounding_sixths": 0
+        }
+      }
+    },
+    "cases": [
+      {
+        "id": "S:2740",
+        "name": "S",
+        "start": 2740,
+        "shock": 2738,
+        "state": "sold",
+        "deadline": 3748,
+        "price": 37593,
+        "leader": "C",
+        "floor": 12493,
+        "close": 3892,
+        "value": 62750,
+        "assumed": 57,
+        "basis": 62750,
+        "opening_debt": 56,
+        "ceiling": 47005,
+        "reason": "sold",
+        "closing_units": 6,
+        "closing_charge": 1,
+        "closing_debt": 0,
+        "debt_due": 3898,
+        "seller_proceeds": 37593
+      },
+      {
+        "id": "T:2740",
+        "name": "T",
+        "start": 2740,
+        "shock": 2738,
+        "state": "sold",
+        "deadline": 3748,
+        "price": 37593,
+        "leader": "B",
+        "floor": 12493,
+        "close": 3892,
+        "value": 62750,
+        "assumed": 57,
+        "basis": 62750,
+        "opening_debt": 56,
+        "ceiling": 47005,
+        "reason": "sold",
+        "closing_units": 6,
+        "closing_charge": 1,
+        "closing_debt": 0,
+        "debt_due": 3898,
+        "seller_proceeds": 37593
+      },
+      {
+        "id": "S:7780",
+        "name": "S",
+        "start": 7780,
+        "shock": 7778,
+        "state": "sold",
+        "deadline": 8788,
+        "price": 49557,
+        "leader": "C",
+        "floor": 42870,
+        "close": 8932,
+        "value": 214910,
+        "assumed": 112,
+        "basis": 214910,
+        "opening_debt": 112,
+        "ceiling": 161070,
+        "reason": "sold",
+        "closing_units": 0,
+        "closing_charge": 0,
+        "closing_debt": 0,
+        "debt_due": 8938,
+        "seller_proceeds": 49557
+      },
+      {
+        "id": "T:7780",
+        "name": "T",
+        "start": 7780,
+        "shock": 7778,
+        "state": "sold",
+        "deadline": 8788,
+        "price": 42872,
+        "leader": "B",
+        "floor": 42872,
+        "close": 8932,
+        "value": 214910,
+        "assumed": 110,
+        "basis": 214910,
+        "opening_debt": 110,
+        "ceiling": 161072,
+        "reason": "sold",
+        "closing_units": 0,
+        "closing_charge": 0,
+        "closing_debt": 0,
+        "debt_due": 8938,
+        "seller_proceeds": 42872
+      },
+      {
+        "id": "C:8872",
+        "name": "C",
+        "start": 8872,
+        "shock": 8872,
+        "state": "paid",
+        "deadline": 9880,
+        "price": 0,
+        "leader": null
+      }
+    ],
+    "shocks": {
+      "S": [
+        {
+          "t": 2740,
+          "first": 4,
+          "cash": 0
+        },
+        {
+          "t": 7780,
+          "first": 12,
+          "cash": 0
+        }
+      ],
+      "T": [
+        {
+          "t": 2740,
+          "first": 4,
+          "cash": 0
+        },
+        {
+          "t": 7780,
+          "first": 12,
+          "cash": 0
+        }
+      ],
+      "R": [],
+      "B": [],
+      "C": [
+        {
+          "t": 8872,
+          "first": 4,
+          "cash": 1
+        }
+      ]
+    },
+    "assumptions": {
+      "interval": 12,
+      "wins": 0,
+      "level": 2,
+      "pct": 25,
+      "jobpay": 0,
+      "attack": true,
+      "crisis": "sell",
+      "group": true,
+      "strong": false,
+      "repeat": true,
+      "kit_buffer": 120,
+      "auction_buyers": 3
+    }
+  },
+  {
+    "scenario": "strong",
+    "global_bill": false,
+    "snapshots": {
+      "30": {
+        "S": {
+          "cash": 33463,
+          "personal": 0,
+          "data": 161,
+          "debt": 0,
+          "unpaid_pending_units": 48,
+          "remainder_units": 0,
+          "accrued_units": 123828,
+          "billed": 20630,
+          "closing_roundup_units": 0,
+          "stores": 3,
+          "gpu": 1,
+          "cost": 18,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 4831,
+          "monetization": 79850,
+          "paid": 20573,
+          "capex": 67350,
+          "stolen": 300,
+          "shutdowns": 1,
+          "resumes": [
+            [
+              2740,
+              4110
+            ]
+          ],
+          "kit": {
+            "S:2740": 4108
+          },
+          "rounding_sixths": 0
+        },
+        "T": {
+          "cash": 33463,
+          "personal": 0,
+          "data": 141,
+          "debt": 0,
+          "unpaid_pending_units": 48,
+          "remainder_units": 0,
+          "accrued_units": 124242,
+          "billed": 20699,
+          "closing_roundup_units": 0,
+          "stores": 3,
+          "gpu": 1,
+          "cost": 18,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 4831,
+          "monetization": 80050,
+          "paid": 20642,
+          "capex": 67350,
+          "stolen": 300,
+          "shutdowns": 1,
+          "resumes": [
+            [
+              2740,
+              4110
+            ]
+          ],
+          "kit": {
+            "T:2740": 4108
+          },
+          "rounding_sixths": 0
+        },
+        "R": {
+          "cash": 91920,
+          "personal": 0,
+          "data": 2540,
+          "debt": 0,
+          "unpaid_pending_units": 756,
+          "remainder_units": 0,
+          "accrued_units": 352740,
+          "billed": 58664,
+          "closing_roundup_units": 0,
+          "stores": 60,
+          "gpu": 10,
+          "cost": 306,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 238450,
+          "paid": 58778,
+          "capex": 202010,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "B": {
+          "cash": 11434,
+          "personal": 0,
+          "data": 1415,
+          "debt": 0,
+          "unpaid_pending_units": 480,
+          "remainder_units": 0,
+          "accrued_units": 300192,
+          "billed": 49952,
+          "closing_roundup_units": 0,
+          "stores": 31,
+          "gpu": 4,
+          "cost": 150,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 205550,
+          "paid": 49952,
+          "capex": 213610,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "C": {
+          "cash": 12242,
+          "personal": 0,
+          "data": 1467,
+          "debt": 0,
+          "unpaid_pending_units": 456,
+          "remainder_units": 0,
+          "accrued_units": 301320,
+          "billed": 50144,
+          "closing_roundup_units": 0,
+          "stores": 31,
+          "gpu": 4,
+          "cost": 150,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 6946,
+          "monetization": 206550,
+          "paid": 50144,
+          "capex": 213610,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        }
+      },
+      "90": {
+        "S": {
+          "cash": 10999,
+          "personal": 0,
+          "data": 1192,
+          "debt": 0,
+          "unpaid_pending_units": 444,
+          "remainder_units": 0,
+          "accrued_units": 804300,
+          "billed": 133976,
+          "closing_roundup_units": 0,
+          "stores": 33,
+          "gpu": 4,
+          "cost": 156,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 16816,
+          "monetization": 580550,
+          "paid": 133807,
+          "capex": 519370,
+          "stolen": 1300,
+          "shutdowns": 2,
+          "resumes": [
+            [
+              2740,
+              4110
+            ],
+            [
+              7780,
+              9150
+            ]
+          ],
+          "kit": {
+            "S:2740": 4108,
+            "S:7780": 9148
+          },
+          "rounding_sixths": 0
+        },
+        "T": {
+          "cash": 45398,
+          "personal": 0,
+          "data": 1274,
+          "debt": 0,
+          "unpaid_pending_units": 1002,
+          "remainder_units": 0,
+          "accrued_units": 1167162,
+          "billed": 194360,
+          "closing_roundup_units": 0,
+          "stores": 54,
+          "gpu": 7,
+          "cost": 258,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 16816,
+          "monetization": 887550,
+          "paid": 194303,
+          "capex": 688830,
+          "stolen": 1300,
+          "shutdowns": 2,
+          "resumes": [
+            [
+              2740,
+              4110
+            ],
+            [
+              7780,
+              9293
+            ]
+          ],
+          "kit": {
+            "T:2740": 4108
+          },
+          "rounding_sixths": 0
+        },
+        "R": {
+          "cash": 35358,
+          "personal": 0,
+          "data": 8492,
+          "debt": 0,
+          "unpaid_pending_units": 2080,
+          "remainder_units": 0,
+          "accrued_units": 4792624,
+          "billed": 798424,
+          "closing_roundup_units": 0,
+          "stores": 155,
+          "gpu": 18,
+          "cost": 734,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 3716350,
+          "paid": 798650,
+          "capex": 2967830,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "B": {
+          "cash": 59205,
+          "personal": 0,
+          "data": 2753,
+          "debt": 0,
+          "unpaid_pending_units": 1334,
+          "remainder_units": 0,
+          "accrued_units": 2841380,
+          "billed": 473341,
+          "closing_roundup_units": 0,
+          "stores": 92,
+          "gpu": 11,
+          "cost": 436,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 2217050,
+          "paid": 473341,
+          "capex": 1768050,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        },
+        "C": {
+          "cash": 57764,
+          "personal": 0,
+          "data": 3644,
+          "debt": 0,
+          "unpaid_pending_units": 1358,
+          "remainder_units": 0,
+          "accrued_units": 2845850,
+          "billed": 474082,
+          "closing_roundup_units": 0,
+          "stores": 92,
+          "gpu": 11,
+          "cost": 436,
+          "wages": 0,
+          "awards": 0,
+          "external_income": 21046,
+          "monetization": 2216350,
+          "paid": 474082,
+          "capex": 1768050,
+          "stolen": 0,
+          "shutdowns": 0,
+          "resumes": [],
+          "kit": {},
+          "rounding_sixths": 0
+        }
+      }
+    },
+    "cases": [
+      {
+        "id": "S:2740",
+        "name": "S",
+        "start": 2740,
+        "shock": 2738,
+        "state": "sold",
+        "deadline": 3748,
+        "price": 37594,
+        "leader": "R",
+        "floor": 12493,
+        "close": 3892,
+        "value": 62750,
+        "assumed": 57,
+        "basis": 62750,
+        "opening_debt": 56,
+        "ceiling": 47005,
+        "reason": "sold",
+        "closing_units": 6,
+        "closing_charge": 1,
+        "closing_debt": 0,
+        "debt_due": 3898,
+        "seller_proceeds": 37594
+      },
+      {
+        "id": "T:2740",
+        "name": "T",
+        "start": 2740,
+        "shock": 2738,
+        "state": "sold",
+        "deadline": 3748,
+        "price": 37594,
+        "leader": "R",
+        "floor": 12493,
+        "close": 3892,
+        "value": 62750,
+        "assumed": 57,
+        "basis": 62750,
+        "opening_debt": 56,
+        "ceiling": 47005,
+        "reason": "sold",
+        "closing_units": 6,
+        "closing_charge": 1,
+        "closing_debt": 0,
+        "debt_due": 3898,
+        "seller_proceeds": 37594
+      },
+      {
+        "id": "S:7780",
+        "name": "S",
+        "start": 7780,
+        "shock": 7778,
+        "state": "sold",
+        "deadline": 8788,
+        "price": 42870,
+        "leader": "R",
+        "floor": 42870,
+        "close": 8932,
+        "value": 214910,
+        "assumed": 112,
+        "basis": 214910,
+        "opening_debt": 112,
+        "ceiling": 161070,
+        "reason": "sold",
+        "closing_units": 0,
+        "closing_charge": 0,
+        "closing_debt": 0,
+        "debt_due": 8938,
+        "seller_proceeds": 42870
+      },
+      {
+        "id": "T:7780",
+        "name": "T",
+        "start": 7780,
+        "shock": 7778,
+        "state": "no_bids",
+        "deadline": 8788,
+        "price": 0,
+        "leader": null,
+        "floor": 42872,
+        "close": 8932,
+        "value": 214910,
+        "assumed": 110,
+        "basis": 214910,
+        "opening_debt": 110,
+        "ceiling": 161072,
+        "reason": "cash"
+      }
+    ],
+    "shocks": {
+      "S": [
+        {
+          "t": 2740,
+          "first": 4,
+          "cash": 0
+        },
+        {
+          "t": 7780,
+          "first": 12,
+          "cash": 0
+        }
+      ],
+      "T": [
+        {
+          "t": 2740,
+          "first": 4,
+          "cash": 0
+        },
+        {
+          "t": 7780,
+          "first": 12,
+          "cash": 0
+        }
+      ],
+      "R": [],
+      "B": [],
+      "C": []
+    },
+    "assumptions": {
+      "interval": 12,
+      "wins": 0,
+      "level": 2,
+      "pct": 25,
+      "jobpay": 0,
+      "attack": true,
+      "crisis": "sell",
+      "group": true,
+      "strong": true,
+      "repeat": true,
+      "kit_buffer": 120,
+      "auction_buyers": 3
+    }
+  }
+]

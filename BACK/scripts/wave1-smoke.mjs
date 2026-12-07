@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {createServer} from 'node:net';
+import {readFile,readdir} from 'node:fs/promises';
+import pg from 'pg';
+
+// Use a disposable loopback database. Abort before migrations if it contains tables.
+const url = new URL(process.env.WAVE1_TEST_PG_URL);
+assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+const db = new pg.Pool({connectionString:url.href});
+const tables = await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");
+assert.equal(tables.rows[0].n,0,'Native demo requires an empty database');
+const sqlDir=new URL('../sql/',import.meta.url);
+for(const file of (await readdir(sqlDir)).filter(f=>f.endsWith('.sql')).sort()) {
+  await db.query(await readFile(new URL(file,sqlDir),'utf8'));
+}
+assert.equal((await db.query('SELECT count(*)::int AS n FROM corporations')).rows[0].n,0);
+const probe=createServer();
+await new Promise(r=>probe.listen(0,'127.0.0.1',r));
+const port=probe.address().port;
+await new Promise(r=>probe.close(r));
+Object.assign(process.env,{HOST:'127.0.0.1',PORT:String(port),CYBER_WAVE1:'1',DATABASE_URL:url.href,TOKEN_SECRET:randomUUID(),OPERATOR_TOKEN:randomUUID()});
+const origin='http://127.0.0.1:'+port;
+await import('../src/server.mjs');
+async function request(path,data,token,expected=200,method=data?'POST':'GET') {
+  const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
+  const body=await res.json();
+  assert.equal(res.status,expected,JSON.stringify({path,status:res.status,error:body.error||body.code}));
+  return body;
+}
+const admin=process.env.OPERATOR_TOKEN;
+async function invite(corp,username,role,netrunner=false) {
+  const password=randomBytes(20).toString('hex');
+  const {token}=await request('/operator/wave1/invitations',{corporationId:corp.id,username,role,netrunner},admin,201);
+  const credentials={username,password,displayName:username,invitationToken:token};
+  await request('/auth/register',credentials,null,201);
+  const session=await request('/auth/login',{username,password});
+  return session.accessToken;
+}
+async function company(name) {
+  const data={name,idempotencyKey:randomUUID()};
+  const group=await request('/operator/wave1/companies',data,admin,201);
+  assert.deepEqual(await request('/operator/wave1/companies',data,admin,201),group);
+  return group;
+}
+try {
+  if (process.argv.includes('--storage-sale')) {
+    const {checkStorageSale}=await import('./wave1-storage-sale.mjs');
+    await checkStorageSale({db,request,company,invite});
+    await db.end();
+    process.exit(0);
+  }
+  if (process.argv.includes('--departure')) {
+    const {checkDeparture}=await import('./wave1-departure.mjs');
+    await checkDeparture({db,request,company,invite,origin});
+    await db.end();
+    process.exit(0);
+  }
+  if (process.argv.includes('--mixed')) {
+    const {checkMixed}=await import('./wave1-mixed.mjs');
+    const accepted=await checkMixed({db,request,company,invite});
+    await db.end();
+    process.exit(accepted?0:2);
+  }
+  if (process.argv.includes('--partial')) {
+    const {checkPartial}=await import('./wave1-partial.mjs');
+    await checkPartial({db,request,company,invite,origin});
+    await db.end();
+    process.exit(0);
+  }
+  if (process.argv.includes('--shares')) {
+    const {checkShares}=await import('./wave1-shares.mjs');
+    await checkShares({db,request,company,invite});
+    await db.end();
+    process.exit(0);
+  }
+  assert.match(await (await fetch(origin)).text(),/registerForm/);
+  const a=await company('Альфа'), b=await company('Бета');
+  await request('/operator/wave1/companies',{name:'Недоступная',idempotencyKey:randomUUID()},null,401);
+  await request('/auth/register',{username:'noinvite',password:randomBytes(20).toString('hex'),displayName:'Без приглашения'},null,403);
+  const first=await invite(a,'alpha_owner','OWNER');
+  const second=await invite(b,'beta_owner','OWNER',true);
+  const member=await invite(a,'alpha_member','MEMBER');
+  const snapshot=async token=>(await request('/me',null,token)).wave;
+  for(const token of [first,second,member]){
+    const s=await snapshot(token);
+    assert.deepEqual([s.credits,s.storedData,s.externalData],['2500',40,10]);
+  }
+  assert.equal((await db.query("SELECT count(*)::int n FROM nodes WHERE corporation_id=ANY($1::uuid[])",[[a.id,b.id]])).rows[0].n,6);
+  await request('/wave1/storage-mode',{mode:'monetize'},member,403);
+  await request('/wave1/storage-mode',{mode:'monetize'},first);
+  await request('/wave1/storage-mode',{mode:'monetize'},first);
+  const due=Number((await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[a.id])).rows[0].next_storage);
+  // Only game time moves. Balances, stock and invoices change through application code.
+  await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[due-15000]);
+  assert.equal((await snapshot(first)).storedData,40);
+  await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[due+100]);
+  const alpha=await snapshot(first), beta=await snapshot(second);
+  assert.deepEqual([alpha.credits,alpha.storedData,alpha.externalData],['2535',35,20]);
+  assert.deepEqual([beta.credits,beta.storedData,beta.externalData],['2490',45,20]);
+  const concurrent=await Promise.all([snapshot(first),snapshot(first)]);
+  for(const repeated of concurrent) assert.deepEqual(repeated,alpha);
+  const entries=(await db.query('SELECT type,amount::text amount FROM economy_transactions WHERE corporation_id=$1 ORDER BY type,economy_transactions.amount',[a.id])).rows;
+  assert.deepEqual(entries.map(row=>Number(row.amount)),[-6,-4,2500,45]);
+  console.log('PASS: HTTP login by invitation, two independent companies, three starter nodes each, creation replay, membership and role checks. Alpha 2500 -> 2535, data 40 -> 35. Beta 2500 -> 2490, data 40 -> 45. Repeated settlement unchanged.');
+  const raidPath='/wave1/training';
+  const self=async()=>await request('/me',null,second);
+  const initial=await self(), wallet=Number(initial.player.personalCredits);
+  const cmd=async(action,other={})=>{
+    const t=(await self()).wave.training;
+    const body={action,version:t.version,...other};
+    await request(raidPath,body,second);
+    return body;
+  };
+  async function advanceTo(field) {
+    const state=(await db.query('SELECT state FROM wave1_training WHERE corporation_id=$1',[b.id])).rows[0].state;
+    assert.ok(Number.isSafeInteger(state[field]));
+    await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[state[field]+1]);
+  }
+  await request(raidPath,{action:'scan',version:0},member,403);
+  await request(raidPath,{action:'memory'},second,409);
+  await cmd('scan');
+  assert.equal((await self()).wave.training.phase,'scanning');
+  await advanceTo('due');
+  await cmd('play');
+  await request(raidPath,{action:'move',version:(await self()).wave.training.version,node:'EXIT'},second);
+  assert.equal((await self()).wave.training.position,'START');
+  let last;
+  for(const node of ['A1','D1','G1','EXIT']) last=await cmd('move',{node});
+  await request(raidPath,last,second);
+  assert.equal(Number((await self()).player.personalCredits),wallet+600);
+  await cmd('decode');
+  await advanceTo('due');
+  const begin=await cmd('transfer',{amount:10});
+  await request(raidPath,begin,second);
+  assert.equal((await self()).wave.reserved,10);
+  await advanceTo('due');
+  const delivered=await self();
+  assert.equal(delivered.wave.training.personalData,10);
+  assert.equal(delivered.wave.storedData,beta.storedData);
+  assert.equal(delivered.wave.occupied,beta.storedData+10);
+  assert.equal(delivered.wave.reserved,0);
+  assert.equal(delivered.wave.training.allowance,20);
+  assert.equal(Number(delivered.player.personalCredits),wallet+600);
+  await Promise.all([request(raidPath,{action:'memory'},second),request(raidPath,{action:'memory'},second)]);
+  const bought=await self();
+  assert.equal(Number(bought.player.personalCredits),wallet+300);
+  assert.equal(bought.wave.training.cap,22);
+  assert.equal(bought.wave.training.actions,delivered.wave.training.actions-1);
+  assert.equal(bought.wave.training.personalData,0);
+  assert.equal(bought.wave.occupied,beta.storedData);
+  assert.equal(bought.wave.credits,beta.credits);
+  const source=(await db.query('SELECT stock FROM wave1_training_target')).rows[0];
+  assert.equal(source.stock,20);
+  console.log('PASS: L2 route, forged jump rejected, replay safe, solo +600 credits, target 30 to 20, personal data 0 to 10 to 0, purchase -300 and -1 action, cap 22; treasury unchanged.');
+  // Two further transfers exhaust the per-company training quota. Replays do not consume it.
+  for(const left of [10,0]) {
+    const transfer=await cmd('transfer',{amount:10});
+    await advanceTo('due');
+    await request(raidPath,transfer,second);
+    assert.equal((await self()).wave.training.allowance,left);
+  }
+  const exhausted=(await self()).wave;
+  await request(raidPath,{action:'transfer',version:exhausted.training.version,amount:10},second,409);
+  assert.equal((await self()).wave.training.actions,exhausted.training.actions);
+  const owner=initial.player.id;
+  await request('/operator/wave1/netrunner',{corporationId:b.id,playerId:owner,allowed:false},admin);
+  assert.equal((await self()).wave.training.phase,'known');
+  assert.equal((await self()).wave.training.memory,true);
+  console.log('PASS: rolling 30-data training quota, denial without action charge, access revoked, personal upgrade retained.');
+  if(process.env.WAVE1_BROWSER_DRIVER) await browserRaid();
+  await db.end();
+  process.exit(0);
+} catch(error) {
+  console.error(error);
+  process.exit(1);
+}
+
+async function browserRaid() {
+  const {createRequire}=await import('node:module');
+  const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
+  await db.query("UPDATE wave1_clock SET epoch=epoch-interval '6 hours'");
+  const corp=await company('Гамма');
+  const login='gamma_owner', password=randomBytes(20).toString('hex');
+  const {token}=await request('/operator/wave1/invitations',{corporationId:corp.id,username:login,role:'OWNER',netrunner:true},admin,201);
+  const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
+  try {
+    const page=await browser.newPage();
+    const errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('response',r=>{if(r.url().includes('/api/v1/') && r.status()>=400) errors.push(r.status()+' '+new URL(r.url()).pathname);});
+    await page.goto(origin+'/#invite='+token);
+    await page.locator('#registerUsername').fill(login);
+    await page.locator('#registerDisplayName').fill('Gamma owner');
+    await page.locator('#registerPassword').fill(password);
+    await page.locator('#registerPasswordConfirm').fill(password);
+    await page.locator('#registerForm button').click();
+    const option=action=>page.locator('#trainingRaid [data-command="'+action+'"]');
+    async function advanceTimer() {
+      const row=(await db.query('SELECT state FROM wave1_training WHERE corporation_id=$1',[corp.id])).rows[0];
+      assert.ok(row.state.due);
+      await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[row.state.due+1]);
+      await page.reload();
+    }
+    await option('scan').click();
+    await page.getByText('Идёт разведка.',{exact:false}).waitFor();
+    await advanceTimer();
+    await option('play').click();
+    for(const node of ['A1','D1','G1','EXIT']) await page.locator('#trainingRaid [data-node="'+node+'"]').click();
+    await page.getByText(/Лично: 600 кредитов/).waitFor();
+    await option('decode').click();
+    await page.getByText(/Идёт расшифровка/).waitFor();
+    await advanceTimer();
+    await option('transfer').click();
+    await page.getByText(/Зарезервировано 10/).waitFor();
+    await advanceTimer();
+    await page.getByText(/Доставлено 10/).waitFor();
+    // Let the character recover normally to 20/20, then exercise the exact 19/22 acceptance case.
+    await db.query("UPDATE wave1_clock SET epoch=epoch-interval '2 hours'");
+    await page.reload();
+    await page.locator('[data-tab="profile"]').click();
+    await page.locator('#trainingMemory').getByText(/Действия: 20\/20/).waitFor();
+    await page.locator('#trainingMemory [data-command="memory"]').click();
+    await page.getByText(/Установлена · предел 22 действия/).waitFor();
+    await page.locator('#trainingMemory').getByText(/Действия: 19\/22/).waitFor();
+    await db.query("UPDATE wave1_clock SET epoch=epoch-interval '45 minutes'");
+    await page.reload();
+    await page.locator('#trainingMemory').getByText(/Действия: 22\/22/).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('PASS: real browser registration, scan, legal route to EXIT, decode, transfer and purchase through Profile.');
+  } finally {await browser.close();}
+}

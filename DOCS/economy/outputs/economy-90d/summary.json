@@ -1,0 +1,2258 @@
+[
+  {
+    "config": {
+      "limit": 0,
+      "attackers": 0,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 85,
+      "median": 85,
+      "max": 85
+    },
+    "cash": {
+      "min": 42892,
+      "median": 42892,
+      "max": 42892
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "ext_spent": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "max_rolling": 0,
+    "attempts": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 0,
+      "attackers": 0,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 62,
+      "median": 62,
+      "max": 62
+    },
+    "cash": {
+      "min": 45158,
+      "median": 45158,
+      "max": 45158
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      180,
+      180,
+      180
+    ],
+    "attack_actions": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "ext_spent": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "max_rolling": 0,
+    "attempts": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 0,
+      "attackers": 0,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 87,
+      "median": 87,
+      "max": 87
+    },
+    "cash": {
+      "min": 41178,
+      "median": 41178,
+      "max": 41178
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 26,
+      "median": 26,
+      "max": 26
+    },
+    "stolen": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "ext_spent": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "max_rolling": 0,
+    "attempts": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 0,
+      "attackers": 0,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 83,
+      "median": 83,
+      "max": 83
+    },
+    "cash": {
+      "min": 31658,
+      "median": 31658,
+      "max": 31658
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 26,
+      "median": 26,
+      "max": 26
+    },
+    "stolen": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 130,
+      "median": 130,
+      "max": 130
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "ext_spent": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "max_rolling": 0,
+    "attempts": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 0,
+      "attackers": 0,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 4,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 87,
+      "median": 87,
+      "max": 87
+    },
+    "cash": {
+      "min": 11684,
+      "median": 11684,
+      "max": 11684
+    },
+    "day7_stores": {
+      "min": 6,
+      "median": 6,
+      "max": 6
+    },
+    "day30_stores": {
+      "min": 26,
+      "median": 26,
+      "max": 26
+    },
+    "stolen": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "ext_spent": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "max_rolling": 0,
+    "attempts": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 1,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 84,
+      "median": 84,
+      "max": 84
+    },
+    "cash": {
+      "min": 35994,
+      "median": 35994,
+      "max": 35994
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 1760,
+      "median": 1760,
+      "max": 1760
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 268,
+      "median": 268,
+      "max": 268
+    },
+    "ext_spent": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 84,
+      "median": 84,
+      "max": 84
+    },
+    "cash": {
+      "min": 35994,
+      "median": 35994,
+      "max": 35994
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 1760,
+      "median": 1760,
+      "max": 1760
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 276,
+      "median": 276,
+      "max": 276
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.5,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 83,
+      "median": 84,
+      "max": 84
+    },
+    "cash": {
+      "min": 39444,
+      "median": 40146,
+      "max": 66136
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 1640,
+      "median": 1660,
+      "max": 1700
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 747,
+      "median": 819,
+      "max": 888
+    },
+    "ext_spent": {
+      "min": 252,
+      "median": 294,
+      "max": 327
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 166,
+      "median": 176,
+      "max": 188
+    },
+    "intercepted": {
+      "min": 81,
+      "median": 93,
+      "max": 106
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 4,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 86,
+      "median": 86,
+      "max": 86
+    },
+    "cash": {
+      "min": 21584,
+      "median": 21584,
+      "max": 21584
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 25,
+      "median": 25,
+      "max": 25
+    },
+    "stolen": {
+      "min": 1760,
+      "median": 1760,
+      "max": 1760
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 282,
+      "median": 282,
+      "max": 282
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 68,
+      "median": 68,
+      "max": 68
+    },
+    "cash": {
+      "min": 18280,
+      "median": 18280,
+      "max": 18280
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 1520,
+      "median": 1520,
+      "max": 1520
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      312,
+      312,
+      312
+    ],
+    "attack_actions": {
+      "min": 252,
+      "median": 252,
+      "max": 252
+    },
+    "ext_spent": {
+      "min": 27,
+      "median": 27,
+      "max": 27
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 76,
+      "median": 76,
+      "max": 76
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 81,
+      "max": 81
+    },
+    "cash": {
+      "min": 52578,
+      "median": 52578,
+      "max": 52578
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 25,
+      "median": 25,
+      "max": 25
+    },
+    "stolen": {
+      "min": 1740,
+      "median": 1740,
+      "max": 1740
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 126,
+      "median": 126,
+      "max": 126
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 282,
+      "median": 282,
+      "max": 282
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 87,
+      "median": 87,
+      "max": 87
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 20,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 24,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 81,
+      "max": 81
+    },
+    "cash": {
+      "min": 57086,
+      "median": 57086,
+      "max": 57086
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 25,
+      "median": 25,
+      "max": 25
+    },
+    "stolen": {
+      "min": 1720,
+      "median": 1720,
+      "max": 1720
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 126,
+      "median": 126,
+      "max": 126
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 279,
+      "median": 279,
+      "max": 279
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 20,
+    "attempts": {
+      "min": 86,
+      "median": 86,
+      "max": 86
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 1,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 83,
+      "median": 83,
+      "max": 83
+    },
+    "cash": {
+      "min": 32356,
+      "median": 32356,
+      "max": 32356
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 23,
+      "max": 23
+    },
+    "stolen": {
+      "min": 3520,
+      "median": 3520,
+      "max": 3520
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 463,
+      "median": 463,
+      "max": 463
+    },
+    "ext_spent": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 83,
+      "median": 83,
+      "max": 83
+    },
+    "cash": {
+      "min": 32356,
+      "median": 32356,
+      "max": 32356
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 23,
+      "max": 23
+    },
+    "stolen": {
+      "min": 3520,
+      "median": 3520,
+      "max": 3520
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 471,
+      "median": 471,
+      "max": 472
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.5,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 83,
+      "median": 83,
+      "max": 83
+    },
+    "cash": {
+      "min": 33886,
+      "median": 34090,
+      "max": 36544
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 23,
+      "max": 23
+    },
+    "stolen": {
+      "min": 3280,
+      "median": 3320,
+      "max": 3400
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 1128,
+      "median": 1207,
+      "max": 1324
+    },
+    "ext_spent": {
+      "min": 252,
+      "median": 294,
+      "max": 327
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 166,
+      "median": 176,
+      "max": 188
+    },
+    "intercepted": {
+      "min": 81,
+      "median": 93,
+      "max": 106
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 4,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 85,
+      "median": 85,
+      "max": 85
+    },
+    "cash": {
+      "min": 12800,
+      "median": 12800,
+      "max": 12800
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 3520,
+      "median": 3520,
+      "max": 3520
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 516,
+      "median": 516,
+      "max": 517
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 66,
+      "median": 66,
+      "max": 66
+    },
+    "cash": {
+      "min": 30880,
+      "median": 30880,
+      "max": 30880
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 23,
+      "max": 23
+    },
+    "stolen": {
+      "min": 3040,
+      "median": 3040,
+      "max": 3040
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "peak_debt": {
+      "min": 118,
+      "median": 118,
+      "max": 118
+    },
+    "restart_hours": [
+      312,
+      312,
+      312
+    ],
+    "attack_actions": {
+      "min": 421,
+      "median": 423,
+      "max": 423
+    },
+    "ext_spent": {
+      "min": 27,
+      "median": 30,
+      "max": 30
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 77,
+      "median": 77,
+      "max": 77
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 80,
+      "median": 80,
+      "max": 80
+    },
+    "cash": {
+      "min": 27966,
+      "median": 27966,
+      "max": 27966
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 3480,
+      "median": 3480,
+      "max": 3480
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 488,
+      "median": 488,
+      "max": 488
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 87,
+      "median": 87,
+      "max": 87
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 24,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 80,
+      "median": 80,
+      "max": 80
+    },
+    "cash": {
+      "min": 39420,
+      "median": 39420,
+      "max": 39420
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 3440,
+      "median": 3440,
+      "max": 3440
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 479,
+      "median": 480,
+      "max": 480
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 86,
+      "median": 86,
+      "max": 86
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 1,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 81,
+      "max": 81
+    },
+    "cash": {
+      "min": 52492,
+      "median": 52492,
+      "max": 52492
+    },
+    "day7_stores": {
+      "min": 4,
+      "median": 4,
+      "max": 4
+    },
+    "day30_stores": {
+      "min": 22,
+      "median": 22,
+      "max": 22
+    },
+    "stolen": {
+      "min": 5280,
+      "median": 5280,
+      "max": 5280
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 695,
+      "median": 695,
+      "max": 695
+    },
+    "ext_spent": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 81,
+      "max": 81
+    },
+    "cash": {
+      "min": 52492,
+      "median": 52492,
+      "max": 52492
+    },
+    "day7_stores": {
+      "min": 4,
+      "median": 4,
+      "max": 4
+    },
+    "day30_stores": {
+      "min": 22,
+      "median": 22,
+      "max": 22
+    },
+    "stolen": {
+      "min": 5280,
+      "median": 5280,
+      "max": 5280
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 705,
+      "median": 705,
+      "max": 705
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.5,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 82,
+      "max": 82
+    },
+    "cash": {
+      "min": 20424,
+      "median": 32050,
+      "max": 58998
+    },
+    "day7_stores": {
+      "min": 4,
+      "median": 4,
+      "max": 4
+    },
+    "day30_stores": {
+      "min": 22,
+      "median": 22,
+      "max": 22
+    },
+    "stolen": {
+      "min": 4920,
+      "median": 4980,
+      "max": 5100
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 1623,
+      "median": 1707,
+      "max": 1908
+    },
+    "ext_spent": {
+      "min": 252,
+      "median": 294,
+      "max": 327
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 166,
+      "median": 176,
+      "max": 188
+    },
+    "intercepted": {
+      "min": 81,
+      "median": 93,
+      "max": 106
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": false,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 4,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 84,
+      "median": 84,
+      "max": 84
+    },
+    "cash": {
+      "min": 12640,
+      "median": 12640,
+      "max": 12640
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 5280,
+      "median": 5280,
+      "max": 5280
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 864,
+      "median": 865,
+      "max": 865
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 175,
+      "median": 175,
+      "max": 175
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 20,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 64,
+      "median": 64,
+      "max": 64
+    },
+    "cash": {
+      "min": 28518,
+      "median": 28518,
+      "max": 28518
+    },
+    "day7_stores": {
+      "min": 4,
+      "median": 4,
+      "max": 4
+    },
+    "day30_stores": {
+      "min": 22,
+      "median": 22,
+      "max": 22
+    },
+    "stolen": {
+      "min": 4620,
+      "median": 4620,
+      "max": 4620
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 3,
+      "median": 3,
+      "max": 3
+    },
+    "peak_debt": {
+      "min": 108,
+      "median": 108,
+      "max": 108
+    },
+    "restart_hours": [
+      324,
+      324,
+      324
+    ],
+    "attack_actions": {
+      "min": 641,
+      "median": 642,
+      "max": 644
+    },
+    "ext_spent": {
+      "min": 33,
+      "median": 33,
+      "max": 36
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 79,
+      "median": 79,
+      "max": 79
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 0,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 78,
+      "median": 78,
+      "max": 78
+    },
+    "cash": {
+      "min": 30320,
+      "median": 30320,
+      "max": 30320
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 5220,
+      "median": 5220,
+      "max": 5220
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 2,
+      "median": 2,
+      "max": 2
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      60,
+      60,
+      60
+    ],
+    "attack_actions": {
+      "min": 719,
+      "median": 721,
+      "max": 721
+    },
+    "ext_spent": {
+      "min": 27,
+      "median": 30,
+      "max": 30
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 60,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 24,
+      "adaptive": false,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 80,
+      "median": 80,
+      "max": 80
+    },
+    "cash": {
+      "min": 29778,
+      "median": 29778,
+      "max": 29778
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "stolen": {
+      "min": 5160,
+      "median": 5160,
+      "max": 5160
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 122,
+      "median": 122,
+      "max": 122
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 695,
+      "median": 696,
+      "max": 696
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 60,
+    "attempts": {
+      "min": 86,
+      "median": 86,
+      "max": 86
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": false,
+      "recovery_grace": 24,
+      "adaptive": true,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 85,
+      "median": 85,
+      "max": 85
+    },
+    "cash": {
+      "min": 55674,
+      "median": 55674,
+      "max": 55674
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 25,
+      "median": 25,
+      "max": 25
+    },
+    "stolen": {
+      "min": 3420,
+      "median": 3420,
+      "max": 3420
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "peak_debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "restart_hours": [],
+    "attack_actions": {
+      "min": 462,
+      "median": 462,
+      "max": 462
+    },
+    "ext_spent": {
+      "min": 15,
+      "median": 15,
+      "max": 15
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 88,
+      "median": 88,
+      "max": 88
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 24,
+      "adaptive": true,
+      "victim_interval": 12,
+      "bank_day": 30
+    },
+    "stores": {
+      "min": 81,
+      "median": 81,
+      "max": 81
+    },
+    "cash": {
+      "min": 42878,
+      "median": 42878,
+      "max": 42878
+    },
+    "day7_stores": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "day30_stores": {
+      "min": 25,
+      "median": 25,
+      "max": 25
+    },
+    "stolen": {
+      "min": 3340,
+      "median": 3340,
+      "max": 3340
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 126,
+      "median": 126,
+      "max": 126
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 465,
+      "median": 465,
+      "max": 465
+    },
+    "ext_spent": {
+      "min": 24,
+      "median": 24,
+      "max": 24
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 86,
+      "median": 86,
+      "max": 86
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  {
+    "config": {
+      "limit": 40,
+      "attackers": 3,
+      "seed": "1..3",
+      "defense": 0.0,
+      "buffer": 120,
+      "bankrupt": true,
+      "recovery_grace": 24,
+      "adaptive": true,
+      "victim_interval": 12,
+      "bank_day": 3
+    },
+    "stores": {
+      "min": 83,
+      "median": 83,
+      "max": 83
+    },
+    "cash": {
+      "min": 40888,
+      "median": 40888,
+      "max": 40888
+    },
+    "day7_stores": {
+      "min": 4,
+      "median": 4,
+      "max": 4
+    },
+    "day30_stores": {
+      "min": 23,
+      "median": 23,
+      "max": 23
+    },
+    "stolen": {
+      "min": 3400,
+      "median": 3400,
+      "max": 3400
+    },
+    "debt": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "shutdowns": {
+      "min": 1,
+      "median": 1,
+      "max": 1
+    },
+    "peak_debt": {
+      "min": 20,
+      "median": 20,
+      "max": 20
+    },
+    "restart_hours": [
+      24,
+      24,
+      24
+    ],
+    "attack_actions": {
+      "min": 460,
+      "median": 460,
+      "max": 460
+    },
+    "ext_spent": {
+      "min": 18,
+      "median": 18,
+      "max": 18
+    },
+    "max_rolling": 40,
+    "attempts": {
+      "min": 87,
+      "median": 87,
+      "max": 87
+    },
+    "intercepted": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  }
+]

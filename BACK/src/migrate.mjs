@@ -1,0 +1,18 @@
+import { readFile } from "node:fs/promises";
+import { pool } from "./db.mjs";
+
+const sql = await readFile(new URL("../sql/001_init.sql", import.meta.url), "utf8");
+await pool.query(sql);
+console.log("Migration 001_init applied");
+await pool.query(await readFile(new URL("../sql/002_performance.sql", import.meta.url), "utf8"));
+console.log("Migration 002_performance applied");
+await pool.query(await readFile(new URL("../sql/003_cleanup_indexes.sql", import.meta.url), "utf8"));
+console.log("Migration 003_cleanup_indexes applied");
+await pool.query(await readFile(new URL("../sql/005_payroll.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/006_wallet_precision.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/007_wave1.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/008_training.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/009_storage_lots.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/010_personal_holdings.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/011_departure_sales.sql", import.meta.url), "utf8"));
+await pool.end();

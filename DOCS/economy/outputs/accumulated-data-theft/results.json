@@ -1,0 +1,3959 @@
+{
+  "profile": "mvp-economy-r5-2026-12-05",
+  "fixture": {
+    "age_hours_min": 168,
+    "initial_cash": 10000,
+    "initial_stock": 94,
+    "gpu_level": 2,
+    "storage_level": 1,
+    "upgrade_credits": 1867,
+    "upgrade_data": 94,
+    "storage_upgrade_credits": 480,
+    "storage_upgrade_data": 23,
+    "note": "Successful transfers just before known login times; no defence. This is a timing stress case, not a forecast."
+  },
+  "projects": [
+    {
+      "cap": 0,
+      "login": 12,
+      "attack": "none",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 0,
+      "remaining_stock": 0,
+      "remaining_cash": 8133,
+      "capacity": 100,
+      "stolen": 0,
+      "produced": 0,
+      "clipped": 0,
+      "upkeep": 0,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 190,
+      "produced": 196,
+      "clipped": 1484,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 256,
+          "actions": 30
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 17,
+      "remaining_cash": 7413,
+      "capacity": 200,
+      "stolen": 20,
+      "produced": 60,
+      "clipped": 0,
+      "upkeep": 240,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 4,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 76,
+          "actions": 4
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 19,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 4,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 1,
+      "remaining_cash": 7941,
+      "capacity": 100,
+      "stolen": 20,
+      "produced": 21,
+      "clipped": 39,
+      "upkeep": 192,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 24,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 28,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 28,
+          "actions": 3
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 4,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 8,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 5,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 6,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 18,
+      "remaining_stock": 1,
+      "remaining_cash": 7845,
+      "capacity": 100,
+      "stolen": 20,
+      "produced": 21,
+      "clipped": 69,
+      "upkeep": 288,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 24,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 28,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 28,
+          "actions": 3
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 6,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 18,
+          "kind": "theft",
+          "quantity": 5,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 18,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 280,
+      "produced": 286,
+      "clipped": 1394,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 400,
+          "actions": 30
+        },
+        {
+          "data": 0,
+          "cash": 360,
+          "actions": 27
+        },
+        {
+          "data": 0,
+          "cash": 360,
+          "actions": 27
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 10,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 17,
+      "remaining_cash": 7413,
+      "capacity": 200,
+      "stolen": 20,
+      "produced": 60,
+      "clipped": 0,
+      "upkeep": 240,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 40,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 40,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 10,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 10,
+          "rolling": 20,
+          "receiver": 1
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 6,
+      "remaining_cash": 7941,
+      "capacity": 100,
+      "stolen": 20,
+      "produced": 26,
+      "clipped": 34,
+      "upkeep": 192,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 80,
+          "actions": 4
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 20,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 17,
+      "remaining_cash": 7413,
+      "capacity": 200,
+      "stolen": 20,
+      "produced": 60,
+      "clipped": 0,
+      "upkeep": 240,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 80,
+          "actions": 4
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 190,
+      "produced": 196,
+      "clipped": 1484,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 256,
+          "actions": 30
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 56,
+      "remaining_cash": 7173,
+      "capacity": 200,
+      "stolen": 41,
+      "produced": 120,
+      "clipped": 0,
+      "upkeep": 480,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 4,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 148,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 12,
+          "actions": 3
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 37,
+          "rolling": 38,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 3,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 4,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 1,
+      "remaining_cash": 7749,
+      "capacity": 100,
+      "stolen": 41,
+      "produced": 42,
+      "clipped": 78,
+      "upkeep": 384,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 52,
+          "actions": 9
+        },
+        {
+          "data": 0,
+          "cash": 56,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 56,
+          "actions": 6
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 4,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 8,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 22,
+          "receiver": 0
+        },
+        {
+          "hour": 16,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 29,
+          "receiver": 1
+        },
+        {
+          "hour": 20,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 36,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 5,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 6,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 386,
+      "produced": 392,
+      "clipped": 1288,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 508,
+          "actions": 57
+        },
+        {
+          "data": 0,
+          "cash": 532,
+          "actions": 57
+        },
+        {
+          "data": 0,
+          "cash": 504,
+          "actions": 54
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 6,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 18,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 22,
+          "receiver": 0
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 30,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 42,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 54,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 66,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 78,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 90,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 102,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 114,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 126,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 138,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 150,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 162,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 174,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 186,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 198,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 210,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 222,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 234,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 246,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 258,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 270,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 282,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 294,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 306,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 318,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 330,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 560,
+      "produced": 566,
+      "clipped": 1114,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 800,
+          "actions": 40
+        },
+        {
+          "data": 0,
+          "cash": 720,
+          "actions": 36
+        },
+        {
+          "data": 0,
+          "cash": 720,
+          "actions": 36
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 37,
+      "remaining_cash": 7173,
+      "capacity": 200,
+      "stolen": 60,
+      "produced": 120,
+      "clipped": 0,
+      "upkeep": 480,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 80,
+          "actions": 4
+        },
+        {
+          "data": 0,
+          "cash": 80,
+          "actions": 4
+        },
+        {
+          "data": 0,
+          "cash": 80,
+          "actions": 4
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 20,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 20,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 6,
+      "remaining_cash": 7941,
+      "capacity": 100,
+      "stolen": 40,
+      "produced": 46,
+      "clipped": 14,
+      "upkeep": 192,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 160,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 40,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 40,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 17,
+      "remaining_cash": 7173,
+      "capacity": 200,
+      "stolen": 80,
+      "produced": 120,
+      "clipped": 0,
+      "upkeep": 480,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 160,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 160,
+          "actions": 6
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 40,
+          "rolling": 40,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 40,
+          "rolling": 40,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 190,
+      "produced": 196,
+      "clipped": 1484,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 256,
+          "actions": 30
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        },
+        {
+          "data": 0,
+          "cash": 252,
+          "actions": 27
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 14,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "minimal",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 36,
+      "remaining_cash": 7173,
+      "capacity": 200,
+      "stolen": 61,
+      "produced": 120,
+      "clipped": 0,
+      "upkeep": 480,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 4,
+          "actions": 3
+        },
+        {
+          "data": 0,
+          "cash": 148,
+          "actions": 6
+        },
+        {
+          "data": 0,
+          "cash": 92,
+          "actions": 5
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 37,
+          "rolling": 38,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 23,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 4,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 582,
+      "produced": 588,
+      "clipped": 1092,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 760,
+          "actions": 84
+        },
+        {
+          "data": 0,
+          "cash": 784,
+          "actions": 84
+        },
+        {
+          "data": 0,
+          "cash": 784,
+          "actions": 84
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 4,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 8,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 22,
+          "receiver": 0
+        },
+        {
+          "hour": 16,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 29,
+          "receiver": 1
+        },
+        {
+          "hour": 20,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 36,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 28,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 32,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 40,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 44,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 52,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 56,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 64,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 68,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 76,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 80,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 88,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 92,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 100,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 104,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 112,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 116,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 124,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 128,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 136,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 140,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 148,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 152,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 160,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 164,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 172,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 176,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 184,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 188,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 196,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 200,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 208,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 212,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 220,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 224,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 232,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 236,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 244,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 248,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 256,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 260,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 268,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 272,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 280,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 284,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 292,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 296,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 304,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 308,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 316,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 320,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 0
+        },
+        {
+          "hour": 328,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 1
+        },
+        {
+          "hour": 332,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 42,
+          "receiver": 2
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 6,
+      "attack": "minimal",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 386,
+      "produced": 392,
+      "clipped": 1288,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 508,
+          "actions": 57
+        },
+        {
+          "data": 0,
+          "cash": 532,
+          "actions": 57
+        },
+        {
+          "data": 0,
+          "cash": 504,
+          "actions": 54
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 1,
+          "rolling": 1,
+          "receiver": 0
+        },
+        {
+          "hour": 6,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 8,
+          "receiver": 1
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 15,
+          "receiver": 2
+        },
+        {
+          "hour": 18,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 22,
+          "receiver": 0
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 30,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 42,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 54,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 66,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 78,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 90,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 102,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 114,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 126,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 138,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 150,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 162,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 174,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 186,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 198,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 210,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 222,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 234,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 246,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 258,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 270,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 282,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 294,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 306,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        },
+        {
+          "hour": 318,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 0
+        },
+        {
+          "hour": 330,
+          "kind": "theft",
+          "quantity": 7,
+          "rolling": 28,
+          "receiver": 1
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": null,
+      "remaining_stock": 100,
+      "remaining_cash": 4624,
+      "capacity": 100,
+      "stolen": 840,
+      "produced": 846,
+      "clipped": 834,
+      "upkeep": 5376,
+      "investment": 0,
+      "materials": 0,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 1200,
+          "actions": 50
+        },
+        {
+          "data": 0,
+          "cash": 1080,
+          "actions": 45
+        },
+        {
+          "data": 0,
+          "cash": 1080,
+          "actions": 45
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 30,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 48,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 60,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 72,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 84,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 96,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 108,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 120,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 132,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 144,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 156,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 168,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 180,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 192,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 204,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 216,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 228,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 240,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 252,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 264,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 276,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 288,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 300,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 312,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 324,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 0
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "fixed_half",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 24,
+      "remaining_stock": 7,
+      "remaining_cash": 7173,
+      "capacity": 200,
+      "stolen": 90,
+      "produced": 120,
+      "clipped": 0,
+      "upkeep": 480,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 120,
+          "actions": 5
+        },
+        {
+          "data": 0,
+          "cash": 120,
+          "actions": 5
+        },
+        {
+          "data": 0,
+          "cash": 120,
+          "actions": 5
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 30,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 12,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 1
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 30,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 24,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "none",
+      "horizon_hours": 336,
+      "completed_hour": 12,
+      "remaining_stock": 0,
+      "remaining_cash": 7941,
+      "capacity": 100,
+      "stolen": 60,
+      "produced": 60,
+      "clipped": 0,
+      "upkeep": 192,
+      "investment": 1867,
+      "materials": 94,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 240,
+          "actions": 8
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 60,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 12,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    },
+    {
+      "cap": 60,
+      "login": 12,
+      "attack": "full_available",
+      "mitigation": "expand_storage",
+      "horizon_hours": 336,
+      "completed_hour": 36,
+      "remaining_stock": 37,
+      "remaining_cash": 6933,
+      "capacity": 200,
+      "stolen": 120,
+      "produced": 180,
+      "clipped": 0,
+      "upkeep": 720,
+      "investment": 2347,
+      "materials": 117,
+      "attackers": [
+        {
+          "data": 0,
+          "cash": 240,
+          "actions": 8
+        },
+        {
+          "data": 0,
+          "cash": 0,
+          "actions": 0
+        },
+        {
+          "data": 0,
+          "cash": 240,
+          "actions": 8
+        }
+      ],
+      "events": [
+        {
+          "hour": 0,
+          "kind": "theft",
+          "quantity": 60,
+          "rolling": 60,
+          "receiver": 0
+        },
+        {
+          "hour": 0,
+          "kind": "storage_upgrade"
+        },
+        {
+          "hour": 24,
+          "kind": "theft",
+          "quantity": 60,
+          "rolling": 60,
+          "receiver": 2
+        },
+        {
+          "hour": 36,
+          "kind": "gpu_upgrade"
+        }
+      ]
+    }
+  ],
+  "replenishment": [
+    {
+      "stolen": 20,
+      "producers": 1,
+      "hours": 4
+    },
+    {
+      "stolen": 40,
+      "producers": 1,
+      "hours": 8
+    },
+    {
+      "stolen": 60,
+      "producers": 1,
+      "hours": 12
+    },
+    {
+      "stolen": 20,
+      "producers": 2,
+      "hours": 2
+    },
+    {
+      "stolen": 40,
+      "producers": 2,
+      "hours": 4
+    },
+    {
+      "stolen": 60,
+      "producers": 2,
+      "hours": 6
+    },
+    {
+      "stolen": 20,
+      "producers": 4,
+      "hours": 1
+    },
+    {
+      "stolen": 40,
+      "producers": 4,
+      "hours": 2
+    },
+    {
+      "stolen": 60,
+      "producers": 4,
+      "hours": 3
+    }
+  ],
+  "auto": [
+    {
+      "initial_stock": 60,
+      "theft": 0,
+      "hours": 24,
+      "final_stock": 40,
+      "gross_income": 700,
+      "produced": 50,
+      "monetized": 70
+    },
+    {
+      "initial_stock": 60,
+      "theft": 20,
+      "hours": 24,
+      "final_stock": 20,
+      "gross_income": 700,
+      "produced": 50,
+      "monetized": 70
+    },
+    {
+      "initial_stock": 60,
+      "theft": 40,
+      "hours": 24,
+      "final_stock": 20,
+      "gross_income": 600,
+      "produced": 60,
+      "monetized": 60
+    },
+    {
+      "initial_stock": 60,
+      "theft": 60,
+      "hours": 24,
+      "final_stock": 20,
+      "gross_income": 500,
+      "produced": 70,
+      "monetized": 50
+    },
+    {
+      "initial_stock": 60,
+      "theft": 0,
+      "hours": 168,
+      "final_stock": 20,
+      "gross_income": 4400,
+      "produced": 400,
+      "monetized": 440
+    },
+    {
+      "initial_stock": 60,
+      "theft": 20,
+      "hours": 168,
+      "final_stock": 20,
+      "gross_income": 4300,
+      "produced": 410,
+      "monetized": 430
+    },
+    {
+      "initial_stock": 60,
+      "theft": 40,
+      "hours": 168,
+      "final_stock": 40,
+      "gross_income": 4100,
+      "produced": 430,
+      "monetized": 410
+    },
+    {
+      "initial_stock": 60,
+      "theft": 60,
+      "hours": 168,
+      "final_stock": 40,
+      "gross_income": 4000,
+      "produced": 440,
+      "monetized": 400
+    }
+  ]
+}

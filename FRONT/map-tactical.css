@@ -1,0 +1,76 @@
+/* Tactical network: data-driven map with a persistent target inspector. */
+.topology-card { background: #081719; min-height: 100dvh; scroll-margin-top: 0; }
+.topology-card > .title, .topology-card > .map-legend { display: none; }
+.map-toolbar { grid-template-columns: minmax(230px, 1fr) minmax(200px, 1fr) 170px auto; align-items: center; padding: 18px 26px; background: #081719; }
+.map-toolbar h2 { margin: 0; font: 700 30px/1.15 'Segoe UI',sans-serif; letter-spacing: -.02em; }
+.map-toolbar label { color: #aac2ca; letter-spacing: 0; text-transform: none; font: 500 12px/1.3 'Segoe UI',sans-serif; }
+.map-toolbar input,.map-toolbar select { height: 44px; font-size: 15px; background: #0a1c22; }
+.map-toolbar button { min-height: 44px; white-space: nowrap; }
+.map-shell { grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); height: calc(100dvh - 99px); min-height: 650px; background: #0a191f; }
+.map-viewport { position: relative; min-width: 0; overflow: hidden; }
+.map-scroll { height: 100%; touch-action: none; overscroll-behavior: contain; }
+.map-stage { position: relative; overflow: hidden; }
+.map-canvas { min-width: 0; min-height: 0; transform-origin: 0 0; background-color: #0a191f; background-image: linear-gradient(#23444b20 1px,transparent 1px),linear-gradient(90deg,#23444b20 1px,transparent 1px); background-size: 32px 32px; }
+.map-canvas path { stroke: #739ba6; stroke-dasharray: none; opacity: .65; }
+.map-canvas path.backbone { stroke-dasharray: 7 9; opacity: .4; }
+.map-sector { fill: #18382d18; stroke: #398b7370; stroke-width: 1; stroke-dasharray: 7 9; }
+.map-sector.system { fill: #51401912; stroke: #a78b4970; }
+.map-sector.hostile { fill: #51232a12; stroke: #ad626b70; }
+.map-node-button { min-height: 44px; padding: 10px; gap: 12px; flex-direction: column; text-align: center; }
+.map-sector-label { position: absolute; color: #a4ddc4; font: 600 18px/1.3 'Segoe UI',sans-serif; max-width: 360px; overflow-wrap: anywhere; }
+.map-sector-label.system { color: #f1c65d; }
+.map-sector-label.hostile { color: #ff8996; }
+.map-node-label { max-width: 185px; gap: 5px; }
+.map-node-label b { font: 600 15px/1.3 'Segoe UI',sans-serif; }
+.map-node-label small { color: #a0bac4; font-size: 10px; letter-spacing: .03em; }
+.map-dot { width: 23px; height: 23px; box-shadow: none; }
+.map-node-button.system .map-dot,.map-node-button.hostile .map-dot { box-shadow: none; }
+.map-node-button.gateway .map-dot,.map-node-button.gateway.hostile .map-dot { width: 32px; height: 32px; border-color: #62d6ff; box-shadow: 0 0 0 5px #62d6ff20; }
+.map-node-button.discovered .map-dot { animation: none; }
+.map-node-button.selected { outline: 2px solid #62d6ff; outline-offset: 3px; }
+.map-hidden-branch { margin-top: 10px; padding: 28px 18px; width: 194px; min-height: 108px; border: 1px dashed #75929d; border-radius: 48%; background: #10212a; }
+.map-hidden-branch b,.map-hidden-branch small { color: #b1c6ce; font-size: 12px; }
+.map-core small,.map-cluster-hub b { color: #a0bac4; font-size: 12px; }
+.map-inspector { padding: 30px 26px; background: #081719; border-color: #2a4c54; box-shadow: none; }
+.map-node-role { color: #8adce9 !important; margin: 0; }
+.map-inspector h3 { font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; }
+.map-inspector > p { color: #a9c1cb; font-size: 15px; line-height: 1.5; }
+.map-inspector dl { border-block: 1px solid #2a4c54; padding-block: 22px; gap: 14px 8px; font-size: 14px; }
+.map-inspector dt { color: #aac2ca; }
+.map-inspector dd { margin: 0; overflow-wrap: anywhere; min-width: 0; font: 500 14px/1.5 'Segoe UI',sans-serif; font-variant-numeric: tabular-nums; }
+.map-inspector dl { grid-template-columns: auto minmax(0,1fr); }
+.map-inspector .actions { margin-top: 24px; }
+.map-inspector .actions button { min-height: 48px; font-size: 16px; }
+.segment-status,.segment-status.open { background: transparent; border: 0; padding: 0; margin: 24px 0; gap: 12px; }
+.segment-status b { font-size: 18px; line-height: 1.4; }
+.segment-status span { color: #aac2ca; font-size: 15px; line-height: 1.5; }
+.map-help { margin-top: 16px; padding: 14px; border: 1px solid #3b6068; border-radius: 6px; color: #b6d7df; font-size: 15px; }
+.map-help summary { cursor: pointer; min-height: 24px; }
+.map-help p { line-height: 1.6; margin: 14px 0 0; }
+.map-key { border-top: 1px solid #2a4c54; padding-top: 22px; margin-top: 28px; display: grid; gap: 16px; }
+.map-key h4 { margin: 0; font-size: 15px; color: #a9c1cb; font-weight: 500; }
+.map-key span { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.map-key i { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+.map-controls { position: absolute; bottom: 64px; left: 24px; display: flex; align-items: center; gap: 6px; padding: 6px; background: #081719f5; border: 1px solid #345761; border-radius: 8px; }
+.map-controls button { min-height: 44px; min-width: 44px; background: #102a31; color: #d5efed; }
+.map-controls output { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; color: #abc7ce; }
+.map-gesture-hint { position: absolute; bottom: 0; margin: 0; padding: 14px 24px; background: #081719ed; color: #aec7d1; font-size: 13px; pointer-events: none; }
+.map-empty { color: #c3d5dc; max-width: 280px; font-size: 16px; }
+.topology-card button:not(.map-node-button) { transition: transform 120ms ease-out, background-color 150ms ease-out; }
+.topology-card button:not(.map-node-button):active { transform: scale(.97); }
+.map-scroll:focus-visible { outline: 3px solid #62d6ff; outline-offset: -4px; }
+@media (max-width: 1100px) { .map-toolbar { grid-template-columns: 1fr 1fr; } .map-toolbar h2 { font-size: 26px; } .map-shell { height: calc(100dvh - 166px); } }
+@media (max-width: 760px) {
+ .map-toolbar { padding: 18px 16px; gap: 12px; }
+ .map-toolbar h2 { grid-column: 1 / -1; }
+ .map-toolbar label { min-width: 0; }
+ .map-toolbar button { grid-column: 1 / -1; }
+ .map-shell { display: flex; flex-direction: column; height: auto; min-height: 0; }
+ .map-viewport { height: 65dvh; min-height: 360px; }
+ .map-scroll { height: 100%; max-height: none; }
+ .map-inspector { width: 100%; padding: 24px; max-height: none; min-height: 0; position: static; border-left: 0; border-top: 1px solid #2a4c54; }
+ .map-controls { bottom: 74px; left: 12px; }
+ .map-gesture-hint { padding: 12px; }
+ .map-inspector.empty { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .topology-card *, .topology-card button { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

@@ -1,0 +1,980 @@
+{
+  "40": {
+    "twice": {
+      "stores": [
+        5,
+        20,
+        43,
+        66
+      ],
+      "cash": 38094,
+      "debt": 0,
+      "monetization": 1273840,
+      "paid": 337932,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "active": {
+      "stores": [
+        5,
+        20,
+        43,
+        67
+      ],
+      "cash": 19924,
+      "debt": 0,
+      "monetization": 1286480,
+      "paid": 342072,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "weekly": {
+      "stores": [
+        2,
+        5,
+        9,
+        13
+      ],
+      "cash": 180420,
+      "debt": 0,
+      "monetization": 307120,
+      "paid": 88751,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "theft": {
+      "stores": [
+        5,
+        19,
+        41,
+        65
+      ],
+      "cash": 15029,
+      "debt": 0,
+      "monetization": 1212720,
+      "paid": 326677,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "raid_l2": {
+      "stores": [
+        7,
+        26,
+        51,
+        76
+      ],
+      "cash": 13908,
+      "debt": 0,
+      "monetization": 1529240,
+      "paid": 404918,
+      "awards": 108000,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "five_day_pause": {
+      "stores": [
+        5,
+        14,
+        35,
+        59
+      ],
+      "cash": 15599,
+      "debt": 0,
+      "monetization": 1009640,
+      "paid": 273904,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 12,
+          "resumed": 3602,
+          "restored": 3822,
+          "ten": 3822
+        }
+      ]
+    },
+    "two_sales": {
+      "stores": [
+        5,
+        3,
+        18,
+        21
+      ],
+      "cash": 11447,
+      "debt": 0,
+      "monetization": 287760,
+      "paid": 84483,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 12,
+          "resumed": 4110,
+          "restored": 6486,
+          "ten": 6126
+        },
+        {
+          "start": 7778,
+          "pre_stores": 18,
+          "resumed": 9150,
+          "restored": 12246,
+          "ten": 10590
+        }
+      ]
+    },
+    "no_buyers": {
+      "stores": [
+        5,
+        12,
+        29,
+        47
+      ],
+      "cash": 24683,
+      "debt": 0,
+      "monetization": 673320,
+      "paid": 183433,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 12,
+          "resumed": 4253,
+          "restored": 4326,
+          "ten": 4326
+        },
+        {
+          "start": 7778,
+          "pre_stores": 29,
+          "resumed": 9293,
+          "restored": 9438,
+          "ten": 9366
+        }
+      ]
+    },
+    "keep": {
+      "stores": [
+        2,
+        14,
+        36,
+        60
+      ],
+      "cash": 28875,
+      "debt": 0,
+      "monetization": 1058200,
+      "paid": 284250,
+      "awards": 0,
+      "gateway_paid": 300,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 291,
+          "restored": 294,
+          "ten": 3246
+        }
+      ]
+    },
+    "sell": {
+      "stores": [
+        0,
+        11,
+        33,
+        56
+      ],
+      "cash": 19974,
+      "debt": 0,
+      "monetization": 912960,
+      "paid": 242847,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 1230,
+          "restored": 1230,
+          "ten": 4038
+        }
+      ]
+    },
+    "sell_no_bid": {
+      "stores": [
+        1,
+        14,
+        36,
+        60
+      ],
+      "cash": 7817,
+      "debt": 0,
+      "monetization": 1033040,
+      "paid": 279967,
+      "awards": 0,
+      "gateway_paid": 299,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 435,
+          "restored": 438,
+          "ten": 3318
+        }
+      ]
+    },
+    "weekly_sale": {
+      "stores": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "cash": 1190,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 363,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 2019,
+          "restored": 2022,
+          "ten": null
+        }
+      ]
+    },
+    "weekly_no_savings": {
+      "stores": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cash": 1627,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 113,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    },
+    "deep_debt": {
+      "stores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "cash": 0,
+      "debt": 2400,
+      "monetization": 0,
+      "paid": 21600,
+      "awards": 0,
+      "gateway_paid": 20984,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    }
+  },
+  "45": {
+    "twice": {
+      "stores": [
+        5,
+        23,
+        49,
+        77
+      ],
+      "cash": 28028,
+      "debt": 0,
+      "monetization": 1638945,
+      "paid": 388303,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "active": {
+      "stores": [
+        5,
+        23,
+        50,
+        77
+      ],
+      "cash": 49564,
+      "debt": 0,
+      "monetization": 1667340,
+      "paid": 394052,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "weekly": {
+      "stores": [
+        2,
+        5,
+        9,
+        13
+      ],
+      "cash": 218810,
+      "debt": 0,
+      "monetization": 345510,
+      "paid": 88751,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "theft": {
+      "stores": [
+        5,
+        22,
+        48,
+        75
+      ],
+      "cash": 43970,
+      "debt": 0,
+      "monetization": 1583325,
+      "paid": 378741,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "raid_l2": {
+      "stores": [
+        8,
+        29,
+        57,
+        85
+      ],
+      "cash": 46160,
+      "debt": 0,
+      "monetization": 1903365,
+      "paid": 449951,
+      "awards": 108000,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "five_day_pause": {
+      "stores": [
+        5,
+        16,
+        41,
+        69
+      ],
+      "cash": 14628,
+      "debt": 0,
+      "monetization": 1321650,
+      "paid": 318908,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 14,
+          "resumed": 3677,
+          "restored": 3750,
+          "ten": 3750
+        }
+      ]
+    },
+    "two_sales": {
+      "stores": [
+        5,
+        3,
+        22,
+        24
+      ],
+      "cash": 17560,
+      "debt": 0,
+      "monetization": 378900,
+      "paid": 97811,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 14,
+          "resumed": 4110,
+          "restored": 6414,
+          "ten": 5694
+        },
+        {
+          "start": 7778,
+          "pre_stores": 22,
+          "resumed": 9150,
+          "restored": 12390,
+          "ten": 10230
+        }
+      ]
+    },
+    "no_buyers": {
+      "stores": [
+        5,
+        14,
+        34,
+        55
+      ],
+      "cash": 20910,
+      "debt": 0,
+      "monetization": 877095,
+      "paid": 214155,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 14,
+          "resumed": 4178,
+          "restored": 4254,
+          "ten": 4254
+        },
+        {
+          "start": 7778,
+          "pre_stores": 34,
+          "resumed": 9293,
+          "restored": 9510,
+          "ten": 9366
+        }
+      ]
+    },
+    "keep": {
+      "stores": [
+        2,
+        17,
+        43,
+        70
+      ],
+      "cash": 40531,
+      "debt": 0,
+      "monetization": 1387170,
+      "paid": 331964,
+      "awards": 0,
+      "gateway_paid": 300,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 291,
+          "restored": 294,
+          "ten": 2814
+        }
+      ]
+    },
+    "sell": {
+      "stores": [
+        0,
+        13,
+        38,
+        65
+      ],
+      "cash": 38106,
+      "debt": 0,
+      "monetization": 1195110,
+      "paid": 282285,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 1230,
+          "restored": 1230,
+          "ten": 3678
+        }
+      ]
+    },
+    "sell_no_bid": {
+      "stores": [
+        2,
+        17,
+        42,
+        69
+      ],
+      "cash": 47997,
+      "debt": 0,
+      "monetization": 1359945,
+      "paid": 325492,
+      "awards": 0,
+      "gateway_paid": 299,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 435,
+          "restored": 438,
+          "ten": 2958
+        }
+      ]
+    },
+    "weekly_sale": {
+      "stores": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "cash": 1190,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 363,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 2019,
+          "restored": 2022,
+          "ten": null
+        }
+      ]
+    },
+    "weekly_no_savings": {
+      "stores": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cash": 1627,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 113,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    },
+    "deep_debt": {
+      "stores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "cash": 0,
+      "debt": 2400,
+      "monetization": 0,
+      "paid": 21600,
+      "awards": 0,
+      "gateway_paid": 20984,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    }
+  },
+  "50": {
+    "twice": {
+      "stores": [
+        5,
+        26,
+        56,
+        87
+      ],
+      "cash": 38800,
+      "debt": 0,
+      "monetization": 2038350,
+      "paid": 437046,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "active": {
+      "stores": [
+        6,
+        27,
+        57,
+        88
+      ],
+      "cash": 20797,
+      "debt": 0,
+      "monetization": 2062000,
+      "paid": 443629,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "weekly": {
+      "stores": [
+        2,
+        5,
+        9,
+        13
+      ],
+      "cash": 257200,
+      "debt": 0,
+      "monetization": 383900,
+      "paid": 88751,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "theft": {
+      "stores": [
+        5,
+        25,
+        55,
+        86
+      ],
+      "cash": 26391,
+      "debt": 0,
+      "monetization": 1977600,
+      "paid": 428155,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "raid_l2": {
+      "stores": [
+        8,
+        31,
+        63,
+        95
+      ],
+      "cash": 30065,
+      "debt": 0,
+      "monetization": 2302000,
+      "paid": 494431,
+      "awards": 108000,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 0,
+      "episodes": []
+    },
+    "five_day_pause": {
+      "stores": [
+        5,
+        18,
+        47,
+        77
+      ],
+      "cash": 56874,
+      "debt": 0,
+      "monetization": 1648050,
+      "paid": 357534,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 15,
+          "resumed": 3602,
+          "restored": 3750,
+          "ten": 3678
+        }
+      ]
+    },
+    "two_sales": {
+      "stores": [
+        5,
+        3,
+        25,
+        28
+      ],
+      "cash": 8803,
+      "debt": 0,
+      "monetization": 471400,
+      "paid": 109454,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 16,
+          "resumed": 4110,
+          "restored": 6342,
+          "ten": 5334
+        },
+        {
+          "start": 7778,
+          "pre_stores": 25,
+          "resumed": 9150,
+          "restored": 12462,
+          "ten": 10086
+        }
+      ]
+    },
+    "no_buyers": {
+      "stores": [
+        5,
+        16,
+        38,
+        62
+      ],
+      "cash": 21531,
+      "debt": 0,
+      "monetization": 1076200,
+      "paid": 237055,
+      "awards": 0,
+      "gateway_paid": 0,
+      "working": true,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 2738,
+          "pre_stores": 16,
+          "resumed": 4178,
+          "restored": 4326,
+          "ten": 4326
+        },
+        {
+          "start": 7778,
+          "pre_stores": 38,
+          "resumed": 9293,
+          "restored": 9510,
+          "ten": 9366
+        }
+      ]
+    },
+    "keep": {
+      "stores": [
+        2,
+        20,
+        50,
+        80
+      ],
+      "cash": 55678,
+      "debt": 0,
+      "monetization": 1758850,
+      "paid": 380857,
+      "awards": 0,
+      "gateway_paid": 300,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 291,
+          "restored": 294,
+          "ten": 2526
+        }
+      ]
+    },
+    "sell": {
+      "stores": [
+        0,
+        14,
+        43,
+        74
+      ],
+      "cash": 30911,
+      "debt": 0,
+      "monetization": 1483100,
+      "paid": 318270,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 1230,
+          "restored": 1230,
+          "ten": 3462
+        }
+      ]
+    },
+    "sell_no_bid": {
+      "stores": [
+        2,
+        19,
+        49,
+        79
+      ],
+      "cash": 59577,
+      "debt": 0,
+      "monetization": 1721850,
+      "paid": 372177,
+      "awards": 0,
+      "gateway_paid": 299,
+      "working": true,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 435,
+          "restored": 438,
+          "ten": 2670
+        }
+      ]
+    },
+    "weekly_sale": {
+      "stores": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "cash": 1190,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 363,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 2,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": 2019,
+          "restored": 2022,
+          "ten": null
+        }
+      ]
+    },
+    "weekly_no_savings": {
+      "stores": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cash": 1627,
+      "debt": 0,
+      "monetization": 0,
+      "paid": 113,
+      "awards": 0,
+      "gateway_paid": 113,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    },
+    "deep_debt": {
+      "stores": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "cash": 0,
+      "debt": 2400,
+      "monetization": 0,
+      "paid": 21600,
+      "awards": 0,
+      "gateway_paid": 20984,
+      "working": false,
+      "shutdowns": 1,
+      "episodes": [
+        {
+          "start": 0,
+          "pre_stores": 1,
+          "resumed": null,
+          "restored": null,
+          "ten": null
+        }
+      ]
+    }
+  }
+}

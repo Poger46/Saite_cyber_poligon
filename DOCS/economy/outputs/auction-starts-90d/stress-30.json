@@ -1,0 +1,4776 @@
+[
+  {
+    "name": "56-142-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 56,
+        "reason": "cash"
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 57,
+        "cash_before": 49,
+        "overdue": 8
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 8
+      },
+      {
+        "hour": 60.333333333333336,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 642,
+        "opening_debt": 8,
+        "assumed": 8,
+        "floor": 184,
+        "ceiling": 473
+      },
+      {
+        "hour": 217.0,
+        "action": "no_bid",
+        "company": "A",
+        "debt": 8,
+        "reason": "cash"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 15364,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 8,
+          "cash": 0,
+          "nodes": 6
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31924,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 8,
+          "cash": 0,
+          "nodes": 6
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48484,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 8,
+          "cash": 0,
+          "nodes": 6
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-142-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 56,
+        "reason": "cash"
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 57,
+        "cash_before": 49,
+        "overdue": 8
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 8
+      },
+      {
+        "hour": 60.333333333333336,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 642,
+        "opening_debt": 8,
+        "assumed": 8,
+        "floor": 184,
+        "ceiling": 473
+      },
+      {
+        "hour": 217.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 184,
+        "assumed": 8
+      },
+      {
+        "hour": 218.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 8,
+        "cash_before": 216,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 15364,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 184,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 208,
+          "nodes": 9
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31924,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 184,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 208,
+          "nodes": 9
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48484,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 184,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 208,
+          "nodes": 9
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-400-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 214,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-400-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 214,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-480-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 294,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-480-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 294,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 180,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-1000-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 814,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "56-1000-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 56,
+        "assumed": 57,
+        "floor": 93,
+        "ceiling": 318
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 93,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 814,
+        "overdue": 0
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 228.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48213,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 700,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-142-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 187,
+        "reason": "cash"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 187,
+        "reason": "cash"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14977,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14977,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31537,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31537,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48097,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48097,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-142-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 187,
+        "reason": "cash"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 187,
+        "reason": "cash"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14977,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14977,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31537,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31537,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48097,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48097,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-400-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 26,
+        "overdue": 350
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 350
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 900,
+        "opening_debt": 350,
+        "assumed": 350,
+        "floor": 350,
+        "ceiling": 325
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 217.0,
+        "action": "no_bid",
+        "company": "A",
+        "debt": 350,
+        "reason": "debt"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-400-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 26,
+        "overdue": 350
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 350
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 900,
+        "opening_debt": 350,
+        "assumed": 350,
+        "floor": 350,
+        "ceiling": 325
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 217.0,
+        "action": "no_bid",
+        "company": "A",
+        "debt": 350,
+        "reason": "debt"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 350,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-480-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 106,
+        "overdue": 270
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 270
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 980,
+        "opening_debt": 270,
+        "assumed": 270,
+        "floor": 270,
+        "ceiling": 465
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 217.0,
+        "action": "no_bid",
+        "company": "A",
+        "debt": 270,
+        "reason": "cash"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 270,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 270,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 270,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-480-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 106,
+        "overdue": 270
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 270
+      },
+      {
+        "hour": 193.0,
+        "action": "open",
+        "company": "A",
+        "basis": 980,
+        "opening_debt": 270,
+        "assumed": 270,
+        "floor": 270,
+        "ceiling": 465
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      },
+      {
+        "hour": 217.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 270,
+        "assumed": 270
+      },
+      {
+        "hour": 218.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 270,
+        "cash_before": 130,
+        "overdue": 140
+      },
+      {
+        "hour": 218.0,
+        "action": "default",
+        "company": "B",
+        "debt": 140
+      },
+      {
+        "hour": 386.0,
+        "action": "open",
+        "company": "B",
+        "basis": 900,
+        "opening_debt": 140,
+        "assumed": 140,
+        "floor": 140,
+        "ceiling": 535
+      },
+      {
+        "hour": 410.0,
+        "action": "sale",
+        "company": "B",
+        "buyer": "C",
+        "bid": 140,
+        "assumed": 140
+      },
+      {
+        "hour": 411.0,
+        "action": "due",
+        "company": "C",
+        "assumed": 140,
+        "cash_before": 860,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 270,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 140,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 720,
+          "nodes": 15
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 270,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 140,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 720,
+          "nodes": 15
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 270,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 140,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 720,
+          "nodes": 15
+        }
+      }
+    }
+  },
+  {
+    "name": "187-1000-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 626,
+        "overdue": 0
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "187-1000-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 187,
+        "assumed": 188,
+        "floor": 187,
+        "ceiling": 187
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 187,
+        "assumed": 188
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 376,
+        "cash_before": 626,
+        "overdue": 0
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 216.33333333333334,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 12687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 30687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48687,
+          "nodes": 2
+        },
+        "A": {
+          "debt": 0,
+          "cash": 250,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-142-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-142-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-400-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-400-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-480-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-480-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-1000-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "188-1000-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 188,
+        "assumed": 189,
+        "floor": 188,
+        "ceiling": 186
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 188,
+        "reason": "debt"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 72.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14976,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31536,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48096,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-142-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-142-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 142,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-400-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-400-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 400,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-480-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-480-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 480,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 480,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-1000-100",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "300-1000-400",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 1000,
+      "B": 400,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "S",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 0.0,
+        "action": "open",
+        "company": "T",
+        "basis": 500,
+        "opening_debt": 300,
+        "assumed": 301,
+        "floor": 300,
+        "ceiling": 74
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "S",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 24.0,
+        "action": "no_bid",
+        "company": "T",
+        "debt": 300,
+        "reason": "debt"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "S"
+      },
+      {
+        "hour": 84.33333333333333,
+        "action": "first_production",
+        "company": "T"
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 14908,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 31468,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "T": {
+          "debt": 0,
+          "cash": 48028,
+          "nodes": 3
+        },
+        "A": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        },
+        "B": {
+          "debt": 0,
+          "cash": 400,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  }
+]

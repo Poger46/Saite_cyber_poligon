@@ -1,0 +1,180 @@
+.game-help {
+  margin: 8px 0;
+  color: #9bb7ad;
+  font-size: .82rem;
+}
+
+.mission-panel {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 10px;
+  border-left: 3px solid #51d6a0;
+  background: #0a211b;
+}
+
+.mission-panel span {
+  display: block;
+  margin-top: 3px;
+  color: #a8bbb5;
+  font-size: .8rem;
+}
+
+.mission-steps {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mission-steps i {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid #315047;
+  border-radius: 50%;
+  color: #78938a;
+  font-style: normal;
+}
+
+.mission-steps i.active { border-color: #58dca9; color: #58dca9; box-shadow: 0 0 10px #2cbf8a55; }
+.mission-steps i.done { border-color: #58dca9; background: #1f7659; color: white; }
+
+.traffic-grid,
+.firewall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+
+.traffic-packet,
+.firewall-rule {
+  display: grid;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #26473e;
+  border-radius: 6px;
+  background: #081c17;
+  font-size: .78rem;
+}
+
+.traffic-packet span,
+.firewall-rule span {
+  color: #94aaa3;
+}
+
+.traffic-packet i {
+  color: #f8c555;
+  font-style: normal;
+}
+
+.firewall-rule b {
+  color: #5fe0aa;
+}
+
+.firewall-rule.blocked {
+  border-color: #8d3b42;
+  background: #251113;
+}
+
+.firewall-rule.blocked b {
+  color: #ff727c;
+}
+
+.firewall-rule.required {
+  border-color: #74612d;
+}
+
+.terminal-game .actions button {
+  min-height: 38px;
+}
+
+.scenario-score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.scenario-score span {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--cyan);
+  font-size: 11px;
+  padding: 5px 8px;
+}
+
+.scenario-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 7px;
+}
+
+.scenario-step {
+  align-items: center;
+  background: #081713;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  gap: 9px;
+  min-height: 62px;
+  padding: 8px;
+}
+
+.scenario-step > span {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  display: flex;
+  flex: 0 0 28px;
+  height: 28px;
+  justify-content: center;
+}
+
+.scenario-step b,
+.scenario-step small { display: block; }
+.scenario-step b { font-size: 12px; }
+.scenario-step small { color: var(--muted); font-size: 9px; margin-top: 3px; }
+.scenario-step.current { border-color: var(--cyan); box-shadow: 0 0 12px #5de2ef22; }
+.scenario-step.completed { border-color: var(--green); color: var(--green); }
+.scenario-step.fortified { border-color: var(--red); color: #ff9ba8; }
+.scenario-step.fortified > span { border-color: var(--red); color: var(--red); }
+
+.game-waiting {
+  background: #10251f;
+  border: 1px solid #2d6655;
+  border-radius: 9px;
+  display: grid;
+  gap: 4px;
+  margin: 11px 0;
+  padding: 11px 13px;
+}
+
+.game-waiting b { color: var(--cyan); }
+.game-waiting span { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 760px) {
+  .mission-panel { display: block; }
+  .mission-steps { margin-top: 10px; }
+  .traffic-grid,
+  .firewall-grid {
+    grid-template-columns: 1fr;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  .terminal-game .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .terminal-game .actions button {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 5px;
+    font-size: .72rem;
+  }
+}

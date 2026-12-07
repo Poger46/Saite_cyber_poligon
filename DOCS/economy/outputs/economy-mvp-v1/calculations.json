@@ -1,0 +1,328 @@
+{
+  "profile": "proposal-v1",
+  "parameters": {
+    "gpu": {
+      "P": 1000,
+      "A": 400,
+      "B": 20,
+      "K": 90,
+      "M": 6
+    },
+    "storage": {
+      "P": 800,
+      "A": 320,
+      "B": 15,
+      "K": 100,
+      "M": 4
+    },
+    "support": {
+      "P": 500,
+      "A": 200,
+      "B": 10,
+      "K": 4,
+      "M": 2
+    }
+  },
+  "scale_a": ".25",
+  "scale_b": ".15",
+  "p": "1.5",
+  "q": "1.5",
+  "r": "1",
+  "s": "1",
+  "start_credits": 2500,
+  "start_data": 40,
+  "corporate_sale_price": 4,
+  "external_sale_price": 1,
+  "corporate_production_hour": 5,
+  "monetize_consumption_hour": 5,
+  "monetize_income_hour": 50,
+  "monetize_threshold": 5,
+  "days": [
+    {
+      "day": 1,
+      "start_credits": 2500,
+      "start_data": 40,
+      "build": [
+        {
+          "event": "buy",
+          "kind": "support",
+          "credits": 500,
+          "data": 0
+        },
+        {
+          "event": "buy",
+          "kind": "storage",
+          "credits": 1000,
+          "data": 0
+        }
+      ],
+      "accumulate_hours": 12,
+      "monetize_hours": 12,
+      "build_credits": 1500,
+      "build_data": 0,
+      "income": 1200,
+      "upkeep": 384,
+      "end_credits": 1816,
+      "end_data": 40,
+      "storage_levels": [
+        1,
+        1
+      ],
+      "gpu_levels": [
+        1
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 200,
+      "hourly_upkeep": 16,
+      "power": 100,
+      "background": 30,
+      "actions": 4
+    },
+    {
+      "day": 2,
+      "start_credits": 1816,
+      "start_data": 40,
+      "build": [
+        {
+          "event": "upgrade",
+          "kind": "storage",
+          "from_level": 1,
+          "credits": 480,
+          "data": 23
+        }
+      ],
+      "accumulate_hours": 12,
+      "monetize_hours": 12,
+      "build_credits": 480,
+      "build_data": 23,
+      "income": 1200,
+      "upkeep": 480,
+      "end_credits": 2056,
+      "end_data": 17,
+      "storage_levels": [
+        2,
+        1
+      ],
+      "gpu_levels": [
+        1
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 300,
+      "hourly_upkeep": 20,
+      "power": 100,
+      "background": 30,
+      "actions": 5
+    },
+    {
+      "day": 3,
+      "start_credits": 2056,
+      "start_data": 17,
+      "build": [
+        {
+          "event": "buy",
+          "kind": "storage",
+          "credits": 1320,
+          "data": 0
+        }
+      ],
+      "accumulate_hours": 13,
+      "monetize_hours": 11,
+      "build_credits": 1320,
+      "build_data": 0,
+      "income": 1650,
+      "upkeep": 576,
+      "end_credits": 1810,
+      "end_data": 47,
+      "storage_levels": [
+        2,
+        1,
+        1
+      ],
+      "gpu_levels": [
+        1
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 400,
+      "hourly_upkeep": 24,
+      "power": 100,
+      "background": 40,
+      "actions": 6
+    },
+    {
+      "day": 4,
+      "start_credits": 1810,
+      "start_data": 47,
+      "build": [
+        {
+          "event": "upgrade",
+          "kind": "gpu",
+          "from_level": 1,
+          "credits": 500,
+          "data": 25
+        }
+      ],
+      "accumulate_hours": 12,
+      "monetize_hours": 12,
+      "build_credits": 500,
+      "build_data": 25,
+      "income": 1800,
+      "upkeep": 720,
+      "end_credits": 2390,
+      "end_data": 22,
+      "storage_levels": [
+        2,
+        1,
+        1
+      ],
+      "gpu_levels": [
+        2
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 400,
+      "hourly_upkeep": 30,
+      "power": 190,
+      "background": 40,
+      "actions": 7
+    },
+    {
+      "day": 5,
+      "start_credits": 2390,
+      "start_data": 22,
+      "build": [
+        {
+          "event": "buy",
+          "kind": "storage",
+          "credits": 1520,
+          "data": 0
+        }
+      ],
+      "accumulate_hours": 13,
+      "monetize_hours": 11,
+      "build_credits": 1520,
+      "build_data": 0,
+      "income": 2200,
+      "upkeep": 816,
+      "end_credits": 2254,
+      "end_data": 62,
+      "storage_levels": [
+        2,
+        1,
+        1,
+        1
+      ],
+      "gpu_levels": [
+        2
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 500,
+      "hourly_upkeep": 34,
+      "power": 190,
+      "background": 50,
+      "actions": 8
+    },
+    {
+      "day": 6,
+      "start_credits": 2254,
+      "start_data": 62,
+      "build": [
+        {
+          "event": "upgrade",
+          "kind": "storage",
+          "from_level": 1,
+          "credits": 688,
+          "data": 33
+        }
+      ],
+      "accumulate_hours": 12,
+      "monetize_hours": 12,
+      "build_credits": 688,
+      "build_data": 33,
+      "income": 2400,
+      "upkeep": 912,
+      "end_credits": 3054,
+      "end_data": 29,
+      "storage_levels": [
+        2,
+        2,
+        1,
+        1
+      ],
+      "gpu_levels": [
+        2
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 600,
+      "hourly_upkeep": 38,
+      "power": 190,
+      "background": 50,
+      "actions": 9
+    },
+    {
+      "day": 7,
+      "start_credits": 3054,
+      "start_data": 29,
+      "build": [
+        {
+          "event": "buy",
+          "kind": "storage",
+          "credits": 1840,
+          "data": 0
+        }
+      ],
+      "accumulate_hours": 13,
+      "monetize_hours": 11,
+      "build_credits": 1840,
+      "build_data": 0,
+      "income": 2750,
+      "upkeep": 1008,
+      "end_credits": 2956,
+      "end_data": 79,
+      "storage_levels": [
+        2,
+        2,
+        1,
+        1,
+        1
+      ],
+      "gpu_levels": [
+        2
+      ],
+      "support_levels": [
+        1
+      ],
+      "capacity": 700,
+      "hourly_upkeep": 42,
+      "power": 190,
+      "background": 60,
+      "actions": 10
+    }
+  ],
+  "totals": {
+    "income": 13200,
+    "upkeep": 4896,
+    "build_credits": 7848,
+    "build_data": 81,
+    "produced": 1440,
+    "burned": 1320,
+    "clipped_production": 0,
+    "end_credits": 2956,
+    "end_data": 79
+  },
+  "validation": {
+    "price_paths": 300,
+    "hourly_scenario_steps": 168,
+    "status": "passed"
+  }
+}

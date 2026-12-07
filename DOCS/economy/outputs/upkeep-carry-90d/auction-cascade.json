@@ -1,0 +1,1241 @@
+[
+  {
+    "name": "covered",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 226,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 114,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "short_one",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 225,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 113,
+        "overdue": 1
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 1
+      },
+      {
+        "hour": 36.0,
+        "action": "recovered",
+        "company": "A",
+        "cash": 119
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 119,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 119,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 119,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "only_A",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 168,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 30,
+        "overdue": 84
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 84
+      },
+      {
+        "hour": 217.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 84,
+        "assumed": 84
+      },
+      {
+        "hour": 218.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 84,
+        "cash_before": 84,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "cascade",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 30,
+        "overdue": 84
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 84
+      },
+      {
+        "hour": 217.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 84,
+        "assumed": 84
+      },
+      {
+        "hour": 218.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 84,
+        "cash_before": 16,
+        "overdue": 68
+      },
+      {
+        "hour": 218.0,
+        "action": "default",
+        "company": "B",
+        "debt": 68
+      },
+      {
+        "hour": 410.0,
+        "action": "sale",
+        "company": "B",
+        "buyer": "C",
+        "bid": 68,
+        "assumed": 68
+      },
+      {
+        "hour": 411.0,
+        "action": "due",
+        "company": "C",
+        "assumed": 68,
+        "cash_before": 932,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      }
+    }
+  },
+  {
+    "name": "recovered",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 30,
+        "overdue": 84
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 84
+      },
+      {
+        "hour": 36.0,
+        "action": "recovered",
+        "company": "A",
+        "cash": 36
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 36,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 36,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 36,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "restore_expires",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 30,
+        "overdue": 84
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 84
+      },
+      {
+        "hour": 97.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 84,
+        "assumed": 84
+      },
+      {
+        "hour": 98.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 84,
+        "cash_before": 16,
+        "overdue": 68
+      },
+      {
+        "hour": 98.0,
+        "action": "default",
+        "company": "B",
+        "debt": 68
+      },
+      {
+        "hour": 290.0,
+        "action": "sale",
+        "company": "B",
+        "buyer": "C",
+        "bid": 68,
+        "assumed": 68
+      },
+      {
+        "hour": 291.0,
+        "action": "due",
+        "company": "C",
+        "assumed": 68,
+        "cash_before": 932,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 84,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 68,
+          "nodes": 0
+        },
+        "C": {
+          "debt": 0,
+          "cash": 864,
+          "nodes": 15
+        }
+      }
+    }
+  },
+  {
+    "name": "no_bids",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 142,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 30,
+        "overdue": 84
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 84
+      },
+      {
+        "hour": 217.0,
+        "action": "no_bid",
+        "company": "A",
+        "debt": 84
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 84,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 84,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 84,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "own_upkeep",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 226,
+      "B": 1000,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 114,
+        "overdue": 10
+      },
+      {
+        "hour": 25.0,
+        "action": "default",
+        "company": "A",
+        "debt": 10
+      },
+      {
+        "hour": 217.0,
+        "action": "sale",
+        "company": "A",
+        "buyer": "B",
+        "bid": 10,
+        "assumed": 10
+      },
+      {
+        "hour": 218.0,
+        "action": "due",
+        "company": "B",
+        "assumed": 10,
+        "cash_before": 990,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 10,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 980,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 10,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 980,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 10,
+          "nodes": 0
+        },
+        "B": {
+          "debt": 0,
+          "cash": 980,
+          "nodes": 12
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  },
+  {
+    "name": "own_covered",
+    "treasuries": {
+      "S": 0,
+      "T": 0,
+      "A": 236,
+      "B": 100,
+      "C": 1000
+    },
+    "events": [
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "S",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 24.0,
+        "action": "sale",
+        "company": "T",
+        "buyer": "A",
+        "bid": 56,
+        "assumed": 57
+      },
+      {
+        "hour": 25.0,
+        "action": "due",
+        "company": "A",
+        "assumed": 114,
+        "cash_before": 124,
+        "overdue": 0
+      }
+    ],
+    "snapshots": {
+      "30": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "60": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      },
+      "90": {
+        "S": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "T": {
+          "debt": 0,
+          "cash": 56,
+          "nodes": 0
+        },
+        "A": {
+          "debt": 0,
+          "cash": 0,
+          "nodes": 9
+        },
+        "B": {
+          "debt": 0,
+          "cash": 100,
+          "nodes": 3
+        },
+        "C": {
+          "debt": 0,
+          "cash": 1000,
+          "nodes": 3
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "status": "proposal_not_application_import_schema",
+  "start": {
+    "credits": 2500,
+    "corporate_data": 40
+  },
+  "actions": {
+    "capacity": 20,
+    "regeneration_minutes": 15
+  },
+  "formula": {
+    "a": 0.5,
+    "b": 0.15,
+    "p": 1.5,
+    "q": 1.5,
+    "r": 1,
+    "s": 1
+  },
+  "servers": {
+    "gpu": {
+      "P": 1000,
+      "A": 400,
+      "B": 20,
+      "K": 90,
+      "M": 6,
+      "purchase_data_base": 20
+    },
+    "storage": {
+      "P": 800,
+      "A": 320,
+      "B": 15,
+      "K": 100,
+      "M": 4,
+      "purchase_data_base": 20
+    },
+    "support": {
+      "P": 500,
+      "A": 200,
+      "B": 10,
+      "K": 4,
+      "M": 2,
+      "purchase_data_base": 10
+    }
+  },
+  "data": {
+    "production_hour": 5,
+    "monetize_consumption_hour": 5,
+    "monetize_income_hour": 50,
+    "sale_price": 4,
+    "auto_high": 60,
+    "auto_low": 10
+  },
+  "external": {
+    "production_hour": 10,
+    "capacity": 120,
+    "sale_price": 1
+  },
+  "pvp": {
+    "new_corporation_no_economic_pvp_hours": 48,
+    "novice_until_hours": 168,
+    "novice_loss_rolling_24h": 20,
+    "normal_loss_rolling_24h": 40,
+    "transfer_max": 10,
+    "shared_across_attackers": true
+  },
+  "recovery": {
+    "shutdown_first_unpaid_bill": true,
+    "protection_hours": 24,
+    "protection_once_per_world": true,
+    "no_outgoing_economic_attacks_during_protection": true
+  },
+  "caveats": [
+    "Story document access during immunity is a separate access decision.",
+    "Economic model does not validate network concurrency.",
+    "Protection is not a recurring bailout."
+  ]
+}

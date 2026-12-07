@@ -1,0 +1,18 @@
+{
+  "name": "hack-vs-defense-server",
+  "version": "1.11.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/launch.mjs",
+    "migrate": "node src/migrate.mjs",
+    "test": "node --test",
+    "load-test": "node scripts/load-smoke.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

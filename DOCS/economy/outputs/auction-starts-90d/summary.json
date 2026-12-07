@@ -1,0 +1,582 @@
+{
+  "10": {
+    "standard": {
+      "counts": {
+        "sold": 16,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0,
+        "no_participants": 4
+      },
+      "recoveries": 20,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 36.333333333333336,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "auction",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 10246,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "deep",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 10247,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "alone",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 6218,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "exact",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 6218,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "no_buyer",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 0,
+          "debt": 57,
+          "reason": "no_participants",
+          "bids": []
+        }
+      ]
+    },
+    "manual": {
+      "counts": {
+        "sold": 8,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 49,
+        "competitive_lots": 8
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 36.333333333333336,
+        "maximum": 36.333333333333336
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 8698,
+          "debt": 57,
+          "reason": "sold",
+          "bids": [
+            {
+              "t": 3772,
+              "buyer": "R",
+              "price": 6218,
+              "previous": null
+            },
+            {
+              "t": 3772,
+              "buyer": "B",
+              "price": 6528,
+              "previous": "R"
+            },
+            {
+              "t": 3772,
+              "buyer": "C",
+              "price": 6838,
+              "previous": "B"
+            },
+            {
+              "t": 3820,
+              "buyer": "R",
+              "price": 7148,
+              "previous": "C"
+            },
+            {
+              "t": 3820,
+              "buyer": "B",
+              "price": 7458,
+              "previous": "R"
+            },
+            {
+              "t": 3820,
+              "buyer": "C",
+              "price": 7768,
+              "previous": "B"
+            },
+            {
+              "t": 3886,
+              "buyer": "R",
+              "price": 8078,
+              "previous": "C"
+            },
+            {
+              "t": 3886,
+              "buyer": "B",
+              "price": 8388,
+              "previous": "R"
+            },
+            {
+              "t": 3886,
+              "buyer": "C",
+              "price": 8698,
+              "previous": "B"
+            }
+          ]
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 8698,
+          "debt": 57,
+          "reason": "sold",
+          "bids": [
+            {
+              "t": 3772,
+              "buyer": "R",
+              "price": 6218,
+              "previous": null
+            },
+            {
+              "t": 3772,
+              "buyer": "B",
+              "price": 6528,
+              "previous": "R"
+            },
+            {
+              "t": 3772,
+              "buyer": "C",
+              "price": 6838,
+              "previous": "B"
+            },
+            {
+              "t": 3820,
+              "buyer": "R",
+              "price": 7148,
+              "previous": "C"
+            },
+            {
+              "t": 3820,
+              "buyer": "B",
+              "price": 7458,
+              "previous": "R"
+            },
+            {
+              "t": 3820,
+              "buyer": "C",
+              "price": 7768,
+              "previous": "B"
+            },
+            {
+              "t": 3886,
+              "buyer": "R",
+              "price": 8078,
+              "previous": "C"
+            },
+            {
+              "t": 3886,
+              "buyer": "B",
+              "price": 8388,
+              "previous": "R"
+            },
+            {
+              "t": 3886,
+              "buyer": "C",
+              "price": 8698,
+              "previous": "B"
+            }
+          ]
+        }
+      ]
+    },
+    "stress": {
+      "counts": {
+        "chains": 2,
+        "default_scenarios": 6,
+        "initial_sold": 28,
+        "resale_sold": 5,
+        "initial_with_debt_d90": 0,
+        "buyers_with_debt_d90": 3,
+        "initial_cash": 4,
+        "resale_debt": 2,
+        "resale_cash": 1,
+        "initial_debt": 32
+      },
+      "recoveries": 64,
+      "recovery_hours_after_close": {
+        "minimum": 48.333333333333336,
+        "median": 60.333333333333336,
+        "maximum": 204.33333333333334
+      },
+      "first_lots": []
+    },
+    "demand": {
+      "counts": {
+        "sold": 8,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 36.333333333333336,
+        "maximum": 36.333333333333336
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 37593,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 6218,
+          "bid": 37594,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        }
+      ]
+    }
+  },
+  "20": {
+    "standard": {
+      "counts": {
+        "valuation": 14,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0,
+        "sold": 2,
+        "no_participants": 4
+      },
+      "recoveries": 20,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 53.916666666666664,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "auction",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "deep",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 12493,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "alone",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "exact",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "no_buyer",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 0,
+          "debt": 57,
+          "reason": "no_participants",
+          "bids": []
+        }
+      ]
+    },
+    "manual": {
+      "counts": {
+        "valuation": 6,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 2,
+        "competitive_lots": 0,
+        "sold": 2
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 53.916666666666664,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 12493,
+          "debt": 57,
+          "reason": "sold",
+          "bids": [
+            {
+              "t": 3772,
+              "buyer": "R",
+              "price": 12493,
+              "previous": null
+            }
+          ]
+        }
+      ]
+    },
+    "stress": {
+      "counts": {
+        "chains": 2,
+        "default_scenarios": 6,
+        "initial_sold": 28,
+        "resale_sold": 5,
+        "initial_with_debt_d90": 0,
+        "buyers_with_debt_d90": 3,
+        "initial_cash": 4,
+        "resale_debt": 2,
+        "resale_cash": 1,
+        "initial_debt": 32
+      },
+      "recoveries": 64,
+      "recovery_hours_after_close": {
+        "minimum": 48.333333333333336,
+        "median": 60.333333333333336,
+        "maximum": 204.33333333333334
+      },
+      "first_lots": []
+    },
+    "demand": {
+      "counts": {
+        "sold": 7,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0,
+        "cash": 1
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 36.333333333333336,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 37593,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 12493,
+          "bid": 37594,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        }
+      ]
+    }
+  },
+  "30": {
+    "standard": {
+      "counts": {
+        "valuation": 16,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0,
+        "no_participants": 4
+      },
+      "recoveries": 20,
+      "recovery_hours_after_close": {
+        "minimum": 47.666666666666664,
+        "median": 53.916666666666664,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "auction",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "deep",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "alone",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "exact",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "no_buyer",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "no_participants",
+          "bids": []
+        }
+      ]
+    },
+    "manual": {
+      "counts": {
+        "valuation": 8,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 47.666666666666664,
+        "median": 53.916666666666664,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 0,
+          "debt": 57,
+          "reason": "valuation",
+          "bids": []
+        }
+      ]
+    },
+    "stress": {
+      "counts": {
+        "chains": 1,
+        "default_scenarios": 6,
+        "initial_sold": 26,
+        "initial_cash": 6,
+        "resale_cash": 2,
+        "initial_with_debt_d90": 0,
+        "buyers_with_debt_d90": 4,
+        "resale_sold": 3,
+        "resale_debt": 2,
+        "initial_debt": 32
+      },
+      "recoveries": 64,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 60.333333333333336,
+        "maximum": 204.33333333333334
+      },
+      "first_lots": []
+    },
+    "demand": {
+      "counts": {
+        "sold": 5,
+        "seller_episodes_with_debt_d90": 0,
+        "accepted_bids": 0,
+        "competitive_lots": 0,
+        "cash": 3
+      },
+      "recoveries": 8,
+      "recovery_hours_after_close": {
+        "minimum": 36.333333333333336,
+        "median": 36.333333333333336,
+        "maximum": 60.166666666666664
+      },
+      "first_lots": [
+        {
+          "scenario": "equal",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 37593,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        },
+        {
+          "scenario": "strong",
+          "basis": 62750,
+          "start": 18768,
+          "bid": 37594,
+          "debt": 57,
+          "reason": "sold",
+          "bids": []
+        }
+      ]
+    }
+  }
+}

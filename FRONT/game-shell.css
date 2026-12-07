@@ -1,0 +1,157 @@
+/* Shared game chrome; the tactical map and minigame geometry remain unchanged. */
+:root {
+  --bg:#071418; --panel:#0b2026; --line:#2a4c54; --muted:#abc2c9;
+  --ui-surface:#0b2026; --ui-surface-raised:#102b32; --ui-input:#08191f;
+  --ui-radius:12px; --ui-control-radius:6px;
+  --ui-ease:cubic-bezier(.23,1,.32,1);
+  --layer-navigation:20; --layer-feedback:50; --layer-fullscreen:60;
+  font-family:'Segoe UI',Arial,sans-serif;
+}
+body { min-height:100dvh; background:var(--bg); }
+body > header { min-height:68px; background:#081719; }
+body > header h1 { letter-spacing:-.025em; }
+main { max-width:1440px; }
+h2,h3 { text-wrap:balance; }
+p { text-wrap:pretty; }
+.card { background:var(--ui-surface); box-shadow:none; border-radius:var(--ui-radius); }
+button,input,select,textarea { border-radius:var(--ui-control-radius); }
+button { font-weight:600; }
+button:not(.map-node-button) { min-height:44px; }
+input,select,textarea { min-height:44px; background:var(--ui-input); font:inherit; font-size:15px; }
+button:disabled { opacity:.55; cursor:not-allowed; filter:none; }
+button[aria-busy="true"] { cursor:progress; }
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible { outline:2px solid var(--cyan); outline-offset:3px; }
+.skip-link { position:fixed; top:8px; left:-10000px; z-index:70; padding:12px 16px; background:var(--green); color:#03110c; border-radius:6px; }
+.skip-link:focus { left:12px; }
+#mainContent:focus { outline:none; }
+.pill { border-radius:6px; font-size:13px; }
+.tab-view > .card > .title { margin-bottom:24px; gap:12px; }
+.tab-view > .card > .title h2 { margin:0; font-size:26px; line-height:1.25; }
+.tab-view > .card > .title .eyebrow { display:none; }
+.tab-view > .card > .title.responsive-title { flex-direction:column; align-items:flex-start; gap:8px; }
+.tab-view > .card > .title.responsive-title > .muted { max-width:65ch; text-align:left; font-size:14px; line-height:1.5; }
+.corporation-summary { gap:0; padding-block:18px; margin-block:20px; border-block:1px solid var(--line); }
+.corporation-summary div { background:transparent; border:0; border-radius:0; padding:8px 16px; }
+.corporation-summary b { font-size:22px; font-variant-numeric:tabular-nums; }
+.corporation-summary span { margin-top:5px; color:var(--muted); font-size:13px; }
+.leaderboard th { color:var(--muted); font:600 13px/1.4 'Segoe UI',sans-serif; letter-spacing:0; text-transform:none; }
+.leaderboard td { padding-block:16px; font-size:14px; font-variant-numeric:tabular-nums; }
+.leaderboard tr.own { background:#14332e; }
+.cli-output { border-color:var(--line); background:#061216; border-radius:8px; }
+.instruction-card { border-color:var(--line); background:var(--ui-input); box-shadow:none; }
+.instruction-body { line-height:1.65; }
+.instruction-body p { max-width:70ch; }
+.instructions-hero,.instructions-role-note,.quick-rules,.mission-chain { background:var(--ui-surface); border-color:var(--line); }
+.instructions-hero .eyebrow,.quick-rules .eyebrow { display:none; }
+@media(hover:hover) and (pointer:fine) {
+  button:not(.map-node-button) { transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease,transform 120ms var(--ui-ease); }
+  button:not(.map-node-button):hover:not(:disabled) { filter:brightness(1.06); }
+  button:not(.map-node-button):active:not(:focus-visible):not(:disabled) { transform:scale(.98); }
+  .leaderboard tbody tr:hover { background:var(--ui-surface-raised); }
+}
+@media(prefers-reduced-motion:reduce) {
+  button:not(.map-node-button) { transition:none; }
+  button:not(.map-node-button):active { transform:none!important; }
+  html { scroll-behavior:auto; }
+}
+body > header { padding-block: 18px; }
+body > header h1 { font-size: clamp(24px, 3vw, 34px); }
+body > header .eyebrow, #app > .hero .eyebrow { display: none; }
+#app > .hero { padding: 18px 24px; border-radius: 12px; background: var(--ui-surface); box-shadow: none; }
+#app > .hero h2 { margin-bottom: 6px; font-size: 24px; line-height: 1.25; }
+#app > .hero p { margin-bottom: 0; color: #b4c9c2; line-height: 1.5; }
+#app > .hero .score b { font:600 26px/1.2 'Segoe UI',sans-serif; font-variant-numeric: tabular-nums; }
+#app > .hero .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#app .app-tabs { gap: 4px; padding: 6px; margin-block: 16px 24px; background: #08191f; border-radius: 8px; scrollbar-width:thin; scrollbar-color:#52737d #08191f; }
+#app .app-tabs button { min-height: 44px; color: #b4c9c2; font-size: 14px; }
+#app .app-tabs button.active { color: #effff7; background: #173c2f; border-color: #62f6b5; box-shadow: none; }
+@media(hover:hover) and (pointer:fine) { #app .app-tabs button:hover:not(.active) { background: #102b32; color: #effff7; filter: none; } }
+.operations-card, .rewards-card { align-self: start; background: var(--ui-surface); border-radius: 12px; box-shadow: none; }
+.operations-card > .title { gap: 16px; margin-bottom: 16px; }
+.operations-card > .title h2 { margin: 0; font-size: 22px; line-height: 1.3; }
+.operations-card #refresh { min-height: 40px; font-size: 14px; }
+#incidents > .muted { margin: 0; padding-block: 18px; line-height: 1.6; }
+.rewards-panel > summary { font-size: 22px; line-height: 1.3; flex-wrap: wrap; }
+.rewards-panel > summary span { font-size: 13px; }
+.rewards-list { max-height: 280px; scrollbar-width: thin; scrollbar-color: #45695c #0c201b; }
+.rewards-list > .item { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; }
+.rewards-list > .item:last-child { border-bottom: 0; }
+.rewards-list p { line-height: 1.5; }
+input, select, button { font-family: inherit; }
+input, select { caret-color: var(--green); }
+input::placeholder { color: #9eb7ae; opacity: 1; }
+/* Development screens share one readable work surface, not nested panels. */
+:is([data-view="profile"], [data-view="lab"]) > .card {
+  background: var(--ui-surface); border-radius: 12px; box-shadow: none; padding: 28px;
+}
+:is([data-view="profile"], [data-view="lab"]) .title .eyebrow { display: none; }
+:is([data-view="profile"], [data-view="lab"]) .title h2 { margin-bottom: 0; font-size: 26px; line-height: 1.25; }
+:is([data-view="profile"], [data-view="lab"]) .title { margin-bottom: 28px; }
+.specialization-control { padding-block: 0 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); gap: 12px; }
+.specialization-control label { flex: 1; max-width: 520px; min-width: 0; gap: 10px; }
+.specialization-control label > span { font-size: 14px; line-height: 1.5; color: #b4c9c2; }
+.specialization-control button, .specialization-control select { min-height: 46px; }
+:is(#profilePanel, #labPanel) > h3 { margin: 32px 0 14px; font-size: 19px; line-height: 1.4; }
+.profile-stats { gap: 12px 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.profile-stats span { padding: 0; border: 0; border-radius: 0; color: #b4c9c2; font-size: 14px; line-height: 1.6; }
+.profile-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.resource-chips span { border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }
+:is(#profilePanel, #labPanel) > .stack > .item, .request-list > .item {
+  padding: 16px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
+}
+:is(#profilePanel, #labPanel) .item > b { display: inline-block; margin: 0 12px 8px 0; overflow-wrap: anywhere; }
+:is(#profilePanel, #labPanel) .item > small { display: block; color: #b4c9c2; line-height: 1.5; overflow-wrap: anywhere; }
+.request-status { display: inline-block; padding: 5px 8px; border: 1px solid #386457; border-radius: 6px; margin-bottom: 8px; }
+.catalog-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 0 28px; }
+.catalog-item { display: flex; flex-direction: column; min-width: 0; padding: 24px 0; border: 0; border-top: 1px solid #386457; border-radius: 0; background: transparent; }
+.catalog-item h3 { font-size: 19px; line-height: 1.4; overflow-wrap: anywhere; }
+.catalog-item > code { font-size: 12px; color: #aac8bc; overflow-wrap: anywhere; }
+.catalog-item dl { grid-template-columns: minmax(80px, .7fr) minmax(0, 1.3fr); gap: 12px; margin-block: 22px; font-size: 14px; line-height: 1.5; }
+.catalog-item dt { color: #b4c9c2; }
+.catalog-item dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.catalog-item dd:first-of-type { color: var(--green); font-size: 18px; font-weight: 700; }
+.catalog-item .actions { margin-top: auto; padding-top: 8px; display: grid; gap: 8px; }
+:is(#profilePanel, #labPanel) button { min-height: 44px; line-height: 1.4; }
+:is(#profilePanel, #labPanel) > .stack > .muted { padding: 16px 0; margin: 0; line-height: 1.6; }
+::selection { background: #62f6b5; color: #03110c; }
+@media(min-width:761px) and (max-width:1000px) {
+  #app > .hero { flex-wrap:wrap; }
+  #app > .hero .account-actions { flex-basis:100%; padding-top:12px; border-top:1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  #app > .hero { padding: 16px; gap: 16px; }
+  #app > .hero .score { flex: 1; text-align: left; }
+  #app > .hero .account-actions { width: 100%; }
+  #app > .hero .account-actions button { min-height: 44px; }
+  #app .app-tabs { gap: 4px; margin-bottom: 18px; }
+  #app .app-tabs button { font-size: 13px; }
+  .operations-card > .title h2, .rewards-panel > summary { font-size: 20px; }
+  .rewards-list { max-height: 220px; }
+  input, select { font-size: 16px; }
+  :is([data-view="profile"], [data-view="lab"]) > .card { padding: 18px; }
+  :is([data-view="profile"], [data-view="lab"]) .title h2 { font-size: 23px; }
+  .specialization-control { align-items: stretch; flex-direction: column; }
+  .specialization-control label { width: 100%; }
+  .profile-stats { flex-direction: column; gap: 8px; }
+  body > header { padding:12px 16px; min-height:60px; }
+  body > header h1 { font-size:22px; }
+  main { padding:16px 12px 40px; }
+  #app > .hero { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:14px; }
+  #app > .hero > div:first-child { min-width:0; }
+  #app > .hero h2 { font-size:20px; }
+  #app > .hero p { font-size:13px; }
+  #app > .hero .score { max-width:110px; text-align:right; }
+  #app > .hero .score b { font-size:22px; overflow-wrap:anywhere; }
+  #app > .hero .score span { font-size:11px; }
+  #app > .hero .account-actions { grid-column:1/-1; padding-top:12px; border-top:1px solid var(--line); }
+  #app .app-tabs { z-index:var(--layer-navigation); }
+  #app .app-tabs button { white-space:nowrap; }
+  input,select,textarea { font-size:16px; }
+  .tab-view > .card { padding:18px; }
+  .tab-view > .card > .title h2 { font-size:23px; }
+  .corporation-summary div { padding-inline:8px; }
+}
+
+#payrollDialog { color:inherit; width:min(580px,94vw); max-height:90vh; overflow:auto; }
+#payrollDialog::backdrop { background:#041014ca; }
+#accountantField input { min-height:0; width:auto; }

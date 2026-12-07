@@ -1,0 +1,44 @@
+[
+  {
+    "level": 1,
+    "income": 53900,
+    "paid": 21600,
+    "net": 32300,
+    "data": 20
+  },
+  {
+    "level": 2,
+    "income": 53900,
+    "paid": 30240,
+    "net": 23660,
+    "data": 20
+  },
+  {
+    "level": 5,
+    "income": 53900,
+    "paid": 56160,
+    "net": -2260,
+    "data": 20
+  },
+  {
+    "level": 6,
+    "income": 53900,
+    "paid": 64800,
+    "net": -10900,
+    "data": 20
+  },
+  {
+    "level": 7,
+    "income": 53900,
+    "paid": 73440,
+    "net": -19540,
+    "data": 20
+  },
+  {
+    "level": 10,
+    "income": 53900,
+    "paid": 99360,
+    "net": -45460,
+    "data": 20
+  }
+]

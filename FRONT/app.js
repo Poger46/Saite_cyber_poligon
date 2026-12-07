@@ -1,0 +1,622 @@
+import { formatCredits } from "./credits.mjs";
+import { hackPayout, splitHackCredits } from "./hack-payout.mjs";
+import { createRefreshQueue, patchIncident, clientUUID, mergeProfile } from "./live-sync.mjs";
+import { actionKey, mayManageNode, snapshotDrafts, restoreDrafts } from "./control-state.mjs";
+import { graphMarkup, targetState } from "./graph-map.mjs";
+let token = localStorage.getItem("hvdToken") || "";
+let state = null;
+let events = null;
+let activeTab = sessionStorage.getItem("hvdTab") || "game";
+let mapQuery = "";
+let mapKind = "all";
+let mapSelected = null;
+let mapDrag = null;
+let mapSignature = "";
+let mapZoom = 1;
+let mapOverview = true;
+
+function applyGraphZoom(next, clientX, clientY) {
+  const scroll=document.querySelector('#nodes .map-scroll'),canvas=scroll?.querySelector('.map-canvas');
+  if(!canvas)return;
+  const rect=scroll.getBoundingClientRect(),px=clientX==null?scroll.clientWidth/2:clientX-rect.left,py=clientY==null?scroll.clientHeight/2:clientY-rect.top;
+  const x=(scroll.scrollLeft+px)/mapZoom,y=(scroll.scrollTop+py)/mapZoom;
+  mapZoom=Math.max(.08,Math.min(2,next));
+  canvas.style.transform=`scale(${mapZoom})`;canvas.style.setProperty('--graph-inverse',1/mapZoom);canvas.style.setProperty('--graph-node-scale',Math.min(2,1/mapZoom));
+  canvas.classList.toggle('graph-dense',mapZoom<.55);
+  canvas.classList.toggle('graph-overview',mapZoom<.8);
+  canvas.parentElement.style.width=`${Number(canvas.dataset.width)*mapZoom}px`;canvas.parentElement.style.height=`${Number(canvas.dataset.height)*mapZoom}px`;
+  scroll.scrollLeft=x*mapZoom-px;scroll.scrollTop=y*mapZoom-py;
+  document.querySelector('.map-scale').textContent=`${Math.round(mapZoom*100)}%`;
+}
+function fitGraph(){
+  const scroll=document.querySelector('#nodes .map-scroll'),canvas=scroll?.querySelector('.map-canvas');
+  if(!canvas||!scroll.clientWidth||!scroll.clientHeight)return;
+  applyGraphZoom(Math.min(1,(scroll.clientWidth-24)/Number(canvas.dataset.width),(scroll.clientHeight-75)/Number(canvas.dataset.height)));
+  scroll.scrollLeft=0;scroll.scrollTop=0;mapOverview=true;
+}
+document.addEventListener('wheel',event=>{
+  if(!event.target.closest('.map-scroll'))return;
+  event.preventDefault();mapOverview=false;applyGraphZoom(mapZoom*Math.exp(-event.deltaY*.0015),event.clientX,event.clientY);
+},{passive:false});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){document.querySelector('.topology-card')?.classList.remove('graph-fullscreen');if(mapOverview)requestAnimationFrame(fitGraph);}});
+let cliPath = "/";
+let cliHistory = [];
+let cliHistoryIndex = 0;
+const clientDeviceId = localStorage.getItem("hvdDeviceId") || clientUUID();
+localStorage.setItem("hvdDeviceId", clientDeviceId);
+const $ = (selector) => document.querySelector(selector);
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+
+async function api(path, options = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(`/api/v1${path}`, { ...options, signal: controller.signal, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(data.error?.message || `HTTP ${response.status}`); error.status = response.status; throw error; }
+    return data;
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Сервер не ответил вовремя. Проверьте результат операции перед повторной отправкой.");
+    if (error instanceof TypeError) throw new Error("Нет связи с сервером. Проверьте подключение и результат операции перед повторной отправкой.");
+    throw error;
+  } finally { clearTimeout(timeout); }
+}
+let noticeTimer;
+function notice(message, error = false) {
+  clearTimeout(noticeTimer);
+  const target = $("#notice"); target.setAttribute("role", error ? "alert" : "status");
+  target.innerHTML = `<div class="${error ? "error" : "ok"}">${esc(message)}</div>`;
+  noticeTimer = setTimeout(() => target.replaceChildren(), error ? 10000 : 5000);
+}
+const pendingActions = new Set(), dirtyControls = new Set();
+const draftIds = new Set(["corpName","inviteName","nodeName","nodeTemplate","proposalType","proposalNode","proposalUpgrade","specialization"]);
+for (const type of ["input","change"]) document.addEventListener(type,event=>{if(draftIds.has(event.target.id)||event.target.id?.startsWith("holding-units-"))dirtyControls.add(event.target.id);});
+function syncPendingActions() {
+  document.querySelectorAll("button[data-action]").forEach(button=>{
+    const busy = pendingActions.has(actionKey(button.dataset.action,button));
+    if (busy) {button.disabled=true;button.dataset.busy="true";button.setAttribute("aria-busy","true");}
+    else if (button.dataset.busy) {button.disabled=false;delete button.dataset.busy;button.removeAttribute("aria-busy");}
+  });
+}
+function button(label, action, attributes = "", style = "") { return `<button data-action="${action}" ${attributes} class="${style}">${esc(label)}</button>`; }
+function secondsLeft(incident) { return incident.expires_at ? Math.max(0, Math.ceil((new Date(incident.expires_at) - Date.now()) / 1000)) : null; }
+const incidentStateLabels = { DEFENDER_ALERTED: "Защитник уведомлён", MINIGAME: "Операция идёт", ATTACK_SUCCESS: "Атака успешна", DEFENSE_SUCCESS: "Атака отражена", ATTACK_ABORTED: "Прервана", CANCELLED_BY_OPERATOR: "Остановлена организатором" };
+const minigameLabels = { MEMORY_PATCH: "Исправление памяти", PACKET_ROUTE: "Маршрутизация пакета", TRAFFIC_INTERCEPT: "Перехват трафика", FIREWALL_RULES: "Настройка межсетевого экрана", DDOS_DEFENSE: "Защита от DDoS" };
+function incidentStateLabel(value) { return incidentStateLabels[value] || value || "Ожидание"; }
+function minigameLabel(value) { return minigameLabels[value] || value || "Ожидание"; }
+function showRecovery(selector, code, message = "Сохраните код в безопасном месте. После закрытия он больше не показывается.") {
+  const target = $(selector); target.hidden = false;
+  target.innerHTML = `<b>Код восстановления пароля</b><code>${esc(code)}</code><span>${esc(message)}</span>${button("Копировать", "copy-recovery", `data-code="${esc(code)}"`, "ghost small")}`;
+}
+
+function missionPanel(incident) {
+  const mission = incident.minigame_state?.mission; if (!mission) return "";
+  const stage = mission.stages[mission.currentStage];
+  return `<div class="mission-panel"><div><b>Этап ${mission.currentStage + 1} из ${mission.stages.length}: ${esc(stage.title)}</b><span>${esc(stage.objective)}</span></div><div class="mission-steps">${mission.stages.map((item, index) => `<i class="${index < mission.currentStage ? "done" : index === mission.currentStage ? "active" : ""}" title="${esc(item.title)}">${index + 1}</i>`).join("")}</div></div>`;
+}
+
+function memoryGame(incident, role) {
+  const game = incident.minigame_state || {}; const targets = game.targets || [];
+  const dump = targets.map((target) => `<div class="memory-line ${target.patched ? "patched" : ""}"><code>${esc(target.offset)}: ${esc(target.value)}</code><span>${target.patched ? "PATCHED" : "VULNERABLE"}</span></div>`).join("");
+  let controls = "";
+  if (role === "ATTACKER") controls = targets.filter((target) => !target.patched).map((target) => button(`patch ${target.offset} ${target.value}`, "game-command", `data-id="${incident.id}" data-command="PATCH" data-offset="${target.offset}" data-value="${target.value}"`)).join("");
+  if (role === "DEFENDER") controls = `${button("scramble", "game-command", `data-id="${incident.id}" data-command="SCRAMBLE"`)}${targets.some((target) => target.patched) ? button("inject_error", "game-command", `data-id="${incident.id}" data-command="INJECT_ERROR"`, "danger") : ""}`;
+  return `<div class="terminal-game"><div class="terminal-head">MEMORY PATCHING · ${secondsLeft(incident)}s</div>${dump}<p class="event">&gt; ${esc(game.lastEvent || "READY")}</p><div class="actions">${controls}</div></div>`;
+}
+function packetGame(incident, role) {
+  const game = incident.minigame_state || {}; const next = game.graph?.[game.position] || []; const blocked = game.blocked || [];
+  const graph = Object.entries(game.graph || {}).map(([from, to]) => `<span class="route ${from === game.position ? "current" : ""}">${esc(from)} → ${esc(to.join(" | ") || "END")}</span>`).join("");
+  let controls = "";
+  if (role === "ATTACKER") controls = next.map((node) => button(`route → ${node}${blocked.includes(node) ? " [BLOCKED]" : ""}`, "game-command", `data-id="${incident.id}" data-command="ROUTE" data-node="${node}"`, blocked.includes(node) ? "danger" : "")).join("");
+  if (role === "DEFENDER") controls = next.filter((node) => node !== "EXIT").map((node) => button(`block ${node}`, "game-command", `data-id="${incident.id}" data-command="BLOCK" data-node="${node}"`, "danger")).join("") || "<span class='muted'>Пакет вышел на финишный участок.</span>";
+  return `<div class="terminal-game"><div class="terminal-head">PROTOCOL MARBLES · ${secondsLeft(incident)}s · BLOCKS ${game.blockHits || 0}/3</div><div class="routes">${graph}</div><p class="event">&gt; ${esc(game.lastEvent || "READY")}</p><div class="actions">${controls}</div></div>`;
+}
+function trafficGame(incident, role) {
+  const game = incident.minigame_state || {}; const packets = [...(game.packets || [])].sort((a, b) => a.channel - b.channel || a.sequence - b.sequence);
+  const rows = packets.filter((packet) => !packet.captured).map((packet) => `<div class="traffic-packet"><span>CH-${packet.channel}</span><code>${esc(packet.id)}</code><b>SEQ ${packet.sequence}</b><i>SIG ${esc(packet.signature)}</i></div>`).join("");
+  let controls = "";
+  if (role === "ATTACKER") controls = packets.filter((packet) => !packet.captured).map((packet) => button(`capture ${packet.id}`, "game-command", `data-id="${incident.id}" data-command="CAPTURE" data-packet-id="${packet.id}"`)).join("");
+  if (role === "DEFENDER") controls = `${button("inject_decoy", "game-command", `data-id="${incident.id}" data-command="INJECT_DECOY"`, "danger")}${button("reroute", "game-command", `data-id="${incident.id}" data-command="REROUTE"`)}`;
+  return `<div class="terminal-game"><div class="terminal-head">TRAFFIC INTERCEPT · ${secondsLeft(incident)}s · SYNC ${esc(game.syncCode)} · NEXT ${game.nextSequence}/${game.required} · ALERTS ${game.alerts || 0}/3</div><p class="game-help">Собирайте пакеты по SEQ. Подпись SIG должна совпадать с SYNC.</p><div class="traffic-grid">${rows}</div><p class="event">&gt; ${esc(game.lastEvent || "READY")}</p><div class="actions">${controls}</div></div>`;
+}
+function firewallGame(incident, role) {
+  const game = incident.minigame_state || {}; const edges = game.edges || [];
+  const rules = edges.map((edge) => `<div class="firewall-rule ${edge.blocked ? "blocked" : ""} ${edge.required ? "required" : ""}"><code>${esc(edge.id)} · ${esc(edge.service)}</code><span>${esc(edge.from)} → ${esc(edge.to)}</span><b>${edge.required ? "REQUIRED" : edge.blocked ? "DENY" : "ALLOW"}</b></div>`).join("");
+  let controls = "";
+  if (role === "ATTACKER") controls = edges.filter((edge) => edge.from === game.position).map((edge) => button(`connect ${edge.id}`, "game-command", `data-id="${incident.id}" data-command="CONNECT" data-edge-id="${edge.id}"`, edge.blocked ? "danger" : "")).join("") || "<span class='muted'>Из этой зоны нет доступных соединений.</span>";
+  if (role === "DEFENDER") controls = edges.filter((edge) => !edge.required).map((edge) => button(`${edge.blocked ? "allow" : "deny"} ${edge.id}`, "game-command", `data-id="${incident.id}" data-command="${edge.blocked ? "ALLOW" : "DENY"}" data-edge-id="${edge.id}"`, edge.blocked ? "" : "danger")).join("");
+  return `<div class="terminal-game"><div class="terminal-head">FIREWALL RULES · ${secondsLeft(incident)}s · ZONE ${esc(game.position)} · DENIED ${game.deniedHits || 0}/3 · SLA ${game.outages || 0}/2</div><p class="game-help">Защитник блокирует опасные связи, сохраняя потоки REQUIRED. Две ошибки SLA открывают цель.</p><div class="firewall-grid">${rules}</div><p class="event">&gt; ${esc(game.lastEvent || "READY")}</p><div class="actions">${controls}</div></div>`;
+}
+function scenarioGame(incident, role) {
+  const game = incident.minigame_state || {}; const objectives = game.objectives || [];
+  const board = objectives.map((item) => `<div class="scenario-step ${item.completed ? "completed" : ""} ${item.fortified ? "fortified" : ""} ${item.order === game.nextStep ? "current" : ""}"><span>${item.order + 1}</span><div><b>${esc(item.label)}</b><small>${item.completed ? "ЗАВЕРШЕНО" : item.fortified ? "КОНТРМЕРА" : item.order === game.nextStep ? "ТЕКУЩИЙ ЭТАП" : "ОЖИДАНИЕ"}</small></div></div>`).join("");
+  let controls = "";
+  if (role === "ATTACKER") controls = objectives.filter((item) => !item.completed).map((item) => button(`${game.attackLabel || "Выполнить"}: ${item.id}`, "game-command", `data-id="${incident.id}" data-command="${game.attackCommand}" data-item-id="${item.id}"`, item.fortified ? "danger" : "")).join("");
+  if (role === "DEFENDER") controls = objectives.filter((item) => item.order === game.nextStep || (item.completed && item.order === game.nextStep - 1)).map((item) => button(`${game.defenseLabel || "Контрмера"}: ${item.id}`, "game-command", `data-id="${incident.id}" data-command="${game.defenseCommand}" data-item-id="${item.id}"`, "danger")).join("") || "<span class='muted'>Доступных контрмер сейчас нет.</span>";
+  return `<div class="terminal-game scenario-game"><div class="terminal-head">${esc(game.modeTitle || incident.minigame_type)} · ${secondsLeft(incident)}s · RULES ${esc(game.rulesVersion || "1.0")} · SEQ ${game.serverSequence || 0}</div><p class="game-help">${esc(game.help || "Выполните этапы сценария по порядку.")}</p><div class="scenario-score"><span>ATTACK ${game.attackScore || 0}/${game.required || objectives.length}</span><span>DEFENSE ${game.defenseScore || 0}/${Math.max(4, (game.required || 2) * 2)}</span><span>ERRORS ${game.mistakes || 0}/3</span></div><div class="scenario-board">${board}</div><p class="event">&gt; ${esc(game.lastEvent || "READY")}</p><div class="actions">${controls}</div></div>`;
+}
+function minigame(incident, role) {
+  if (incident.minigame_type === "MEMORY_PATCH") return memoryGame(incident, role);
+  if (incident.minigame_type === "PACKET_ROUTE") return packetGame(incident, role);
+  if (incident.minigame_type === "TRAFFIC_INTERCEPT") return trafficGame(incident, role);
+  if (incident.minigame_type === "FIREWALL_RULES") return firewallGame(incident, role);
+  return scenarioGame(incident, role);
+}
+function incidentCard(incident) {
+  const corporation = state.corporation; const attacker = incident.attacker_id === state.player.id; const ownDefense = incident.defender_id === state.player.id; const defenderCorp = corporation && incident.defender_corporation_id === corporation.id; const role = attacker ? "ATTACKER" : ownDefense ? "DEFENDER" : "OBSERVER";
+  const claimAvailable = defenderCorp && !incident.defender_id && (incident.state === "DEFENDER_ALERTED" || (incident.state === "MINIGAME" && incident.minigame_state?.aiDefense));
+  const claim = claimAvailable ? button(incident.minigame_state?.aiDefense ? "Перехватить управление у AI" : "Принять защиту", "claim", `data-id="${incident.id}"`) : "";
+  const abort = attacker ? button("Прервать атаку", "abort-attack", `data-id="${incident.id}"`, "abort-attack") : "";
+  const game = incident.state === "MINIGAME" && role !== "OBSERVER" ? minigame(incident, role) : "";
+  const scripts=(state.items||[]).filter((item)=>item.item_kind==="SCRIPT"&&item.status==="EQUIPPED"&&item.charges>0&&item.metadata?.role===role).map((item)=>button(`${item.metadata.name} · ${item.charges}`,"use-script",`data-id="${incident.id}" data-item-id="${item.id}"`,"ghost small")).join("");
+  const assignment=(state.corporateAssignments||[]).find((item)=>item.incident_id===incident.id);const team=assignment?`<div class="game-waiting"><b>Командная подзадача: ${esc(minigameLabel(assignment.subgame_type))}</b><span>Личный вклад ${assignment.contribution}% · роль ${esc(assignment.role)}</span>${button("Внести вклад","corporate-contribution",`data-id="${incident.id}"`)}</div>`:"";
+  const waiting = incident.state === "DEFENDER_ALERTED" ? `<div class="game-waiting"><b>Ожидание защитника</b><span>Автоматическая защита включится через ${secondsLeft(incident) ?? 10} сек.</span></div>` : incident.minigame_state?.aiDefense && role === "OBSERVER" ? `<div class="game-waiting"><b>Работает AI-защита</b><span>Участник атакованной корпорации может принять управление.</span></div>` : "";
+  return `<div class="item incident" data-incident-id="${incident.id}"><div class="row"><b>${esc(incident.target_name)}</b><span class="tag">${esc(incidentStateLabel(incident.state))}</span></div><small>${attacker ? "Роль: атакующий" : defenderCorp ? "Атака на вашу корпорацию" : "Наблюдение"} · ${esc(minigameLabel(incident.minigame_type))}</small>${missionPanel(incident)}${waiting}${team}<div class="bar"><span style="width:${incident.attack_progress}%"></span></div><div class="bar def"><span style="width:${incident.defense_progress}%"></span></div><div class="actions">${claim}${abort}${scripts}</div>${game}</div>`;
+}
+
+function mapNodeKind(node, corporation) {
+  if (node.owner_type === "SYSTEM") return "system";
+  return corporation && node.corporation_id === corporation.id ? "own" : "hostile";
+}
+
+function mapGuide() {
+  return `<details class="map-help"><summary>Как это работает</summary><p>Выберите сервер, изучите сложность и награду, затем начните атаку. Успешный взлом шлюза откроет внутреннюю сеть. Свою инфраструктуру можно улучшать.</p></details><div class="map-key"><h4>Обозначения</h4><span><i class="legend-own"></i>Ваша корпорация</span><span><i class="legend-system"></i>Системные серверы</span><span><i class="legend-hostile"></i>Другие корпорации</span><span><i class="legend-gateway"></i>Пограничный шлюз</span></div>`;
+}
+document.addEventListener("click", (event) => {
+  const operation=event.target.closest('[data-map-incident]');
+  if(operation){focusIncident(operation.dataset.mapIncident);return;}
+  const control = event.target.closest("[data-map-control]");
+  if (!control) return;
+  if(control.dataset.mapControl==='fullscreen'){const full=document.querySelector('.topology-card').classList.toggle('graph-fullscreen');control.textContent=full?'Свернуть карту':'На весь экран';requestAnimationFrame(fitGraph);return;}
+  if (control.dataset.mapControl === "close") { mapSelected=null; renderMap(); return; }
+  const scroll = document.querySelector("#nodes .map-scroll");
+  const canvas = scroll?.querySelector(".map-canvas");
+  if (!canvas) return;
+  if (control.dataset.mapControl === "back") {
+    document.querySelector('.topology-card')?.classList.remove('graph-fullscreen');
+    document.querySelector("#refresh")?.focus();
+    document.querySelector(".operations-card")?.scrollIntoView({ block: "start" });
+    return;
+  }
+  if(control.dataset.mapControl==='fit'){fitGraph();return;}
+  mapOverview=false;applyGraphZoom(mapZoom*(control.dataset.mapControl==='in'?1.2:1/1.2));
+});
+
+function mapInspector(node, corporation) {
+  const own = corporation && node.corporation_id === corporation.id; const manager = mayManageNode(node, corporation); const loot = node.loot || {};
+  const actions = targetState(node, corporation) === "attackable" ? button(node.is_gateway ? "Взломать шлюз" : "Начать атаку", "attack", `data-id="${node.id}"`) : manager && !node.is_gateway && node.status==="AVAILABLE" ? ["firewall","intrusion_detection","encryption","compute","recovery"].map((type)=>button(`${type} ${Number(node.upgrades?.[type]||0)}→${Number(node.upgrades?.[type]||0)+1}`,"upgrade-node",`data-id="${node.id}" data-upgrade-type="${type}"`,"small")).join("")+button("Архивировать","archive-node",`data-id="${node.id}"`,"danger small") : manager&&node.status==="ARCHIVED"?button("Продать сервер","sell-node",`data-id="${node.id}"`,"danger"):"";
+  const segment = node.is_gateway && node.has_hidden_segment ? `<div class="segment-status ${node.segment_unlocked ? "open" : "locked"}"><b>${node.segment_unlocked ? "Сегмент открыт" : "Внутренняя сеть скрыта"}</b><span>${node.segment_unlocked ? "Узлы добавлены на карту вашей корпорации" : "Успешная атака откроет скрытые серверы"}</span></div>` : "";
+  const base = hackPayout(node.difficulty);
+  const members = corporation?.members || [];
+  const managed = members.length > 1 && members.some(m => m.role === "OWNER");
+  const mine = members.find(m => m.id === state.player.id);
+  const payout = managed ? splitHackCredits(base,mine?.hack_credit_pct ?? 0) : base;
+  return `<aside class="map-inspector"><div class="graph-target-title"><p class="map-node-role">${node.is_gateway ? "Пограничный шлюз" : "Сервер"}</p><h3>${esc(node.name)}</h3></div><div class="graph-target-facts"><span>Сложность<b>${node.difficulty} / 5</b></span>${node.corporation_id !== corporation?.id || node.owner_type === "SYSTEM" ? `<span>Первая победа<b>${payout.personalCredits} лично · ${payout.credits} в казну</b></span>` : ""}</div><div class="graph-target-details"><p>${node.owner_type === "SYSTEM" ? esc(node.corporation_name || "Системная цель") : esc(node.corporation_name || "Корпорация")}</p><dl><dt>Тип</dt><dd>${esc(node.server_type)}</dd><dt>Сложность</dt><dd>${node.difficulty} / 5 · ${node.difficulty_rating||node.difficulty*20}/100</dd><dt>Статус</dt><dd>${node.discovered ? "Обнаружен" : "Видим"}</dd></dl>${loot.description ? `<p class="map-loot">${esc(loot.description)}</p>` : ""}${segment}</div><div class="actions">${actions}</div>${mapGuide()}<button class="ghost graph-close" data-map-control="close" aria-label="Закрыть сведения о сервере">Закрыть</button></aside>`;
+}
+
+function serverMap(nodes, corporation) {
+  const active=state.incidents.filter(i=>!i.finished_at);
+  const alerts=active.map(i=>`<button class="ghost ${i.attacker_id===state.player.id?'':'graph-defense'}" data-map-incident="${esc(i.id)}">${i.attacker_id===state.player.id?'Атака':'Защита'} · ${esc(i.target_name)}</button>`).join('');
+  return `<div class="graph-operation-strip"><h2>Операции</h2>${alerts||'<span>Активных операций нет — выберите цель на карте</span>'}</div>` + graphMarkup({nodes, corporation, query:mapQuery, kind:mapKind, selectedId:mapSelected, zoom:mapZoom, esc, inspector:mapInspector});
+}
+
+function renderMap(focusSearch = false) {
+  if (!state) return; const previous = $("#nodes .map-scroll"); const left = previous?.scrollLeft; const top = previous?.scrollTop;
+  const oldFilter=previous?.dataset.filter, filter=JSON.stringify([mapQuery,mapKind]);
+  const focused=document.activeElement, focusId=focused?.id, cursorStart=focused?.selectionStart, cursorEnd=focused?.selectionEnd;
+  const detailsOpen=document.querySelector('.graph-target-details')?.open;
+  const signature = JSON.stringify([state.nodes,state.corporation?.id,state.corporation?.role,state.corporation?.members?.map(m=>[m.role,m.payroll_version]),mapQuery,mapKind,mapSelected,state.nodes.map(n=>targetState(n,state.corporation)),state.incidents.filter(i=>!i.finished_at).map(i=>[i.id,i.state])]);
+  if (previous && signature === mapSignature) return;
+  mapSignature = signature;
+  $("#nodes").innerHTML = serverMap(state.nodes, state.corporation);
+  if(detailsOpen && document.querySelector('.graph-target-details')) document.querySelector('.graph-target-details').open=true;
+  syncPendingActions();
+  requestAnimationFrame(() => {
+    const scroll = $("#nodes .map-scroll"); if (scroll) { scroll.scrollLeft = left ?? 0; scroll.scrollTop = top ?? 0; }
+    if(scroll) scroll.dataset.filter=filter;
+    applyGraphZoom(mapZoom);
+    if (!previous) fitGraph();
+    else if (oldFilter!==filter) {
+      mapOverview=false;applyGraphZoom(1);
+      const first = document.querySelector('.map-node-button');
+      if (first && scroll) { scroll.scrollLeft=Math.max(0,first.offsetLeft*mapZoom-scroll.clientWidth/2); scroll.scrollTop=Math.max(0,first.offsetTop*mapZoom-scroll.clientHeight/2); }
+      centerMapSelection();
+    }
+    if (focusSearch || focusId==='mapSearch' || focusId==='mapKind') { const input = document.getElementById(focusSearch?'mapSearch':focusId); if(input){input.focus({preventScroll:true});if(typeof cursorStart==='number'&&input.setSelectionRange)input.setSelectionRange(cursorStart,cursorEnd);} }
+  });
+}
+
+function centerMapSelection() {
+  const scroll = document.querySelector("#nodes .map-scroll");
+  const selected = scroll?.querySelector(".map-node-button.selected") || scroll?.querySelector(".map-node-button.attackable") || scroll?.querySelector(".map-node-button");
+  if (!scroll || !selected) return;
+  scroll.scrollLeft = selected.offsetLeft * mapZoom - scroll.clientWidth / 2;
+  scroll.scrollTop = selected.offsetTop * mapZoom - scroll.clientHeight / 2;
+}
+let mapResizeFrame;
+window.addEventListener("resize", () => {
+  cancelAnimationFrame(mapResizeFrame);
+  mapResizeFrame = requestAnimationFrame(()=>mapOverview?fitGraph():centerMapSelection());
+});
+
+function beginMapDrag(event) {
+  const scroll = event.target.closest(".map-scroll");
+  if (mapDrag || !scroll || event.button !== 0 || event.target.closest("button,input,select,a,label")) return;
+  mapDrag = { scroll, pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: scroll.scrollLeft, top: scroll.scrollTop };
+  scroll.classList.add("dragging"); scroll.setPointerCapture?.(event.pointerId); event.preventDefault();
+}
+
+function moveMapDrag(event) {
+  if (!mapDrag || event.pointerId !== mapDrag.pointerId) return;
+  mapDrag.scroll.scrollLeft = mapDrag.left - (event.clientX - mapDrag.x);
+  mapDrag.scroll.scrollTop = mapDrag.top - (event.clientY - mapDrag.y);
+  event.preventDefault();
+}
+
+function endMapDrag(event) {
+  if (!mapDrag || event.pointerId !== mapDrag.pointerId) return;
+  mapDrag.scroll.classList.remove("dragging"); mapDrag.scroll.releasePointerCapture?.(event.pointerId); mapDrag = null;
+}
+
+function focusIncident(incidentId) {
+  document.querySelector('.topology-card')?.classList.remove('graph-fullscreen');
+  switchTab("game");
+  requestAnimationFrame(() => document.querySelector(`[data-incident-id="${incidentId}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+
+function switchTab(name, focusView = false, keyboard = false) {
+  activeTab = ["game", "terminal", "corporation", "profile", "lab", "instructions"].includes(name) ? name : "game"; sessionStorage.setItem("hvdTab", activeTab);
+  document.querySelectorAll("[data-tab]").forEach((item) => {
+    const selected=item.dataset.tab===activeTab;
+    item.classList.toggle("active",selected);
+    if(selected)item.setAttribute("aria-current","page");else item.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-view]").forEach((item) => { const selected = item.dataset.view === activeTab; item.classList.toggle("active", selected); item.hidden = !selected; });
+  if (focusView) requestAnimationFrame(() => document.querySelector(`[data-view="${activeTab}"]`)?.scrollIntoView({ behavior: keyboard || matchMedia('(prefers-reduced-motion: reduce)').matches ? "instant" : "smooth", block: "start" }));
+}
+
+let eventRevision = 0, refreshRunning = false;
+const queuedRefresh = createRefreshQueue(async () => {
+  if (!token) return;
+  const sessionToken = token, revision = eventRevision;
+  refreshRunning = true;
+  try {
+    const [profile, nodeTemplates] = await Promise.all([
+      api(`/me?compact=1${state?.referenceVersion ? `&reference=${encodeURIComponent(state.referenceVersion)}` : ''}`),
+      state?.nodeTemplates || api("/node-templates")
+    ]);
+    if (token !== sessionToken) return;
+    if (revision !== eventRevision) { void refresh(); return; }
+    state = { ...mergeProfile(state, profile), nodeTemplates }; render();
+  } catch (error) { if (token === sessionToken) { if (error.status === 401 || /сеанс|вход/i.test(error.message)) logout(); else notice(error.message, true); } }
+  finally { refreshRunning = false; }
+});
+function refresh() { return queuedRefresh(); }
+function renderOperations() {
+  const active = state.incidents.filter(incident => !incident.finished_at);
+  $("#incidents").innerHTML = active.length ? active.map(incidentCard).join("") : "<p class='muted'>Активных операций нет.</p>";
+  syncPendingActions();
+  renderMap();
+}
+function updateIncident(payload) {
+  eventRevision++;
+  if (patchIncident(state, payload)) { renderOperations(); if (refreshRunning) void refresh(); return true; }
+  return false;
+}
+function catalogCard(item,kind){const resourceText=Object.entries(item.resources||{}).map(([code,count])=>`${code}×${count}`).join(", ")||"без материалов";return `<article class="catalog-item"><h3>${esc(item.name)}</h3><code>${esc(item.code)}</code><dl><dt>Цена</dt><dd>${Number(item.credits).toLocaleString("ru-RU")} cr</dd><dt>${kind==="implants"?"Нагрузка":"RAM / нагрев"}</dt><dd>${kind==="implants"?item.load:`${item.ram} / ${item.heat}`}</dd><dt>Ресурсы</dt><dd>${esc(resourceText)}</dd></dl><div class="actions">${button("Заявка за личные","request-item",`data-kind="${kind}" data-code="${item.code}" data-funding="PERSONAL"`)}${state.corporation?button("За счёт корпорации","request-item",`data-kind="${kind}" data-code="${item.code}" data-funding="CORPORATION"`,"ghost"):""}</div></article>`;}
+function renderDevelopment(){const resources=(state.resources||[]).map((item)=>`<span>${item.owner_type==="PLAYER"?"Лично":"Компания"} · ${esc(item.resource_code)} × ${item.quantity}</span>`).join("")||"<span>Материалов пока нет</span>";const requests=(state.approvalRequests||[]).map((request)=>`<div class="item"><b>${esc(request.item_code)}</b><span class="request-status">${esc(request.status)}</span>${request.reason?`<small>${esc(request.reason)}</small>`:""}</div>`).join("")||"<p class='muted'>Заявок нет.</p>";const implants=(state.items||[]).filter((item)=>item.item_kind==="IMPLANT");const scripts=(state.items||[]).filter((item)=>item.item_kind==="SCRIPT");$("#profilePanel").innerHTML=`<div class="profile-stats"><span>Личные кредиты: <b>${formatCredits(state.player.personalCredits||0)}</b></span><span>Кибернагрузка: <b>${implants.filter((x)=>x.status==="EQUIPPED").reduce((sum,x)=>sum+Number(x.metadata?.load||0),0)} / ${state.player.cyberCapacity||10}</b></span><span>Специализация: <b>${esc(state.player.specialization||"BALANCED")}</b></span></div><h3>Ресурсы</h3><div class="resource-chips">${resources}</div><h3>Установленные и приобретённые импланты</h3><div class="stack">${implants.map((item)=>`<div class="item"><b>${esc(item.metadata?.name||item.item_code)}</b> <span class="tag">${esc(item.status)}</span><div class="actions">${item.status!=="REVOKED"?button(item.status==="EQUIPPED"?"Снять":"Установить",item.status==="EQUIPPED"?"unequip-item":"equip-item",`data-id="${item.id}"`):""}</div></div>`).join("")||"<p class='muted'>Имплантов нет.</p>"}</div><h3>Каталог имплантов</h3><div class="catalog-grid">${(state.itemCatalog?.implants||[]).map((item)=>catalogCard(item,"implants")).join("")}</div>`;$("#labPanel").innerHTML=`<div class="profile-stats"><span>Скриптов: <b>${scripts.length}</b></span><span>Активных: <b>${scripts.filter((x)=>x.status==="EQUIPPED").length}</b></span></div><h3>Колода</h3><div class="stack">${scripts.map((item)=>`<div class="item"><b>${esc(item.metadata?.name||item.item_code)}</b> <span class="tag">${esc(item.status)}</span><small>${esc(item.metadata?.role||"")} · зарядов ${item.charges??0}</small><div class="actions">${item.status!=="REVOKED"?button(item.status==="EQUIPPED"?"Убрать из колоды":"В колоду",item.status==="EQUIPPED"?"unequip-item":"equip-item",`data-id="${item.id}"`):""}</div></div>`).join("")||"<p class='muted'>Скриптов нет.</p>"}</div><h3>Безопасные рецепты</h3><div class="catalog-grid">${(state.itemCatalog?.scripts||[]).map((item)=>catalogCard(item,"scripts")).join("")}</div><h3>История заявок</h3><div class="request-list">${requests}</div>`;}
+function addRechargeControls(){for(const item of (state.items||[]).filter(x=>x.item_kind==="SCRIPT"&&x.status!=="REVOKED"&&Number(x.charges)<Number(x.metadata?.charges||1))){const anchor=document.querySelector(`#labPanel button[data-id="${item.id}"]`);if(anchor)anchor.insertAdjacentHTML("afterend",button("Перезарядить · 200 cr + DATA_FRAGMENT","recharge-script",`data-id="${item.id}"`,"ghost"));}}
+function addProposalControls(){const c=state.corporation;if(!c)return;const ownNodes=state.nodes.filter(n=>n.corporation_id===c.id&&!n.is_gateway&&n.status==="AVAILABLE"),manager=["OWNER","OFFICER"].includes(c.role),rows=(c.proposals||[]).map(p=>`<div class="item"><b>${esc(p.proposal_type)}${p.target_node_name?` · ${esc(p.target_node_name)}`:""}</b><span class="request-status">${esc(p.status)}</span><small>${esc(p.display_name)}${p.payload?.upgradeType?` · ${esc(p.payload.upgradeType)}`:""}</small>${p.status==="PENDING"?`<div class="actions">${manager?button("Согласовать","approve-proposal",`data-id="${p.id}"`)+button("Отклонить","reject-proposal",`data-id="${p.id}"`,"danger"):p.proposed_by_player_id===state.player.id?button("Отменить","cancel-proposal",`data-id="${p.id}"`,"ghost"):""}</div>`:""}</div>`).join("");$("#corporation").insertAdjacentHTML("beforeend",`<h3>Предложения участников</h3><div class="forms"><select id="proposalType"><option value="CORPORATION_UPGRADE">Улучшить корпорацию</option><option value="SERVER_UPGRADE">Улучшить сервер</option></select><select id="proposalNode">${ownNodes.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join("")}</select><select id="proposalUpgrade"><option>firewall</option><option>intrusion_detection</option><option>encryption</option><option>compute</option><option>recovery</option></select><button data-action="create-proposal">Отправить предложение</button></div><div class="stack">${rows||"<p class='muted'>Предложений нет.</p>"}</div>`);}
+function render() {
+  const drafts = snapshotDrafts(document, dirtyControls);
+  const corporation = state.corporation; $("#login").hidden = true; $("#app").hidden = false; $("#connection").textContent = "В сети"; $("#playerName").textContent = state.player.displayName; $("#credits").textContent = corporation ? formatCredits(corporation.credits) : "—"; $("#corpSummary").textContent = corporation ? `${corporation.name} · роль ${corporation.role} · уровень ${corporation.level}` : "Вне корпорации";
+  $("#sessionWatermark").textContent = `${state.player.displayName} · ${String(state.player.id).slice(0, 8)} · CYBER RANGE`;
+  if (!corporation) $("#corporation").innerHTML = `<div class="forms"><p class="muted">Создайте корпорацию или примите приглашение.</p><input id="corpName" placeholder="Название корпорации"><button data-action="create-corp">Создать</button>${state.invitations.map((invite) => `<div class="item"><b>${esc(invite.corporation_name)}</b><div class="actions">${button("Принять", "accept-invite", `data-id="${invite.id}"`)}${button("Отклонить","decline-invite",`data-id="${invite.id}"`,"ghost")}</div></div>`).join("")}</div>`;
+  else { const serverCount = state.nodes.filter((node) => node.corporation_id === corporation.id).length;const leadership=corporation.role==="OWNER";const manager=["OWNER","OFFICER"].includes(corporation.role);const members=corporation.members.map((member)=>{const controls=leadership&&member.id!==state.player.id?`<div class="member-actions">${member.role==="MEMBER"?button("Назначить OFFICER","member-role",`data-id="${member.id}" data-role="OFFICER"`,"ghost"):button("Сделать MEMBER","member-role",`data-id="${member.id}" data-role="MEMBER"`,"ghost")}${button("Передать OWNER","transfer-owner",`data-id="${member.id}"`,"ghost")}${button("Исключить","remove-member",`data-id="${member.id}"`,"danger")}</div>`:"";return `<div class="item"><span>${member.online?"●":"○"} ${esc(member.display_name)}</span> <span class="tag">${member.role === 'OWNER' ? 'Директор' : member.role}</span>${member.accountant ? '<span class="tag">Бухгалтер</span>' : ''}${controls}${payrollControls(corporation, member)}</div>`}).join("");const templateOptions=(state.nodeTemplates||[]).map((template)=>`<option value="${template.code}">${esc(template.name)} · ${Number(template.price).toLocaleString("ru-RU")} cr</option>`).join("");const approvals=(corporation.approvalRequests||[]).map((request)=>`<div class="item"><b>${esc(request.display_name)} · ${esc(request.item_code)}</b><div class="actions">${button("Согласовать","corp-approve-request",`data-id="${request.id}"`)}${button("Отклонить","corp-reject-request",`data-id="${request.id}"`,"danger")}</div></div>`).join("");const ledger=(corporation.transactions||[]).slice(0,20).map((entry)=>`<div class="history"><b>${esc(entry.type)}</b><span>${entry.amount>0?"+":""}${entry.amount} · баланс ${entry.balance_after}</span></div>`).join("");$("#corporation").innerHTML = `<div class="corporation-summary"><div><b>${corporation.level}</b><span>уровень</span></div><div><b>${formatCredits(corporation.credits)}</b><span>кредитов</span></div><div><b>${corporation.members.length}/${corporation.memberLimit}</b><span>участников</span></div><div><b>${serverCount}/${corporation.serverSlotLimit}</b><span>серверов</span></div></div><h3>Участники</h3><div class="stack">${members}</div><h3>Управление</h3><div class="forms">${manager?`<input id="inviteName" placeholder="Логин или имя игрока"><button data-action="invite">Пригласить</button><input id="nodeName" placeholder="Название нового сервера"><select id="nodeTemplate">${templateOptions}</select><button data-action="buy-node">Купить сервер</button>`:""}${leadership?button("Улучшить корпорацию", "upgrade-corp"):""}${(!leadership||state.wave)?button("Выйти из корпорации","leave-corp","","danger"):""}</div>${approvals?`<h3>Согласование расходов</h3><div class="stack">${approvals}</div>`:""}<h3>Журнал экономики</h3><div class="economy-log">${ledger||"<p class='muted'>Операций нет.</p>"}</div>`; }
+  if (state.wave) {
+    const stock=state.wave;
+    const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
+    const canManage=["OWNER","OFFICER"].includes(corporation.role);
+    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
+  }
+  addProposalControls();const active = state.incidents.filter((incident) => !incident.finished_at); $("#incidents").innerHTML = active.length ? active.map(incidentCard).join("") : "<p class='muted'>Активных операций нет.</p>";
+  renderMap();
+  $("#rewards").innerHTML = state.rewards.length ? state.rewards.map((reward) => `<div class="item"><div class="row"><b>${esc(reward.type)}</b><span class="tag">${esc(reward.status)}</span></div><p>+${Number(reward.metadata?.personalCredits ?? Math.round(reward.credits * 0.2))} лично · +${reward.credits} в казну · +${reward.experience} опыта</p>${Object.entries(reward.metadata?.resourceDistribution || {}).map(([code,amount])=>`<small>${esc(code)} · лично ${Number(amount.personal)}, компании ${Number(amount.treasury)}</small>`).join("")}${reward.metadata?.loot?.description ? `<small>${esc(reward.metadata.loot.description)}</small>` : ""}${reward.metadata?.intel && Object.keys(reward.metadata.intel).length ? `<small>Разведданные: ${esc(JSON.stringify(reward.metadata.intel))}</small>` : ""}</div>`).join("") : "<p class='muted'>Наград пока нет.</p>";
+  const cliNode=$("#cliNode");if(cliNode){const selected=cliNode.value;cliNode.innerHTML=state.nodes.map((node)=>`<option value="${node.id}">${esc(node.name)}</option>`).join("");if(state.nodes.some((node)=>node.id===selected))cliNode.value=selected;}renderDevelopment();addRechargeControls();if($("#specialization"))$("#specialization").value=state.player.specialization||"BALANCED";
+  renderPersonalHoldings();
+  renderTraining();
+  switchTab(activeTab);
+  restoreDrafts(document, drafts); syncPendingActions();
+}
+
+const holdingRequests=new Map();
+async function leaveWithPersonalData() {
+  const {corporation,personalHoldings,wave}=await api("/me");
+  if(!corporation) { await refresh(); return; }
+  const stock=personalHoldings.find(h=>h.corporation_id===corporation.id);
+  const units=stock?.units || 0, credits=units*(stock?.unitPrice || 0);
+  const dialog=document.createElement("dialog");
+  dialog.className="card";
+  dialog.setAttribute("aria-labelledby","departureTitle");
+  dialog.innerHTML=`<h2 id="departureTitle">Выйти из компании «${esc(corporation.name)}»?</h2>
+    <p>${units?`В её хранилище у вас ${units} ед. личных данных. Продажа всех данных принесёт ${credits} кредитов и займёт 1 действие.`:"В хранилище компании у вас нет личных данных."}</p>
+    <form method="dialog" class="auth-form">
+      ${units?`<button value="company_sale">Продать компании за ${credits} и выйти</button>
+      <small>Кредиты спишутся из казны компании. Данные останутся в её хранилище.</small>
+      <button value="sell">Продать на рынке за ${credits} и выйти</button>
+      <small>Кредиты выплатит рынок. В хранилище освободится ${units} ед. места.</small>`:""}
+      <p class="error" role="status"></p>
+      <button value="keep" class="ghost">${units?"Выйти и сохранить данные":"Выйти из компании"}</button>
+      <button value="cancel" class="ghost" autofocus>Отмена</button>
+    </form>`;
+  if(units) {
+    const unavailable=!stock.online||stock.frozen;
+    const noAction=wave?.training?.actions<1;
+    const lowFunds=BigInt(corporation.credits)<BigInt(credits);
+    dialog.querySelector('[value="company_sale"]').disabled=unavailable||noAction||lowFunds;
+    dialog.querySelector('[value="sell"]').disabled=unavailable||noAction;
+    dialog.querySelector('[role="status"]').textContent=unavailable?"Хранилище временно недоступно для продажи.":noAction?"Для продажи нужно 1 действие.":lowFunds?"В казне недостаточно кредитов для выкупа.":"";
+  }
+  document.body.append(dialog);
+  const closed=new Promise(resolve=>dialog.addEventListener("close",()=>resolve(dialog.returnValue),{once:true}));
+  dialog.showModal();
+  const choice=await closed;
+  dialog.remove();
+  if(!choice||choice==="cancel") return;
+  const intent=[corporation.membershipId,choice,units].join("/");
+  const requestId=holdingRequests.get(intent)||clientUUID();
+  holdingRequests.set(intent,requestId);
+  const result=await api("/corporations/me/leave",{method:"POST",
+    body:JSON.stringify({membershipId:corporation.membershipId,choice,units,requestId})});
+  holdingRequests.delete(intent);
+  await refresh();
+  notice(result.sale?`Вы вышли из компании. На личный счёт зачислено ${result.sale.credits} кредитов.`:"Вы вышли из компании.");
+}
+function renderPersonalHoldings() {
+  if(!state.personalHoldings?.length) return;
+  const rows=state.personalHoldings.map(h=>{
+    const id=esc(h.storage_id), available=h.online&&!h.frozen;
+    const actions=available?`<label>Количество <input id="holding-units-${id}" type="number" min="1" max="${h.units}" value="${h.units}"></label>
+      ${button("Продать · 4 кредита за единицу, 1 действие","holding-sell",`data-id="${id}"`)}
+      ${button("Передать компании «"+h.company_name+"»","holding-give",`data-id="${id}"`)}`:"";
+    return `<div class="item"><b>${esc(h.company_name)} · ${esc(h.storage_name)}</b><p>Ваши данные: ${h.units} · ${h.frozen?"В составе лота":h.online?"Узел доступен":"Узел отключён"}</p><div class="actions">${actions}</div></div>`;
+  });
+  $("#profilePanel").insertAdjacentHTML("afterbegin",`<section id="personalHoldings"><h3>Мои данные на серверах</h3>${rows.join("")}</section>`);
+}
+let trainingRequest=10;
+function transferLabel(amount) { return `Перенести до ${amount} ед. · 1 действие`; }
+function renderTraining() {
+  const wave = state.wave, t = wave?.training;
+  if (!t) return;
+  const control = (label, action, attrs = "") =>
+    button(label, "wave-training", `data-command="${action}" data-version="${t.version}" ${attrs}`);
+  let controls = "";
+  const gateways=state.nodes.filter(n=>n.is_gateway && n.corporation_id && n.corporation_id!==wave.corporationId && n.owner_type==="PLAYER");
+  if (wave.online && t.netrunner && t.canAct) {
+    if (t.phase === "unknown") controls = control("Разведать учебный шлюз · 1 действие", "scan");
+    if (t.phase === "known") controls = control("Открыть мини-игру · 2 действия", "play");
+    if (t.phase === "playing") controls = (t.choices || []).map(node =>
+      control(node, "move", `data-node="${esc(node)}"`)).join("");
+    if (t.phase === "access") controls = control("Расшифровать хранилище · 1 действие", "decode");
+    if (t.phase === "decoded") {
+      const amount = Math.min(10, t.allowance, 100-wave.occupied-wave.reserved,t.availableStock);
+      if (amount > 0) {
+        const options=Array.from({length:10},(_,i)=>`<option value="${i+1}"${trainingRequest===i+1?" selected":""}>${i+1}</option>`).join("");
+        controls=`<label>Запрос <select id="trainingRequest">${options}</select></label>` +
+          control(transferLabel(Math.min(trainingRequest,amount)),"transfer",`data-limit="${amount}" data-amount="${trainingRequest}"`);
+      } else {
+        controls = t.protected ? "Действует защита новой компании на первые 48 игровых часов." : "Для переноса нужны свободные места, запас цели и суточная квота.";
+      }
+    }
+    if (["unknown","known","access","decoded"].includes(t.phase)) {
+      controls += gateways.map(n=>control("Разведать · "+(n.corporation_name||n.name),"scan-gateway",`data-gateway="${esc(n.id)}"`)).join("");
+      if(t.target) controls+=control("Разведать учебный шлюз","scan");
+    }
+  }
+  const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
+  const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
+  $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${t.phase === "unknown" || t.phase === "scanning" ? "" : " · шлюз L2"}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);
+  const payable = wave.online && t.actions >= 1 && t.personalData >= 10 && BigInt(state.player.personalCredits) >= 300n;
+  $("#profilePanel").insertAdjacentHTML("afterbegin", `<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Личные данные: ${t.personalData} · Действия: ${t.actions}/${t.cap}</p>${t.memory ? "Установлена · предел 22 действия" : `<p>Увеличивает запас действий с 20 до 22. Восстановление — 1 за 15 минут.</p>${control("Установить за 300 кредитов, 10 личных данных и 1 действие","memory",payable?"":"disabled")}`}</div>`);
+}
+
+function payrollControls(corp, member) {
+  const actor = corp.members.find(m => m.id === state.player.id);
+  const managed = corp.members.length > 1 && corp.members.some(m => m.role === 'OWNER');
+  const label = managed ? `Взлом: ${member.hack_credit_pct}% кредитов, ${member.hack_data_pct}% добычи. Покупка: ${member.purchase_pay} кр., улучшение: ${member.upgrade_pay} кр.` : 'Корпоративные ставки действуют при наличии директора и как минимум двух участников.';
+  return `<small>${label}</small>` + (actor?.role === 'OWNER' || actor?.accountant
+    ? button('Настроить выплаты','edit-payroll',`data-id="${member.id}"`,'ghost') : '');
+}
+const payrollFields = ['hack_credit_pct','hack_data_pct','purchase_pay','upgrade_pay'];
+let editingPay = null;
+function openPayroll(id) {
+  const member = state.corporation.members.find(m => m.id === id);
+  if (!member) return;
+  editingPay = {id,version:member.payroll_version,owner:state.corporation.role === 'OWNER'};
+  const form = $('#payrollForm');
+  for(const key of payrollFields) form.elements[key].value = member[key];
+  form.elements.accountant.checked = member.accountant;
+  $('#accountantField').hidden = !editingPay.owner;
+  $('#payrollTitle').textContent = 'Выплаты · ' + member.display_name;
+  $('#payrollError').textContent = '';
+  $('#payrollDialog').showModal();
+}
+$('#cancelPayroll').onclick = () => $('#payrollDialog').close();
+$('#payrollForm').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, target = editingPay, submit = form.querySelector('[type=submit]');
+  submit.disabled = true;
+  try {
+    const data = Object.fromEntries(payrollFields.map(key => [key,form.elements[key].valueAsNumber]));
+    if(target.owner) data.accountant = form.elements.accountant.checked;
+    await api('/corporations/members/'+target.id+'/payroll',{method:'PATCH',body:JSON.stringify({...data,version:target.version})});
+    $('#payrollDialog').close();await refresh();notice('Ставки сохранены');
+  } catch(error) { $('#payrollError').textContent = error.message; }
+  finally { submit.disabled = false; }
+};
+async function action(name, element) {
+  const id = element?.dataset.id;
+  const key = actionKey(name, element);
+  if (pendingActions.has(key)) return;
+  pendingActions.add(key); syncPendingActions();
+  try {
+    if(name==="holding-sell"||name==="holding-give") {
+      const field=$("#holding-units-"+id);
+      if(!field.reportValidity()||!Number.isInteger(field.valueAsNumber)) return;
+      const units=field.valueAsNumber, operation=name==="holding-sell"?"sell":"give";
+      const intent=[state.player.id,id,operation,units].join("/");
+      const requestId=holdingRequests.get(intent)||clientUUID();
+      holdingRequests.set(intent,requestId);
+      let result;
+      try {
+        result=await api("/wave1/personal-data",{method:"POST",body:JSON.stringify({storageId:id,requestId,operation,units})});
+      } catch(error) {
+        if(error.status && error.status<500) holdingRequests.delete(intent);
+        throw error;
+      }
+      holdingRequests.delete(intent);
+      dirtyControls.delete(field.id);
+      await refresh();
+      notice(operation==="sell"?`Продано ${units} ед. На личный счёт поступило ${result.credits} кр.`:`Передано компании: ${units} ед.`);
+      return;
+    }
+    if (name === "wave-training") {
+      const payload = {action:element.dataset.command,version:Number(element.dataset.version)};
+      if (element.dataset.gateway) {
+        payload.action="scan";
+        payload.gateway=element.dataset.gateway;
+      }
+      if (element.dataset.node) payload.node=element.dataset.node;
+      if (element.dataset.amount) payload.amount=Number(element.dataset.amount);
+      try {
+        await api("/wave1/training",{method:"POST",body:JSON.stringify(payload)});
+      } finally { await refresh(); }
+      return;
+    }
+    if (name === "wave-auto") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:"auto"})});
+    if (name === "wave-support") await api("/wave1/support",{method:"POST",body:JSON.stringify({requestId:clientUUID()})});
+    if (name === "wave-mode") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:state.wave.mode==="monetize"?"accumulate":"monetize"})});
+    if (name === "edit-payroll") {openPayroll(id);return;}
+    if (name === "copy-recovery") { await navigator.clipboard.writeText(element.dataset.code); notice("Код скопирован"); return; }
+    if (name === "create-corp") await api("/corporations", { method: "POST", body: JSON.stringify({ name: $("#corpName").value }) });
+    if (name === "accept-invite") await api(`/corporations/invitations/${id}/accept`, { method: "POST" });
+    if (name === "decline-invite") await api(`/corporations/invitations/${id}/decline`, { method: "POST",body:"{}" });
+    if (name === "invite") await api("/corporations/invitations", { method: "POST", body: JSON.stringify({ playerName: $("#inviteName").value }) });
+    if (name === "buy-node") await api("/nodes", { method: "POST", body: JSON.stringify({ name: $("#nodeName").value,templateCode:$("#nodeTemplate")?.value||"EDGE",idempotencyKey:clientUUID() }) });
+    if (name === "upgrade-corp") await api("/corporations/upgrade", { method: "POST", body: JSON.stringify({idempotencyKey:clientUUID()}) });
+    if (name === "upgrade-node") await api(`/nodes/${id}/upgrade`, { method: "POST", body: JSON.stringify({upgradeType:element.dataset.upgradeType||"firewall",idempotencyKey:clientUUID()}) });
+    if(name==="archive-node"){if(!confirm("Архивировать сервер? Во время архивации он исчезнет из доступных целей."))return;await api(`/nodes/${id}/archive`,{method:"POST",body:JSON.stringify({reason:"Архивация владельцем"})});}
+    if(name==="sell-node"){if(!confirm("Продать архивированный сервер? Это действие нельзя отменить."))return;await api(`/nodes/${id}/sell`,{method:"POST",body:"{}"});mapSelected=null;}
+    if(name==="member-role")await api(`/corporations/me/members/${id}`,{method:"PATCH",body:JSON.stringify({role:element.dataset.role,action:"ROLE",reason:"Изменение роли владельцем"})});
+    if(name==="transfer-owner"){if(!confirm("Передать этому участнику роль OWNER?"))return;await api(`/corporations/me/members/${id}`,{method:"PATCH",body:JSON.stringify({action:"TRANSFER_OWNER",reason:"Передача владельца"})});}
+    if(name==="remove-member"){if(!confirm("Исключить участника из корпорации?"))return;await api(`/corporations/me/members/${id}`,{method:"PATCH",body:JSON.stringify({action:"REMOVE",reason:"Решение владельца"})});}
+    if(name==="leave-corp"){
+      if(state.wave) return await leaveWithPersonalData();
+      if(!confirm("Выйти из корпорации?"))return;
+      await api("/corporations/me/leave",{method:"POST",body:"{}"});
+    }
+    if(name==="request-item")await api("/profile/requests",{method:"POST",body:JSON.stringify({kind:element.dataset.kind,itemCode:element.dataset.code,fundingType:element.dataset.funding})});
+    if(name==="change-specialization")await api("/profile/specialization",{method:"PATCH",body:JSON.stringify({specialization:$("#specialization").value})});
+    if(name==="equip-item"||name==="unequip-item")await api(`/profile/items/${id}/${name==="equip-item"?"equip":"unequip"}`,{method:"POST",body:"{}"});
+    if(name==="recharge-script")await api(`/profile/items/${id}/recharge`,{method:"POST",body:"{}"});
+    if(name==="corp-approve-request"||name==="corp-reject-request")await api(`/corporations/approval-requests/${id}/${name==="corp-approve-request"?"approve":"reject"}`,{method:"POST",body:JSON.stringify({reason:name==="corp-approve-request"?"Согласовано корпорацией":"Отклонено корпорацией"})});
+    if(name==="create-proposal")await api("/corporations/proposals",{method:"POST",body:JSON.stringify({proposalType:$("#proposalType").value,targetNodeId:$("#proposalType").value==="SERVER_UPGRADE"?$("#proposalNode").value:null,upgradeType:$("#proposalUpgrade").value})});
+    if(["approve-proposal","reject-proposal","cancel-proposal"].includes(name))await api(`/corporations/proposals/${id}/${name.split("-")[0]}`,{method:"POST",body:JSON.stringify({reason:"Решение в панели корпорации"})});
+    if(name==="use-script")await api(`/incidents/${id}/scripts/${element.dataset.itemId}/use`,{method:"POST",body:"{}"});
+    if(name==="corporate-contribution")await api(`/incidents/${id}/corporate-contribution`,{method:"POST",body:"{}"});
+    if (name === "select-node") { mapSelected = id; renderMap(); return; }
+    if (name === "attack") {
+      if (state?.wave?.training) {
+        await api("/incidents",{method:"POST",body:JSON.stringify({targetNodeId:id,version:state.wave.training.version})});
+        await refresh();switchTab("game");$("#trainingRaid")?.scrollIntoView();return;
+      }
+      const started = await api("/incidents", { method: "POST", body: JSON.stringify({ targetNodeId: id }) });
+      await refresh(); notice("Операция выполнена");
+      focusIncident(started.id);
+      return;
+    }
+    if (name === "abort-attack") { if (!confirm("Прервать эту атаку? Прогресс будет потерян, награда не начисляется.")) return; await api(`/incidents/${id}/abort`, { method: "POST", body: "{}" }); }
+    if (name === "claim") await api(`/incidents/${id}/claim`, { method: "POST", body: "{}" });
+    if (name === "game-command") { const payload = { actionId:clientUUID(),command: element.dataset.command, offset: element.dataset.offset, value: element.dataset.value, node: element.dataset.node, packetId: element.dataset.packetId, edgeId: element.dataset.edgeId, itemId: element.dataset.itemId }; const outcome = await api(`/incidents/${id}/action`, { method: "POST", body: JSON.stringify(payload) }); notice(outcome.result?.message || "Команда выполнена", outcome.result?.success === false && !outcome.incident.finished_at); if (updateIncident(outcome)) return; }
+    const cleared = {"create-corp":["corpName"],invite:["inviteName"],"buy-node":["nodeName"],"change-specialization":["specialization"]}[name] || [];
+    cleared.forEach(id=>dirtyControls.delete(id));
+    await refresh(); if (name !== "game-command") notice("Операция выполнена");
+  } catch (error) { notice(error.message, true); }
+  finally { pendingActions.delete(key); syncPendingActions(); }
+}
+function cliPrint(lines){const output=$("#cliOutput");if(!output)return;output.textContent=`${output.textContent}\n${(Array.isArray(lines)?lines:[lines]).join("\n")}`.trim();output.scrollTop=output.scrollHeight;}
+async function runCli(input){const source=String(input||"").trim();if(!source)return;cliPrint(`> ${source}`);cliHistory.push(source);cliHistoryIndex=cliHistory.length;try{const response=await api("/cli",{method:"POST",body:JSON.stringify({input:source,currentPath:cliPath,nodeId:$("#cliNode")?.value})});cliPath=response.currentPath||cliPath;if(response.output?.length)cliPrint(response.output);const a=response.action;if(a?.type==="ATTACK"){const started=await api("/incidents",{method:"POST",body:JSON.stringify({targetNodeId:a.targetNodeId,version:state.wave?.training?.version})});if(started.id){cliPrint(`INCIDENT ${started.id} STARTED`);focusIncident(started.id);}else{cliPrint("Разведка шлюза запущена");await refresh();}}if(a?.type==="CLAIM")await api(`/incidents/${a.incidentId}/claim`,{method:"POST",body:"{}"});if(a?.type==="FOCUS")focusIncident(a.incidentId);if(a?.type==="BUY_SERVER")await api("/nodes",{method:"POST",body:JSON.stringify({templateCode:a.templateCode,name:a.name,idempotencyKey:clientUUID()})});if(a?.type==="UPGRADE")await api(`/nodes/${a.nodeId}/upgrade`,{method:"POST",body:JSON.stringify({upgradeType:a.upgradeType,idempotencyKey:clientUUID()})});if(a?.type==="WATCHLIST_ADD")await api("/watchlist",{method:"POST",body:JSON.stringify({signature:a.signature,quality:1})});if(a?.type==="CLEAR")$("#cliOutput").textContent="";if(a?.type==="EXIT")switchTab("game");await refresh();}catch(error){cliPrint(`ERROR: ${error.message}`);}}
+document.addEventListener("click", (event) => { const tab = event.target.closest("[data-tab]"); if (tab) switchTab(tab.dataset.tab, true, event.detail===0); const target = event.target.closest("[data-action]"); if (target) action(target.dataset.action, target); });
+document.addEventListener("pointerdown", beginMapDrag);
+document.addEventListener("pointermove", moveMapDrag, { passive: false });
+document.addEventListener("pointerup", endMapDrag);
+document.addEventListener("pointercancel", endMapDrag);
+document.addEventListener("input", (event) => { if (event.target.id === "mapSearch") { mapQuery = event.target.value; renderMap(true); } });
+document.addEventListener("change", (event) => { if (event.target.id === "mapKind") { mapKind = event.target.value; renderMap(); } });
+document.addEventListener("change", event => {
+  if(event.target.id!=="trainingRequest") return;
+  trainingRequest=Number(event.target.value);
+  const transfer=$('#trainingRaid [data-command="transfer"]');
+  transfer.dataset.amount=String(trainingRequest);
+  transfer.textContent=transferLabel(Math.min(trainingRequest,Number(transfer.dataset.limit)));
+});
+$("#refresh").onclick = () => { return refresh(); }; $("#logout").onclick = logout;
+$("#cliForm").onsubmit=(event)=>{event.preventDefault();const input=$("#cliInput");const value=input.value;input.value="";runCli(value);};
+$("#cliInput").onkeydown=(event)=>{if(event.key==="ArrowUp"){event.preventDefault();cliHistoryIndex=Math.max(0,cliHistoryIndex-1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="ArrowDown"){event.preventDefault();cliHistoryIndex=Math.min(cliHistory.length,cliHistoryIndex+1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="Tab"){event.preventDefault();const commands=["help","whoami","status","corporation","nodes","incidents","focus","ls","cd","pwd","cat","connect","respond","block","buy_server","upgrade","watchlist","clear","exit"];const match=commands.find((item)=>item.startsWith(event.target.value.toLowerCase()));if(match)event.target.value=match;}};
+function logout() { $("#payrollDialog").close(); dirtyControls.clear(); mapSignature=""; mapSelected=null; mapQuery=""; mapKind="all"; $("#accountRecovery").hidden=true; $("#accountRecovery").replaceChildren(); if (token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}); token = ""; state = null; eventRevision++; localStorage.removeItem("hvdToken"); events?.close(); $("#app").hidden = true; $("#login").hidden = false; $("#connection").textContent = "Не подключено"; }
+async function connectEvents() {
+  events?.close();
+  try {
+    const { ticket } = await api("/events-ticket", { method: "POST", body: "{}" });
+    events = new EventSource(`/api/v1/events?ticket=${encodeURIComponent(ticket)}&compact=1`);
+    const sessionToken = token;
+    ["state.snapshot","incident","invitation","corporation","watchlist","reward","approval","game-session","emergency-stop"].forEach((name)=>events.addEventListener(name,event=>{
+      if (token !== sessionToken) return;
+      if (name === "incident") { try { if (updateIncident(JSON.parse(event.data).payload)) return; } catch {} }
+      else eventRevision++;
+      void refresh();
+    }));
+    events.onerror = () => { events?.close(); setTimeout(() => { if (token) connectEvents(); }, 1500); };
+  } catch { setTimeout(() => { if (token) connectEvents(); }, 3000); }
+}
+async function acceptAuth(result) { events?.close(); state = null; eventRevision++; token = result.accessToken; localStorage.setItem("hvdToken", token); await refresh(); connectEvents(); if (result.recoveryCode) showRecovery("#accountRecovery", result.recoveryCode); }
+const inviteFromLink = new URLSearchParams(location.hash.slice(1)).get("invite");
+if (inviteFromLink) {
+  $("#waveInvite").value = inviteFromLink;
+  $("#waveInviteField").hidden = false;
+  $("#registerForm").closest("details").open = true;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+fetch("/api/v1/health").then(r=>r.json()).then(health=>{
+  $("#waveInviteField").hidden = !health.wave1;
+  $("#waveInvite").required = Boolean(health.wave1);
+}).catch(()=>{});
+const clientPlatform = () => /Mobi/.test(navigator.userAgent) ? "mobile-web" : "desktop-web";
+$("#loginForm").onsubmit = async (event) => { event.preventDefault(); $("#loginError").textContent = ""; try { const result = await api("/auth/login", { method: "POST", body: JSON.stringify({ username: $("#loginUsername").value, password: $("#loginPassword").value, clientPlatform: clientPlatform(),clientDeviceId }) }); await acceptAuth(result); } catch (error) { $("#loginError").textContent = error.message; } };
+$("#registerForm").onsubmit = async (event) => { event.preventDefault(); $("#loginError").textContent = ""; const password = $("#registerPassword").value; if (password !== $("#registerPasswordConfirm").value) { $("#loginError").textContent = "Пароли не совпадают"; return; } try { const result = await api("/auth/register", { method: "POST", body: JSON.stringify({ username: $("#registerUsername").value, displayName: $("#registerDisplayName").value, invitationToken: $("#waveInvite").value, password, clientPlatform: clientPlatform(),clientDeviceId }) }); await acceptAuth(result); } catch (error) { $("#loginError").textContent = error.message; } };
+$("#resetPasswordForm").onsubmit = async (event) => { event.preventDefault(); $("#loginError").textContent = ""; const newPassword = $("#resetNewPassword").value; if (newPassword !== $("#resetNewPasswordConfirm").value) { $("#loginError").textContent = "Пароли не совпадают"; return; } try { const result = await api("/auth/password/reset", { method: "POST", body: JSON.stringify({ username: $("#resetUsername").value, recoveryCode: $("#resetRecoveryCode").value, newPassword }) }); showRecovery("#loginRecovery", result.recoveryCode, "Пароль изменён. Сохраните новый код и войдите с новым паролем."); $("#loginUsername").value = $("#resetUsername").value; } catch (error) { $("#loginError").textContent = error.message; } };
+$("#recoveryCode").onclick = async () => { try { const result = await api("/auth/password/recovery-code", { method: "POST", body: "{}" }); showRecovery("#accountRecovery", result.recoveryCode); } catch (error) { notice(error.message, true); } };
+// Preserve native form validation and prevent duplicate authentication submissions.
+for (const id of ["loginForm", "registerForm", "resetPasswordForm"]) {
+  const form = document.getElementById(id), submit = form.onsubmit;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (form.dataset.busy) return;
+    form.dataset.busy = "true";
+    const buttons = [...form.querySelectorAll("button")];
+    buttons.forEach(button => { button.disabled = true; button.setAttribute("aria-busy", "true"); });
+    try { await submit.call(form, event); }
+    finally { delete form.dataset.busy; buttons.forEach(button => { button.disabled = false; button.removeAttribute("aria-busy"); }); }
+  };
+}
+if (token) refresh().then(() => { if (token) connectEvents(); });
+setInterval(() => { if (token && (state?.wave?.training || state?.incidents.some((incident) => !incident.finished_at && incident.expires_at))) refresh(); }, 5000);
+document.addEventListener("visibilitychange",()=>{if(token)api("/session/presence",{method:"POST",body:JSON.stringify({backgrounded:document.hidden})}).catch(()=>{});});
+
+const editableTarget = (target) => target?.closest?.("input, textarea, select, [contenteditable='true'], .recovery-code");
+document.addEventListener("contextmenu", (event) => { if (!editableTarget(event.target)) event.preventDefault(); });
+document.addEventListener("dragstart", (event) => { if (!editableTarget(event.target)) event.preventDefault(); });
+document.addEventListener("keydown", (event) => {
+  if (editableTarget(event.target)) return;
+  if ((event.ctrlKey || event.metaKey) && ["c", "s", "u", "p"].includes(event.key.toLowerCase())) event.preventDefault();
+});
