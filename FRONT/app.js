@@ -318,6 +318,23 @@ function render() {
     const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
     const canManage=stock.training?.canSpend;
     $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
+    const forecast=stock.recovery;
+    if(forecast) {
+      const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));
+      const names={gpu:'GPU',storage:'Хранилище',support:'Поддержка'};
+      const problem=forecast.nodes.find(n=>n.id===forecast.problem?.node);
+      const forecastText=forecast.reason?esc(forecast.reason):
+        `Первая выручка через ${remaining(forecast.saleAt)} игровых мин. Запас до неё: ${forecast.required} кр. Не хватает: ${esc(forecast.missing)} кр.`;
+      const startButtons=canManage?forecast.nodes.filter(n=>!n.on).map(n=>
+        button('Включить '+names[n.kind]+' · 1 действие'+(n.withSupport?.required!=null?' · запас с поддержкой '+n.withSupport.required+' кр.':''),'wave-start',`data-id="${esc(n.id)}"`)).join(''):'';
+      const controls=canManage?`<div class="actions"><label>Внешние данные для продажи <input id="gatewaySale" type="number" min="1" max="${stock.externalData}" value="${stock.externalData}"></label>
+        ${button('Продать через шлюз · 1 действие','wave-sell')}
+        ${stock.debt?button('Погасить долг · '+stock.debt+' кр.','wave-pay'):''}${!stock.debt?startButtons:''}</div>`:'';
+      $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>${stock.online?'Прогноз выручки':'Восстановление оборудования'}</b>
+        <p>Долг: ${stock.debt} кр. · Свободно после погашения: ${esc(forecast.afterDebt)} кр. · Шлюз: ${stock.externalData}/120, следующее пополнение через ${remaining(forecast.nextGateway)} игровых мин.</p>
+        <p>${forecastText}${problem?' Первый неоплаченный счёт: '+names[problem.kind]+' через '+remaining(forecast.problem.at)+' мин.':''}
+        ${forecast.dayCost==null?'':' Содержание выбранного парка за сутки: '+forecast.dayCost+' кр.'}</p>${controls}</div>`);
+    }
   }
   if(state.wave?.training?.needsAppointment) $("#corporation").insertAdjacentHTML("afterbegin",
     '<p role="status">В компании нет директора или бухгалтера. Организатор должен назначить ответственного за расход ресурсов. Открытые заявки сохраняются.</p>');
@@ -465,6 +482,13 @@ async function action(name, element) {
         await api("/wave1/training",{method:"POST",body:JSON.stringify(payload)});
       } finally { await refresh(); }
       return;
+    }
+    if(['wave-sell','wave-pay','wave-start'].includes(name)) {
+      const command={action:name.slice(5),requestId:element.dataset.requestId||clientUUID()};
+      element.dataset.requestId=command.requestId;
+      if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
+      if(name==='wave-start') command.node=id;
+      await api('/wave1/recovery',{method:'POST',body:JSON.stringify(command)});
     }
     if (name === "wave-auto") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:"auto"})});
     if (name === "wave-support") await api("/wave1/support",{method:"POST",body:JSON.stringify({requestId:clientUUID()})});

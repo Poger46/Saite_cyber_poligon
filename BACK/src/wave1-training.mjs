@@ -52,6 +52,19 @@ function reset(s,phase,message) {
 export function nextTrainingTime(s) {
   return Math.min(s.due??Infinity,s.accessUntil??Infinity);
 }
+export async function cancelProtectedTransfers(c,id,own) {
+  // The world settlement lock serializes incoming and outgoing reservations.
+  const inbound=(await c.query(`SELECT corporation_id,state FROM wave1_training
+    WHERE state->>'phase'='transferring' AND state->>'target'=$1::text FOR UPDATE`,[id])).rows;
+  for(const entry of inbound) {
+    reset(entry.state,'known','Перенос отменён защитой компании. Резерв освобождён.');
+    await save(c,entry.corporation_id,entry.state);
+  }
+  if(own.phase==='transferring' && own.target) {
+    reset(own,'known','Перенос отменён защитой компании. Резерв освобождён.');
+    await save(c,id,own);
+  }
+}
 // The caller holds the company lock and merges this event with the hourly bills and production.
 export async function finishTraining(c,row,s,time) {
   const id=row.corporation_id;
@@ -201,7 +214,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
     const requested=cmd.amount;
     if (!Number.isInteger(requested)||requested<1||requested>10) fail(400,'INVALID_AMOUNT','Допустимо от 1 до 10 единиц');
     const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
-    if(victim?.protected) fail(409,'PVP_PROTECTED','Перенос между компаниями доступен через 48 игровых часов после создания обеих компаний');
+    if(victim?.protected) fail(409,'PVP_PROTECTED','Перенос временно закрыт защитой одной из компаний');
     const quota=victim?victim.allowance:30-await dailyTaken(c,id,now);
     const n=Math.min(requested,quota,100-occupied,s.target?victim?.stock??0:await targetStock(c,now));
     if(n<=0) fail(409,'TRANSFER_UNAVAILABLE','Нет места, доступных данных или суточной квоты');

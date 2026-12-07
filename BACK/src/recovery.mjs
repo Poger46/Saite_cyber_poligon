@@ -1,0 +1,97 @@
+import profile from '../config/mvp-economy-r5.json' with {type:'json'};
+
+export const hour=3600000;
+const rate=kind=>profile.servers[kind].M;
+const running=m=>m.since!==null;
+
+// Older companies acquire meters at their existing billing anchors on first settlement.
+export async function loadMeters(c,row) {
+  const {rows}=await c.query(`WITH legacy AS (
+    SELECT gpu_id AS node_id,'gpu' AS kind,next_bill AS due FROM wave1_companies WHERE corporation_id=$1
+    UNION ALL SELECT storage_id,'storage',next_bill FROM wave1_companies WHERE corporation_id=$1
+    UNION ALL SELECT node_id,'support',next_bill FROM wave1_support WHERE corporation_id=$1
+  ) SELECT l.node_id AS id,l.kind,coalesce(m.due_ms,l.due) AS due,
+    CASE WHEN m.node_id IS NULL AND $2 THEN l.due-3600000 ELSE m.running_since END AS since,
+    coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh
+    FROM legacy l LEFT JOIN wave1_meter m USING(node_id)
+    ORDER BY CASE l.kind WHEN 'support' THEN 0 WHEN 'gpu' THEN 1 ELSE 2 END,l.node_id`,[row.corporation_id,row.online]);
+  return rows.map(m=>({...m,due:Number(m.due),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
+}
+export async function saveMeters(c,id,meters) {
+  for(const m of meters.filter(m=>m.dirty||m.fresh)) {
+    await c.query(`INSERT INTO wave1_meter(node_id,corporation_id,kind,due_ms,running_since,accrued)
+      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(node_id) DO UPDATE SET
+      due_ms=excluded.due_ms,running_since=excluded.running_since,accrued=excluded.accrued`,
+      [m.id,id,m.kind,m.due,m.since,m.accrued]);
+    if(m.kind==='support') await c.query('UPDATE wave1_support SET next_bill=$2 WHERE node_id=$1',[m.id,m.due]);
+  }
+}
+function accrue(m,at) {
+  if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind);m.since=at;}
+}
+export function stopMeters(meters,at) {
+  for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.dirty=true;}
+}
+export function startMeter(m,at) {
+  if(m.due<=at) m.due+=hour*(1+Math.floor((at-m.due)/hour));
+  m.since=at;m.dirty=true;
+}
+export function nextInvoice(meters) {
+  return Math.min(...meters.filter(m=>running(m)||m.accrued>=hour).map(m=>m.due));
+}
+export function invoice(m,at) {
+  accrue(m,at);
+  const fee=Math.floor(m.accrued/hour);
+  m.accrued%=hour;
+  m.due+=hour;m.dirty=true;
+  return fee;
+}
+export function storageCycle(state,reserved) {
+  const d=profile.data;
+  if(state.mode==='auto' && state.stored_data>=d.auto_high) state.auto_sell=true;
+  if(state.mode==='auto' && state.stored_data<=d.auto_low) state.auto_sell=false;
+  if(state.mode==='accumulate'||(state.mode==='auto'&&!state.auto_sell)) {
+    const units=Math.max(0,Math.min(profile.servers.storage.K-reserved-state.stored_data,d.production_hour));
+    state.stored_data+=units;
+    if(state.mode==='auto'&&state.stored_data>=d.auto_high) state.auto_sell=true;
+    return {units,income:0};
+  }
+  if(state.stored_data<d.monetize_consumption_hour) return {units:0,income:0};
+  state.stored_data-=d.monetize_consumption_hour;
+  if(state.mode==='auto'&&state.stored_data<=d.auto_low) state.auto_sell=false;
+  return {units:-d.monetize_consumption_hour,income:d.monetize_income_hour};
+}
+
+export function preview(row,actual,at,reserved,selectedSupport=null) {
+  const state={...row}, meters=actual.map(m=>({...m}));
+  const free=BigInt(row.credits)-BigInt(row.reserved_credits);
+  const afterDebt=free>BigInt(row.debt)?free-BigInt(row.debt):0n;
+  const result={now:at,free:free.toString(),afterDebt:afterDebt.toString(),reservedCredits:String(row.reserved_credits),
+    nodes:actual.map(m=>({id:m.id,kind:m.kind,on:running(m),due:m.due})),
+    saleAt:null,required:null,missing:null,problem:null,reason:null,nextGateway:Number(row.next_bill)};
+  if(row.storage_frozen||row.storage_status!=='AVAILABLE'){result.reason='Хранилище недоступно';return result;}
+  for(const m of meters) if((m.kind!=='support'||m.id===selectedSupport)&&!running(m)) startMeter(m,at);
+  let cycle=row.online?Number(row.next_storage):at+hour;
+  result.dayCost=meters.filter(running).reduce((sum,m)=>sum+24*rate(m.kind),0);
+  let cost=0;
+  // Stop when a storage state repeats without a sale (full/manual, reserved or empty).
+  const seen=new Set();
+  for(;;) {
+    const next=Math.min(nextInvoice(meters),cycle);
+    if(next===cycle) {
+      const key=[state.stored_data,state.auto_sell].join('/');
+      if(seen.has(key)){result.reason='В текущем режиме выручка не ожидается';return result;}
+      seen.add(key);
+      if(storageCycle(state,reserved).income) {
+        result.saleAt=next;result.required=cost;
+        result.missing=(BigInt(cost)>afterDebt?BigInt(cost)-afterDebt:0n).toString();
+        return result;
+      }
+      cycle+=hour;
+    }
+    for(const m of meters.filter(m=>m.due===next&&(running(m)||m.accrued>=hour))) {
+      cost+=invoice(m,next);
+      if(!result.problem&&BigInt(cost)>afterDebt) result.problem={at:next,node:m.id};
+    }
+  }
+}

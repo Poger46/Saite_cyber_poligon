@@ -4,17 +4,26 @@ import {createServer} from 'node:net';
 import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
-// Use a disposable loopback database. Abort before migrations if it contains tables.
-const url = new URL(process.env.WAVE1_TEST_PG_URL);
+// The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
+const recoveryCopy=process.argv.includes('--recovery-copy');
+const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
-const db = new pg.Pool({connectionString:url.href});
-const tables = await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");
-assert.equal(tables.rows[0].n,0,'Native demo requires an empty database');
+if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
+const db=new pg.Pool({connectionString:url.href});
 const sqlDir=new URL('../sql/',import.meta.url);
-for(const file of (await readdir(sqlDir)).filter(f=>f.endsWith('.sql')).sort()) {
-  await db.query(await readFile(new URL(file,sqlDir),'utf8'));
+if(recoveryCopy) {
+  const {rows:[source]}=await db.query('SELECT current_database() AS name,count(*)::int AS companies FROM wave1_companies');
+  assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
+  await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
+  console.log('PASS migration on restored copy with '+source.companies+' existing companies');
+} else {
+  const tables=await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");
+  assert.equal(tables.rows[0].n,0,'Native demo requires an empty database');
+  for(const file of (await readdir(sqlDir)).filter(f=>f.endsWith('.sql')).sort()) {
+    await db.query(await readFile(new URL(file,sqlDir),'utf8'));
+  }
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM corporations')).rows[0].n,0);
 }
-assert.equal((await db.query('SELECT count(*)::int AS n FROM corporations')).rows[0].n,0);
 const probe=createServer();
 await new Promise(r=>probe.listen(0,'127.0.0.1',r));
 const port=probe.address().port;
@@ -29,11 +38,12 @@ async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   return body;
 }
 const admin=process.env.OPERATOR_TOKEN;
-async function invite(corp,username,role,netrunner=false) {
+async function invite(corp,username,role,netrunner=false,onCredentials) {
   const password=randomBytes(20).toString('hex');
   const {token}=await request('/operator/wave1/invitations',{corporationId:corp.id,username,role,netrunner},admin,201);
   const credentials={username,password,displayName:username,invitationToken:token};
   await request('/auth/register',credentials,null,201);
+  if(onCredentials) onCredentials({username,password});
   const session=await request('/auth/login',{username,password});
   return session.accessToken;
 }
@@ -44,6 +54,12 @@ async function company(name) {
   return group;
 }
 try {
+  if(recoveryCopy||process.argv.includes('--recovery')) {
+    const {checkRecovery}=await import('./wave1-recovery-cases.mjs');
+    await checkRecovery({db,request,company,invite});
+    await db.end();
+    process.exit(0);
+  }
   if(process.argv.includes('--approval-queue')) {
     const {checkApprovalQueue}=await import('./wave1-approval-queue.mjs');
     await checkApprovalQueue({db,request,company,invite,origin});

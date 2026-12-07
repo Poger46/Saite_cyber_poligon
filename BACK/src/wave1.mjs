@@ -6,9 +6,9 @@ export const waveEnabled = process.env.CYBER_WAVE1 === '1';
 const profile = waveEnabled
   ? JSON.parse(readFileSync(new URL('../config/mvp-economy-r5.json', import.meta.url), 'utf8'))
   : null;
-import {trainingState,nextTrainingTime,finishTraining,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
+import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
-const hour = 3600000;
+import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview} from './recovery.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
 async function gameTime(client) {
   return Number((await client.query(clockSql)).rows[0].ms);
@@ -56,7 +56,7 @@ export async function settle(c,id,options={}) {
   return settleCompany(c,id,now,options);
 }
 
-async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDelivery=false}={}) {
+async function settleCompany(c,id,now,{newMode,actorId,command,recovery,fail,deferDelivery=false}={}) {
   const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
@@ -65,75 +65,119 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
     if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Режим меняет директор, и. о., заместитель или бухгалтер');
   }
   let bill=Number(row.next_bill), storage=Number(row.next_storage), balance=BigInt(row.credits);
-  const fees=[[row.gpu_id,profile.servers.gpu.M],[row.storage_id,profile.servers.storage.M]];
+  const meters=await loadMeters(c,row);
+  const supports=meters.filter(m=>m.kind==='support');
   const raid=await trainingState(c,id);
-  const supports=(await c.query('SELECT node_id,next_bill FROM wave1_support WHERE corporation_id=$1 ORDER BY next_bill,node_id',[id])).rows;
-  const before = {bill,storage,mode:row.mode,stored:row.stored_data,online:row.online,debt:row.debt};
+  const before=JSON.stringify(row);
+  const reservedCredits=BigInt(row.reserved_credits);
   for (;;) {
     const raidTime=deferDelivery && raid.phase==='transferring'?Infinity:nextTrainingTime(raid);
-    const supportTime=row.online&&supports.length?Math.min(...supports.map(x=>Number(x.next_bill))):Infinity;
-    const next=Math.min(bill,row.online?storage:Infinity,raidTime,supportTime);
+    const invoiceTime=nextInvoice(meters);
+    const next=Math.min(bill,row.online?storage:Infinity,raidTime,invoiceTime);
     if(next>now) break;
     if(next===raidTime) {
       await finishTraining(c,row,raid,raidTime);
     } else if (row.online && next===storage) {
-      if(row.mode==='auto' && row.stored_data>=profile.data.auto_high) row.auto_sell=true;
-      if(row.mode==='auto' && row.auto_sell && row.stored_data<=profile.data.auto_low) row.auto_sell=false;
-      if (row.mode==='accumulate' || (row.mode==='auto' && !row.auto_sell)) {
-        const n=Math.max(0,Math.min(profile.servers.storage.K-raid.reserved-row.stored_data,profile.data.production_hour));
-        row.stored_data+=n;
-        await depositCorporate(c,id,n,storage,'PRODUCTION');
-        if(row.mode==='auto' && row.stored_data>=profile.data.auto_high) row.auto_sell=true;
+      const {units,income}=storageCycle(row,raid.reserved);
+      if(units>0) await depositCorporate(c,id,units,storage,'PRODUCTION');
+      if(units<0) {
+        await withdraw(c,id,-units);
+        balance+=BigInt(income);
+        await ledger(c,id,'STORAGE_INCOME',income,balance,row.storage_id,storage);
       }
-      else if (row.stored_data>=profile.data.monetize_consumption_hour) {
-        row.stored_data-=profile.data.monetize_consumption_hour;
-        await withdraw(c,id,profile.data.monetize_consumption_hour);
-        if(row.mode==='auto' && row.stored_data<=profile.data.auto_low) row.auto_sell=false;
-        balance+=BigInt(profile.data.monetize_income_hour);
-        await ledger(c,id,'STORAGE_INCOME',profile.data.monetize_income_hour,balance,row.storage_id,storage);
+      if(units && row.recovery_pending && !row.debt && row.protection_until===null) {
+        row.protection_until=storage+profile.recovery.protection_hours*hour;
+        row.recovery_pending=false;
+        await cancelProtectedTransfers(c,id,raid);
       }
       storage+=hour;
-    } else if(next===supportTime) {
-      const support=supports.find(x=>Number(x.next_bill)===next);
-      const fee=profile.servers.support.M;
-      if(balance>=BigInt(fee)) {
-        balance-=BigInt(fee);
-        await ledger(c,id,'NODE_UPKEEP',-fee,balance,support.node_id,next);
-      } else {row.debt+=fee;row.online=false;}
-      support.next_bill=next+hour;
-      await c.query('UPDATE wave1_support SET next_bill=$2 WHERE node_id=$1',[support.node_id,support.next_bill]);
-    } else {
-      row.external_data=Math.min(profile.external.capacity,row.external_data+profile.external.production_hour);
-      if (row.online) {
-        for (const [node,fee] of fees) {
-          if (balance>=BigInt(fee)) {
-            balance-=BigInt(fee);
-            await ledger(c,id,'NODE_UPKEEP',-fee,balance,node,bill);
-          } else {
-            row.debt+=fee;
-            row.online=false;
-          }
+    } else if(next===invoiceTime) {
+      let missed=false;
+      for(const meter of meters.filter(m=>m.due===next&&(m.since!==null||m.accrued>=hour))) {
+        const fee=invoice(meter,next);
+        if(!fee) continue;
+        if(balance-reservedCredits>=BigInt(fee)) {
+          balance-=BigInt(fee);
+          await ledger(c,id,'NODE_UPKEEP',-fee,balance,meter.id,next);
+        } else {
+          row.debt+=fee;missed=true;
+          await ledger(c,id,'UPKEEP_DEBT',0,balance,meter.id,next);
         }
       }
+      if(missed) {
+        stopMeters(meters,next);
+        row.online=false;
+        row.recovery_pending=row.protection_until===null;
+      }
+    } else {
+      row.external_data=Math.min(profile.external.capacity,row.external_data+profile.external.production_hour);
       bill+=hour;
-      if (!row.online && row.external_data===profile.external.capacity && bill<=now) bill+=hour*(1+Math.floor((now-bill)/hour));
+      if(row.external_data===profile.external.capacity && bill<=now) bill+=hour*(1+Math.floor((now-bill)/hour));
     }
   }
   if (newMode && row.mode!==newMode) {
     if(newMode==='auto') {await spendAction(c,actorId,now,fail);row.auto_sell=row.stored_data>=profile.data.auto_high;}
     row.mode=newMode; storage=now+hour;
   }
-  if (balance!==BigInt(row.credits)) await c.query('UPDATE corporations SET credits=$2 WHERE id=$1',[id,balance.toString()]);
-  if (bill!==before.bill || storage!==before.storage || row.mode!==before.mode || row.stored_data!==before.stored || row.online!==before.online || row.debt!==before.debt) {
-    await c.query(`UPDATE wave1_companies SET stored_data=$2,external_data=$3,mode=$4,online=$5,debt=$6,next_bill=$7,next_storage=$8,auto_sell=$9
-      WHERE corporation_id=$1`,[id,row.stored_data,row.external_data,row.mode,row.online,row.debt,bill,storage,row.auto_sell]);
+  let receipt;
+  if(recovery) {
+    const member=await waveMember(c,id,actorId);
+    if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Нужны полномочия руководителя или бухгалтера');
+    const {action,requestId,amount=null,node=null}=recovery;
+    const payload={action,amount,node};
+    const prior=(await c.query('SELECT actor,payload,result FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
+    if(prior) {
+      if(prior.actor!==actorId||Object.keys(payload).some(k=>payload[k]!==prior.payload[k])) fail(409,'REPLAY_CONFLICT','Ключ занят другой операцией');
+      receipt=prior.result;
+    } else {
+      if(action==='sell') {
+        if(!Number.isInteger(amount)||amount<1||amount>row.external_data) fail(409,'GATEWAY_STOCK','Недостаточно данных в буфере шлюза');
+        await spendAction(c,actorId,now,fail);
+        row.external_data-=amount;
+        const revenue=amount*profile.external.sale_price;
+        balance+=BigInt(revenue);
+        await ledger(c,id,'GATEWAY_SALE',revenue,balance,row.gateway_id,requestId);
+      } else if(action==='pay') {
+        if(row.storage_frozen) fail(409,'ASSETS_LOCKED','Активы заблокированы');
+        if(!row.debt||balance-reservedCredits<BigInt(row.debt)) fail(409,'DEBT_PAYMENT','Для полной оплаты нужны свободные кредиты');
+        balance-=BigInt(row.debt);
+        await ledger(c,id,'UPKEEP_REPAYMENT',-row.debt,balance,row.gateway_id,requestId);
+        row.debt=0;
+      } else if(action==='start') {
+        const m=meters.find(m=>m.id===node);
+        if(!m||m.since!==null||row.debt||row.storage_frozen) fail(409,'START_UNAVAILABLE','Проверьте долг, состояние и принадлежность узла');
+        if(m.kind!=='gpu' && !meters.some(m=>m.kind==='gpu'&&m.since!==null)) fail(409,'GPU_REQUIRED','Сначала включите GPU');
+        const target=(await c.query('SELECT status,corporation_id FROM nodes WHERE id=$1 FOR UPDATE',[node])).rows[0];
+        if(target?.status!=='AVAILABLE'||target.corporation_id!==id) fail(409,'NODE_UNAVAILABLE','Узел недоступен');
+        await spendAction(c,actorId,now,fail);
+        startMeter(m,now);
+        if(m.kind==='storage'){row.online=true;storage=now+hour;}
+      } else fail(400,'INVALID_ACTION','Неизвестная операция восстановления');
+      receipt={action,credits:String(balance),debt:row.debt,externalData:row.external_data,online:row.online};
+      await c.query('INSERT INTO wave1_recovery_receipts VALUES($1,$2,$3,$4,$5)',[id,requestId,actorId,payload,receipt]);
+    }
   }
+  if (balance!==BigInt(row.credits)) await c.query('UPDATE corporations SET credits=$2 WHERE id=$1',[id,balance.toString()]);
+  row.credits=String(balance);
+  row.next_bill=String(bill);row.next_storage=String(storage);
+  if(JSON.stringify(row)!==before) {
+    await c.query(`UPDATE wave1_companies SET stored_data=$2,external_data=$3,mode=$4,online=$5,debt=$6,next_bill=$7,next_storage=$8,auto_sell=$9,
+      recovery_pending=$10,protection_until=$11 WHERE corporation_id=$1`,
+      [id,row.stored_data,row.external_data,row.mode,row.online,row.debt,bill,storage,row.auto_sell,row.recovery_pending,row.protection_until]);
+  }
+  await saveMeters(c,id,meters);
+  if(receipt) return receipt;
   if(command) {
     await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data);
     return {ok:true};
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
-  return {training,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
+  const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
+  if(recoveryView) for(const target of recoveryView.nodes.filter(n=>n.kind==='support'&&!n.on)) {
+    const optional=preview(row,meters,now,raid.reserved,target.id);
+    target.withSupport={required:optional.required,dayCost:optional.dayCost};
+  }
+  return {training,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }
 
 export async function buySupport(c,id,actor,requestId,fail) {
@@ -145,7 +189,7 @@ export async function buySupport(c,id,actor,requestId,fail) {
   const count=stock.supportCount, factor=1+profile.formula.a*count;
   const data=Math.ceil(profile.servers.support.purchase_data_base*factor), price=Math.ceil(profile.servers.support.P*factor);
   if(!stock.online || stock.storedData<data) fail(409,'CORPORATE_DATA_REQUIRED','Недостаточно доступных корпоративных данных');
-  if(BigInt(stock.credits)<BigInt(price)) fail(409,'NOT_ENOUGH_CREDITS','Недостаточно кредитов в казне');
+  if(BigInt(stock.credits)-BigInt(stock.reservedCredits)<BigInt(price)) fail(409,'NOT_ENOUGH_CREDITS','Недостаточно кредитов в казне');
   const limit=(await c.query('SELECT server_slot_limit,(SELECT count(*) FROM nodes WHERE corporation_id=$1) AS nodes FROM corporations WHERE id=$1',[id])).rows[0];
   if(Number(limit.nodes)>=limit.server_slot_limit) fail(409,'SERVER_LIMIT','Нет места для нового сервера');
   const now=await gameTime(c),node=randomUUID();
