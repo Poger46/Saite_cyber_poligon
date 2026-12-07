@@ -7,22 +7,25 @@ const running=m=>m.since!==null;
 // Older companies acquire meters at their existing billing anchors on first settlement.
 export async function loadMeters(c,row) {
   const {rows}=await c.query(`WITH legacy AS (
-    SELECT gpu_id AS node_id,'gpu' AS kind,next_bill AS due FROM wave1_companies WHERE corporation_id=$1
-    UNION ALL SELECT storage_id,'storage',next_bill FROM wave1_companies WHERE corporation_id=$1
+    SELECT gpu_id AS node_id,'gpu' AS kind,next_bill AS due FROM wave1_companies WHERE corporation_id=$1 AND gpu_id IS NOT NULL
+    UNION ALL SELECT storage_id,'storage',next_bill FROM wave1_companies WHERE corporation_id=$1 AND storage_id IS NOT NULL
     UNION ALL SELECT node_id,'support',next_bill FROM wave1_support WHERE corporation_id=$1
+  ), fleet AS (
+    SELECT * FROM legacy UNION ALL SELECT m.node_id,m.kind,m.due_ms FROM wave1_meter m
+    WHERE m.corporation_id=$1 AND NOT EXISTS(SELECT 1 FROM legacy l WHERE l.node_id=m.node_id)
   ) SELECT l.node_id AS id,l.kind,coalesce(m.due_ms,l.due) AS due,
     CASE WHEN m.node_id IS NULL AND $2 THEN l.due-3600000 ELSE m.running_since END AS since,
-    coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh
-    FROM legacy l LEFT JOIN wave1_meter m USING(node_id)
+    coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh,coalesce(m.units,0) AS units,m.cycle_ms,coalesce(m.selling,false) AS selling
+    FROM fleet l LEFT JOIN wave1_meter m USING(node_id)
     ORDER BY CASE l.kind WHEN 'support' THEN 0 WHEN 'gpu' THEN 1 ELSE 2 END,l.node_id`,[row.corporation_id,row.online]);
-  return rows.map(m=>({...m,due:Number(m.due),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
+  return rows.map(m=>({...m,due:Number(m.due),cycle:m.cycle_ms===null?null:Number(m.cycle_ms),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
 }
 export async function saveMeters(c,id,meters) {
   for(const m of meters.filter(m=>m.dirty||m.fresh)) {
-    await c.query(`INSERT INTO wave1_meter(node_id,corporation_id,kind,due_ms,running_since,accrued)
-      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(node_id) DO UPDATE SET
-      due_ms=excluded.due_ms,running_since=excluded.running_since,accrued=excluded.accrued`,
-      [m.id,id,m.kind,m.due,m.since,m.accrued]);
+    await c.query(`INSERT INTO wave1_meter(node_id,corporation_id,kind,due_ms,running_since,accrued,units,cycle_ms,selling)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(node_id) DO UPDATE SET
+      due_ms=excluded.due_ms,running_since=excluded.running_since,accrued=excluded.accrued,units=excluded.units,cycle_ms=excluded.cycle_ms,selling=excluded.selling`,
+      [m.id,id,m.kind,m.due,m.since,m.accrued,m.units,m.cycle,m.selling]);
     if(m.kind==='support') await c.query('UPDATE wave1_support SET next_bill=$2 WHERE node_id=$1',[m.id,m.due]);
   }
 }
@@ -30,7 +33,7 @@ function accrue(m,at) {
   if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind);m.since=at;}
 }
 export function stopMeters(meters,at) {
-  for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.dirty=true;}
+  for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.cycle=null;m.dirty=true;}
 }
 export function startMeter(m,at) {
   if(m.due<=at) m.due+=hour*(1+Math.floor((at-m.due)/hour));
@@ -67,10 +70,10 @@ export function preview(row,actual,at,reserved,selectedSupport=null) {
   const free=BigInt(row.credits)-BigInt(row.reserved_credits);
   const afterDebt=free>BigInt(row.debt)?free-BigInt(row.debt):0n;
   const result={now:at,free:free.toString(),afterDebt:afterDebt.toString(),reservedCredits:String(row.reserved_credits),
-    nodes:actual.map(m=>({id:m.id,kind:m.kind,on:running(m),due:m.due})),
+    nodes:actual.map(m=>({id:m.id,kind:m.kind,on:running(m),due:m.due,units:m.units,primary:m.id===row.storage_id})),
     saleAt:null,required:null,missing:null,problem:null,reason:null,nextGateway:Number(row.next_bill)};
   if(row.storage_frozen||row.storage_status!=='AVAILABLE'){result.reason='Хранилище недоступно';return result;}
-  for(const m of meters) if((m.kind!=='support'||m.id===selectedSupport)&&!running(m)) startMeter(m,at);
+  for(const m of meters) if((m.id===row.gpu_id||m.id===row.storage_id||m.id===selectedSupport)&&!running(m)) startMeter(m,at);
   let cycle=row.online?Number(row.next_storage):at+hour;
   result.dayCost=meters.filter(running).reduce((sum,m)=>sum+24*rate(m.kind),0);
   let cost=0;

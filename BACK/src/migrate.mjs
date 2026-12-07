@@ -19,4 +19,5 @@ await pool.query(await readFile(new URL("../sql/012_company_data.sql", import.me
 await pool.query(await readFile(new URL("../sql/013_deputy_role.sql", import.meta.url), "utf8"));
 await pool.query(await readFile(new URL("../sql/014_gateway_recovery.sql", import.meta.url), "utf8"));
 await pool.query(await readFile(new URL("../sql/015_auction_publication.sql", import.meta.url), "utf8"));
+await pool.query(await readFile(new URL("../sql/016_auction_bids.sql", import.meta.url), "utf8"));
 await pool.end();

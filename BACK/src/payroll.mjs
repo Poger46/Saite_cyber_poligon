@@ -51,7 +51,7 @@ export async function payServerWork(client, corp, worker, kind, node, key, fail,
   if (!managed || !member) return;
   const amount = kind === 'purchase' ? member.purchase_pay : member.upgrade_pay;
   if (!amount) return;
-  const debit = await client.query('UPDATE corporations SET credits=credits-$2 WHERE id=$1 AND credits >= $2',[corp,amount]);
+  const debit = await client.query('UPDATE corporations SET credits=credits-$2 WHERE id=$1 AND credits-coalesce((SELECT reserved_credits FROM wave1_companies WHERE corporation_id=$1),0) >= $2',[corp,amount]);
   if (!debit.rowCount) fail(409,'PAYROLL_FUNDS','В казне недостаточно кредитов для оплаты работы. Операция отменена.');
   await client.query('UPDATE players SET personal_credits=personal_credits+$2 WHERE id=$1',[worker,amount]);
   await ledger(client,corp,worker,'SERVER_WORK_PAY',-amount,node,'work:'+key,{kind,personalCredits:amount});

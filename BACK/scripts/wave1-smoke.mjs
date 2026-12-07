@@ -5,7 +5,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=process.argv.includes('--recovery-copy');
+const recoveryCopy=process.argv.includes('--recovery-copy')||process.argv.includes('--bids-copy');
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -16,6 +16,7 @@ if(recoveryCopy) {
   assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
   await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
   await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
+  await db.query(await readFile(new URL('016_auction_bids.sql',sqlDir),'utf8'));
   console.log('PASS migration on restored copy with '+source.companies+' existing companies');
 } else {
   const tables=await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");
@@ -35,7 +36,7 @@ await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
   const body=await res.json();
-  assert.equal(res.status,expected,JSON.stringify({path,status:res.status,error:body.error||body.code}));
+  assert.ok([expected].flat().includes(res.status),JSON.stringify({path,status:res.status,error:body.error||body.code}));
   return body;
 }
 const admin=process.env.OPERATOR_TOKEN;
@@ -55,6 +56,11 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--bids')||process.argv.includes('--bids-copy')) {
+    const {checkBids}=await import('./wave1-bid-cases.mjs');
+    await checkBids({db,request,company,invite});
+    await db.end();process.exit(0);
+  }
   if(recoveryCopy||process.argv.includes('--recovery')) {
     const {checkRecovery}=await import('./wave1-recovery-cases.mjs');
     await checkRecovery({db,request,company,invite});

@@ -480,7 +480,7 @@ async function api(req, res, url) {
     path === '/api/v1/corporations/invitations' || /^\/api\/v1\/corporations\/invitations\/[a-f0-9-]{36}\/(accept|decline|cancel)$/i.test(path))) ||
     (method === 'PATCH' && (/^\/api\/v1\/corporations\/members\/[a-f0-9-]{36}\/payroll$/i.test(path) ||
       /^\/api\/v1\/corporations\/me\/members\/[a-f0-9-]{36}$/i.test(path)));
-  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
+  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
     fail(409,'WAVE1_DEMO','Эта операция появится на следующем этапе первой волны');
   if (path === "/api/v1/auth/register" && method === "POST") {
     await limit(req, "register", 5, 60 * 60 * 1000); const data = await body(req); const session = await currentGameSession(); if (session && !session.registration_open) fail(403, "REGISTRATION_CLOSED", "Регистрация закрыта организатором"); const login = username(data.username); const secret = data.password; const displayName = text(data.displayName, "displayName"); const credentials = await makePassword(secret); const recovery = makeRecoveryCode();
@@ -590,6 +590,14 @@ async function api(req, res, url) {
   const player = await playerAuth(req);
   if(waveEnabled && method==='POST' && path==='/api/v1/wave1/personal-data') {
     fail(410,'PERSONAL_DATA_RETIRED','Игровые данные принадлежат компании');
+  }
+  if(waveEnabled && path==='/api/v1/wave1/bids' && method==='POST') {
+    const data=await body(req);
+    if(!['bid','bid-preview'].includes(data.action)) fail(400,'INVALID_ACTION','Неизвестная операция');
+    const offer={action:data.action,amount:data.amount,lotId:uuid(data.lotId,'lotId'),requestId:uuid(data.requestId,'requestId')};
+    const m=await membership(pool,player.id);
+    if(!m) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
+    return json(res,200,await tx(c=>settle(c,m.corporation_id,{offer,actorId:player.id,fail})));
   }
   if(waveEnabled && path==='/api/v1/wave1/recovery' && method==='POST') {
     const data=await body(req);
@@ -864,7 +872,8 @@ async function sweepExpiredIncidents() {
   try {
     if (waveEnabled) {
       const due=await pool.query(`SELECT corporation_id FROM wave1_companies LEFT JOIN wave1_training USING(corporation_id) CROSS JOIN wave1_clock
-        WHERE least(CASE WHEN NOT storage_frozen OR auction_state='open' THEN auction_due END,next_bill,(SELECT min(m.due_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND (m.running_since IS NOT NULL OR (auction_state<>'open' AND m.accrued>=3600000))),CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
+        WHERE least((SELECT min(l.debt_due) FROM wave1_auction_lots l WHERE l.leader=wave1_companies.corporation_id AND debt_status='pending'),
+          (SELECT min(m.cycle_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND m.running_since IS NOT NULL),CASE WHEN NOT storage_frozen OR auction_state='open' THEN auction_due END,next_bill,(SELECT min(m.due_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND (m.running_since IS NOT NULL OR (auction_state<>'open' AND m.accrued>=3600000))),CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
         ORDER BY next_bill LIMIT 100`);
       for (const row of due.rows) await tx(c=>settle(c,row.corporation_id));
       return;

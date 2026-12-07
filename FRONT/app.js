@@ -335,8 +335,29 @@ function render() {
       const notices={awaiting:'Ожидается решение владельца',recovering:'Идёт срок погашения долга',open:'Имущество выставлено на торги',
         blocked:'Долг блокирует торги. Шлюз погашает долг.',minimum:'Шлюз погашает минимум для открытия торгов',unsold:'Лот закрыт без продажи. Серверы остаются у компании.'};
       if(auction?.caseId) $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Дело о банкротстве</b><p>${esc(notices[auction.state]||'')}${auction.due?' · до окончания '+remaining(Number(auction.due))+' игровых мин.':''}</p>${decisions}</div>`);
-      if(auction?.lots.length) $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Торги · опубликованные лоты</b>${auction.lots.map(l=>
-        `<p><b>${esc(l.name)}</b> · ${l.assets.map(n=>esc(n.name)).join(', ')} · ${l.assets.reduce((s,n)=>s+n.stored,0)} данных · диапазон ставок ${esc(l.min_bid)}–${esc(l.max_bid)} кр. · переходящий долг ${esc(l.assumed_debt)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>`).join('')}</div>`);
+      if(auction?.lots.length) {
+        const cards=auction.lots.map(l=>{
+          const minimum=l.leader?BigInt(l.price)+1n:BigInt(l.min_bid);
+          const offer=canManage&&l.corporation_id!==stock.corporationId&&minimum<=BigInt(l.max_bid)
+            ?button('Сделать ставку от '+minimum+' кр.','wave-bid',`data-id="${l.id}"`):'';
+          return `<div><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
+            · потолок ${esc(l.max_bid)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>
+            <p>${l.leader?'Лидер: '+esc(l.leader_name)+' · '+esc(l.price)+' кр.':'Ставок пока нет'}</p>${offer}</div>`;
+        });
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Торги</b>${cards.join('')}</div>`);
+      }
+      if(auction?.deals?.length) {
+        const states={pending:'к оплате',paid:'оплачен',overdue:'просрочен',transferred:'передан с имуществом'};
+        const deals=auction.deals.map(d=>`<p>${d.leader===stock.corporationId?'Покупка':'Продажа'} · ${d.assets.map(n=>esc(n.name)).join(', ')}
+          · ${esc(d.price)} кр. · долг покупателя ${esc(d.assumed_debt)} кр., ${states[d.debt_status]}
+          ${d.debt_status==='pending'?'через '+remaining(Number(d.debt_due))+' игровых мин.':''}</p>`);
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Завершённые торги</b>${deals.join('')}</div>`);
+      }
+      if(auction?.kit&&canManage) $("#corporation").insertAdjacentHTML("afterbegin",button('Аварийный комплект · 1 800 кр.','wave-kit',`data-id="${auction.kit}"`));
+      for(const node of forecast.nodes.filter(n=>n.kind==='storage'&&!n.primary)) {
+        const move=canManage&&node.on&&stock.online&&node.units?button('Перенести на основной склад','wave-unload',`data-id="${node.id}"`):'';
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Купленное хранилище</b><p>${node.units}/100 · ${node.on?'Работает':'Выключено'}</p>${move}</div>`);
+      }
       const controls=canManage?`<div class="actions"><label>Внешние данные для продажи <input id="gatewaySale" type="number" min="1" max="${stock.externalData}" value="${stock.externalData}"></label>
         ${button('Продать через шлюз · 1 действие','wave-sell')}
         ${stock.debt&&auction?.state!=='open'?button('Погасить долг · '+stock.debt+' кр.','wave-pay'):''}${!stock.debt?startButtons:''}</div>`:'';
@@ -493,11 +514,29 @@ async function action(name, element) {
       } finally { await refresh(); }
       return;
     }
-    if(['wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
+    if(name==='wave-bid') {
+      const lot=state.wave.auction.lots.find(l=>l.id===id);
+      if(!lot) return;
+      const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
+      const amount=window.prompt('Ставка в кредитах · от '+minimum+' до '+lot.max_bid,String(minimum))?.trim();
+      if(!amount) return;
+      const input={requestId:clientUUID(),lotId:id,amount};
+      const forecast=await api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,action:'bid-preview'})});
+      const timeline=forecast.forecast.map(p=>'Через '+Math.max(0,Math.round((p.at-state.wave.recovery.now)/60000))+' игровых мин.: '+p.balance+' кр.');
+      if(!window.confirm(['Ставка '+amount+' кр. После резерва свободно '+forecast.free+' кр.',
+        'При победе во всех текущих торгах, с учётом счетов и без будущих доходов:',...timeline].join('\n'))) return;
+      await api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,action:'bid'})});
+    }
+    if(['wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
       const command={action:name.slice(5),requestId:element.dataset.requestId||clientUUID()};
       element.dataset.requestId=command.requestId;
       if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
-      if(name==='wave-start') command.node=id;
+      if(['wave-start','wave-unload','wave-kit'].includes(name)) command.node=id;
+      if(name==='wave-unload') {const units=window.prompt('Сколько данных перенести за 1 действие?');if(!units) return;command.amount=Number(units);}
+      if(name==='wave-kit') {
+        if(!window.confirm('Купить GPU L1 и пустое хранилище L1 за 1 800 кредитов?')) return;
+        command.auto=window.confirm('Включить авторежим за 1 действие? Отмена — купить в режиме накопления.');
+      }
       if(['wave-publish','wave-restore','wave-minimum'].includes(name)) command.caseId=state.wave.auction.caseId;
       if(name==='wave-publish'&&!window.confirm('Опубликовать лот? На время торгов погашение долга и включение серверов будут заблокированы.')) return;
       await api('/wave1/recovery',{method:'POST',body:JSON.stringify(command)});

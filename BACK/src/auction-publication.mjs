@@ -14,10 +14,10 @@ export function clearCase(row) {
 export async function lotTerms(c,row,meters) {
   const ids=meters.map(m=>m.id);
   const assets=(await c.query(`SELECT n.id,n.name,n.difficulty AS level,
-    coalesce(-sum(e.amount) FILTER(WHERE e.amount<0),0)::text AS invested
-    FROM nodes n LEFT JOIN economy_transactions e ON e.entity_id=n.id
+    (CASE WHEN m.acquired_ms IS NOT NULL THEN m.bought_basis ELSE coalesce(-sum(e.amount) FILTER(WHERE e.amount<0),0) END)::text AS invested
+    FROM nodes n LEFT JOIN wave1_meter m ON m.node_id=n.id LEFT JOIN economy_transactions e ON e.entity_id=n.id
       AND e.corporation_id=n.corporation_id AND e.type IN ('SERVER_PURCHASE','SERVER_UPGRADE')
-    WHERE n.id=ANY($1::uuid[]) AND n.corporation_id=$2 GROUP BY n.id ORDER BY n.id`,[ids,row.corporation_id])).rows;
+    WHERE n.id=ANY($1::uuid[]) AND n.corporation_id=$2 GROUP BY n.id,m.acquired_ms,m.bought_basis ORDER BY n.id`,[ids,row.corporation_id])).rows;
   if(assets.length!==ids.length) throw Error('Auction asset ownership changed');
   const invested=assets.reduce((sum,n)=>sum+BigInt(n.invested),0n);
   const carry=Math.ceil(meters.reduce((sum,m)=>sum+m.accrued,0)/hour);
@@ -26,7 +26,7 @@ export async function lotTerms(c,row,meters) {
   const min=lower>debt?lower:debt;
   const max=invested*3n/4n-assumed;
   return {assets:assets.map(n=>({...n,kind:meters.find(m=>m.id===n.id).kind,
-    stored:n.id===row.storage_id?row.stored_data:0})),invested:String(invested),assumed:String(assumed),
+    stored:n.id===row.storage_id?row.stored_data:meters.find(m=>m.id===n.id).units})),invested:String(invested),assumed:String(assumed),
     min:String(min),max:String(max),allowed:min>0n&&max>=min,carry};
 }
 // Called only while settlement holds the company and treasury locks.
@@ -58,7 +58,7 @@ export async function advanceCase(c,row,meters,now) {
 }
 export async function publicLots(c,now) {
   return (await c.query(`SELECT l.id,c.name,l.corporation_id,l.opened_ms,l.closes_ms,l.assets,
-    l.invested,l.debt_at_open,l.assumed_debt,l.min_bid,l.max_bid
+    l.invested,l.debt_at_open,l.assumed_debt,l.min_bid,l.max_bid,l.leader,l.price,leader.name AS leader_name
     FROM wave1_auction_lots l JOIN corporations c ON c.id=l.corporation_id
-    WHERE l.status='open' AND l.closes_ms>$1 ORDER BY l.closes_ms,l.id`,[now])).rows;
+    LEFT JOIN corporations leader ON leader.id=l.leader WHERE l.status='open' AND l.closes_ms>$1 ORDER BY l.closes_ms,l.id`,[now])).rows;
 }

@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/queue_c02e880ed8d3
+  test "$base" = /opt/cyber-mvp/releases/recovery_836c91258d46
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -43,10 +43,16 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
+runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --bids-copy >>"$state/acceptance.log" 2>&1 || {
+  grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
+  exit 1
+}
 grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
 if [[ "$mode" == publish ]]; then
+  grep -q '^PASS AU sale and inherited debt:' "$state/acceptance.log"
+  grep -q '^PASS AU outbid and concurrent bids:' "$state/acceptance.log"
   grep -q '^PASS AT-78 COMPLETE:' "$state/acceptance.log"
   grep -q '^PASS AT-78 simultaneous HTTP pay first; loser=CASE_CLOSED lots=0 payments=1' "$state/acceptance.log"
   grep -q '^PASS AT-78 simultaneous HTTP publish first; loser=ASSETS_LOCKED lots=1 payments=0' "$state/acceptance.log"
@@ -70,7 +76,7 @@ if [[ "$mode" == publish ]]; then
   systemctl stop cyber-mvp
   runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
   pg_restore -l "$state/pre-switch.dump" > /dev/null
-  for migration in 014_gateway_recovery.sql 015_auction_publication.sql; do
+  for migration in 016_auction_bids.sql; do
     runuser -u cyber-mvp -- psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$release/sql/$migration" > "$state/$migration.log"
   done
   ln -s "$release" "$root/$tag.next"
