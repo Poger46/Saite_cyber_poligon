@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -39,6 +39,15 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+if [[ "$mode" == cascade ]]; then
+  runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --cascade-copy >"$state/cascade.log" 2>&1 || {
+    grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/cascade.log" | tail -18
+    exit 1
+  }
+  grep '^PASS' "$state/cascade.log"
+  echo "Evidence: $state/cascade.log"
+  exit 0
+fi
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --recovery-copy >"$state/acceptance.log" 2>&1 || {
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1

@@ -5,7 +5,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=process.argv.includes('--recovery-copy')||process.argv.includes('--bids-copy');
+const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy'].some(arg=>process.argv.includes(arg));
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -14,10 +14,12 @@ const sqlDir=new URL('../sql/',import.meta.url);
 if(recoveryCopy) {
   const {rows:[source]}=await db.query('SELECT current_database() AS name,count(*)::int AS companies FROM wave1_companies');
   assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
-  await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
-  await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
-  await db.query(await readFile(new URL('016_auction_bids.sql',sqlDir),'utf8'));
-  console.log('PASS migration on restored copy with '+source.companies+' existing companies');
+  if(!process.argv.includes('--cascade-copy')) {
+    await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
+    await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
+    await db.query(await readFile(new URL('016_auction_bids.sql',sqlDir),'utf8'));
+  }
+  console.log('PASS restored copy with '+source.companies+' existing companies');
 } else {
   const tables=await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'");
   assert.equal(tables.rows[0].n,0,'Native demo requires an empty database');
@@ -56,6 +58,11 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--cascade-copy')||process.argv.includes('--cascade')) {
+    const {checkCascade}=await import('./wave1-cascade-cases.mjs');
+    await checkCascade({db,request,company,invite});
+    await db.end();process.exit(0);
+  }
   if(process.argv.includes('--bids')||process.argv.includes('--bids-copy')) {
     const {checkBids}=await import('./wave1-bid-cases.mjs');
     await checkBids({db,request,company,invite});
