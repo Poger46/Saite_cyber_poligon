@@ -1,4 +1,4 @@
-import {placeAuctionBid} from './bid-warning.mjs';
+import {placeAuctionBid,placeReviewedBid,bidOutbox} from './bid-warning.mjs';
 import { formatCredits } from "./credits.mjs";
 import { hackPayout, splitHackCredits } from "./hack-payout.mjs";
 import { createRefreshQueue, patchIncident, clientUUID, mergeProfile } from "./live-sync.mjs";
@@ -318,6 +318,7 @@ function render() {
     const stock=state.wave;
     const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
     const canManage=stock.training?.canSpend;
+    const unresolved=bidOutbox(localStorage,state.player.id,stock.corporationId).pending();
     $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
     const forecast=stock.recovery;
     if(forecast) {
@@ -339,7 +340,7 @@ function render() {
       if(auction?.lots.length) {
         const cards=auction.lots.map(l=>{
           const minimum=l.leader?BigInt(l.price)+1n:BigInt(l.min_bid);
-          const offer=canManage&&l.corporation_id!==stock.corporationId&&minimum<=BigInt(l.max_bid)
+          const offer=canManage&&!unresolved.some(p=>p.lotId===l.id)&&l.corporation_id!==stock.corporationId&&minimum<=BigInt(l.max_bid)
             ?button('Сделать ставку от '+minimum+' кр.','wave-bid',`data-id="${l.id}"`):'';
           return `<div><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
             · потолок ${esc(l.max_bid)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>
@@ -366,6 +367,11 @@ function render() {
         <p>Долг: ${stock.debt} кр. · Свободно после погашения: ${esc(forecast.afterDebt)} кр. · Шлюз: ${stock.externalData}/120, следующее пополнение через ${remaining(forecast.nextGateway)} игровых мин.</p>
         <p>${forecastText}${problem?' Первый неоплаченный счёт: '+names[problem.kind]+' через '+remaining(forecast.problem.at)+' мин.':''}
         ${forecast.dayCost==null?'':' Содержание выбранного парка за сутки: '+forecast.dayCost+' кр.'}</p>${controls}</div>`);
+    }
+    for(const attempt of unresolved) {
+      $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Ожидается квитанция по ставке</b>
+        <p>Лот ${esc(attempt.lotId.slice(0,8))} · ${esc(attempt.amount)} кр. Повторная отправка использует тот же запрос.</p>
+        ${button('Повторить отправку','wave-bid-retry',`data-id="${esc(attempt.requestId)}"`)}</div>`);
     }
   }
   if(state.wave?.training?.needsAppointment) $("#corporation").insertAdjacentHTML("afterbegin",
@@ -515,19 +521,33 @@ async function action(name, element) {
       } finally { await refresh(); }
       return;
     }
-    if(name==='wave-bid') {
-      const lot=state.wave.auction.lots.find(l=>l.id===id);
-      if(!lot) return;
-      const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
-      const session=token;
-      const sendForAmount=amount=>{
-        const input={requestId:clientUUID(),lotId:id,amount};
-        return command=>api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,...command})});
-      };
-      const accepted=await placeAuctionBid(String(minimum),lot.max_bid,sendForAmount,()=>token===session);
-      if(token===session) {
+    if(name==='wave-bid' || name==='wave-bid-retry') {
+      const session=token, company=state.wave.corporationId;
+      const isCurrent=()=>token===session && state?.wave?.corporationId===company;
+      const outbox=bidOutbox(localStorage,state.player.id,company);
+      const post=payload=>api('/wave1/bids',{method:'POST',body:JSON.stringify(payload)});
+      const sender=input=>command=>outbox.send({companyId:company,...input,...command},post);
+      let receipt;
+      try {
+        const pending=outbox.pending();
+        const saved=name==='wave-bid-retry'?pending.find(p=>p.requestId===id):pending.find(p=>p.lotId===id);
+        if(saved) {
+          const {requestId,lotId,amount}=saved;
+          receipt=await placeReviewedBid(sender({requestId,lotId,amount}),isCurrent,saved);
+        } else if(name==='wave-bid') {
+          const lot=state.wave.auction.lots.find(l=>l.id===id);
+          if(!lot) return;
+          const minimum=lot.leader?BigInt(lot.price)+1n:BigInt(lot.min_bid);
+          receipt=await placeAuctionBid(String(minimum),lot.max_bid,amount=>sender({requestId:clientUUID(),lotId:id,amount}),isCurrent);
+        }
+      } catch(error) {
+        if(isCurrent()) notice((name==='wave-bid-retry' && error.code?'Ставка не принята. ':'')+error.message,true);
+      } finally {
+        if(isCurrent()) render();
+      }
+      if(isCurrent() && receipt) {
+        notice('Ставка '+receipt.amount+' кр. по лоту '+receipt.lotId.slice(0,8)+' принята. Квитанция '+receipt.requestId.slice(0,8)+'.');
         await refresh();
-        if(accepted) notice('Ставка принята');
       }
       return;
     }

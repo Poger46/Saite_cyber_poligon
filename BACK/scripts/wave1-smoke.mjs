@@ -65,7 +65,7 @@ try {
   }
   if(process.argv.includes('--bids')||process.argv.includes('--bids-copy')) {
     const {checkBids}=await import('./wave1-bid-cases.mjs');
-    await checkBids({db,request,company,invite});
+    await checkBids({db,request,company,invite,origin});
     await db.end();process.exit(0);
   }
   if(recoveryCopy||process.argv.includes('--recovery')) {

@@ -10,7 +10,7 @@ export async function auctionEntry(c,company,lot,kind,amount,balance,at) {
     'auction:'+kind+':'+lot,{gameMs:at}]);
 }
 
-export async function bid(c,row,meters,now,actor,cmd,fail) {
+export async function bid(c,row,meters,now,actor,cmd,fail,canSpend) {
   const {lotId,amount,requestId}=cmd;
   if(typeof amount!=='string'||!/^([1-9][0-9]*)$/.test(amount))
     fail(400,'BID_AMOUNT','Ставка должна быть положительным целым числом');
@@ -18,8 +18,9 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
   const old=(await c.query('SELECT * FROM wave1_bids WHERE company=$1 AND request_id=$2',[company,requestId])).rows[0];
   if(old) {
     if(old.actor!==actor||old.lot!==lotId||old.amount!==amount) fail(409,'REPLAY_CONFLICT','Ключ использован для другой ставки');
-    return old.receipt;
+    return {...old.receipt,requestId,accepted:true};
   }
+  if(!canSpend) fail(403,'ROLE_REQUIRED','Для ставки нужны полномочия руководителя или бухгалтера');
   const lot=(await c.query(`SELECT l.*,leader.name AS leader_name FROM wave1_auction_lots l
     LEFT JOIN corporations leader ON leader.id=l.leader WHERE l.id=$1 FOR UPDATE OF l`,[lotId])).rows[0];
   if(!lot) fail(409,'LOT_CLOSED','Лот недоступен');
@@ -67,6 +68,7 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
   }
   await c.query('UPDATE wave1_companies SET reserved_credits=reserved_credits+$2 WHERE corporation_id=$1',[company,String(delta)]);
   await c.query('UPDATE wave1_auction_lots SET leader=$2,price=$3 WHERE id=$1',[lotId,company,amount]);
+  Object.assign(result,{requestId,accepted:true});
   await c.query('INSERT INTO wave1_bids VALUES($1,$2,$3,$4,$5,$6,$7)',[company,requestId,actor,lotId,amount,now,result]);
   return result;
 }

@@ -279,8 +279,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,fa
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
   if(offer) {
     const member=await waveMember(c,id,actorId);
-    if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Для ставки нужны полномочия руководителя или бухгалтера');
-    return bid(c,row,meters,now,actorId,offer,fail);
+    return bid(c,row,meters,now,actorId,offer,fail,member?.canSpend);
   }
   if(receipt) return receipt;
   if(command) {

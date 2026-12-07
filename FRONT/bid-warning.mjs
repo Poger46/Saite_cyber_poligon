@@ -8,7 +8,7 @@ function element(tag, text) {
   return node;
 }
 
-export function confirmBid(preview, previous=null) {
+export function confirmBid(preview, previous=null, retryChanged=false) {
   const dialog = document.createElement('dialog');
   dialog.id = 'bidWarning';
   dialog.className = 'card';
@@ -25,6 +25,7 @@ export function confirmBid(preview, previous=null) {
     const leader=market.leader ? 'Лидирует '+market.leaderName+' со ставкой '+market.price+' кр.' : 'Пока нет ставок.';
     dialog.append(element('p', leader+' Минимальная ставка '+market.minimum+' кр.'));
   }
+  if (retryChanged) dialog.append(element('strong', 'Ставка не была принята. Прогноз изменился. Для отправки подтвердите новый расчёт.'));
   if (previous) {
     dialog.append(element('strong', 'Прогноз изменился. Для ставки требуется новое подтверждение.'));
     if (previous.free !== preview.free) dialog.append(element('p',
@@ -77,18 +78,52 @@ export function confirmBid(preview, previous=null) {
   });
 }
 
-export async function placeReviewedBid(send, isCurrent) {
-  let quote=await send({action:'bid-preview'});
-  let previous=null;
-  while (isCurrent() && await confirmBid(quote,previous)) {
-    if (!isCurrent()) return false;
+// Keep each confirmed command separately so different lots and tabs survive a reload.
+export function bidOutbox(storage, player, company) {
+  const prefix='auction-bid:'+player+':'+company+':';
+  function pending() {
+    return Object.keys(storage).filter(k=>k.startsWith(prefix)).map(k=>JSON.parse(storage.getItem(k))).filter(Boolean);
+  }
+  async function send(command, post) {
+    if(command.action!=='bid') return post(command);
+    const key=prefix+command.requestId;
+    const saved=JSON.stringify(command);
+    storage.setItem(key,saved);
+    const clear=()=>{ if(storage.getItem(key)===saved) storage.removeItem(key); };
     try {
-      await send({action:'bid',forecastToken:quote.forecastToken});
-      return true;
+      const receipt=await post(command);
+      if(receipt?.accepted!==true || receipt.requestId!==command.requestId ||
+         receipt.lotId!==command.lotId || receipt.amount!==command.amount) throw Error('Квитанция не получена');
+      clear();
+      return receipt;
+    } catch(error) {
+      // Only a definitive business rejection or a matching receipt resolves an attempt.
+      if([400,403,409].includes(error.status) && ['BID_PREVIEW_CHANGED','BID_RANGE','BID_FUNDS','LOT_CLOSED','ROLE_REQUIRED',
+          'OWN_LOT','REPLAY_CONFLICT','BID_AMOUNT'].includes(error.code)) {
+        clear();
+        throw error;
+      }
+      throw Error('Ответ по ставке '+command.amount+' кр. не подтверждён. В корпорации нажмите «Повторить отправку».');
+    }
+  }
+  return {pending,send};
+}
+
+export async function placeReviewedBid(send, isCurrent, savedCommand=null) {
+  let quote=null, previous=null, confirmation=savedCommand;
+  if (!confirmation) quote=await send({action:'bid-preview'});
+  while (isCurrent()) {
+    if (!confirmation) {
+      if (!await confirmBid(quote,previous,Boolean(savedCommand && !previous)) || !isCurrent()) return false;
+      confirmation={action:'bid',forecastToken:quote.forecastToken};
+    }
+    try {
+      return await send(confirmation);
     } catch (error) {
       if (error.code !== 'BID_PREVIEW_CHANGED' || !error.preview) throw error;
       previous=quote;
       quote=error.preview;
+      confirmation=null;
     }
   }
   return false;

@@ -597,6 +597,8 @@ async function api(req, res, url) {
     const offer={action:data.action,amount:data.amount,forecastToken:data.forecastToken,lotId:uuid(data.lotId,'lotId'),requestId:uuid(data.requestId,'requestId')};
     const m=await membership(pool,player.id);
     if(!m) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
+    if(data.companyId!==undefined && data.companyId!==m.corporation_id)
+      fail(409,'BID_COMPANY_CHANGED','Изменилось членство в корпорации');
     const result=await tx(c=>settle(c,m.corporation_id,{offer,actorId:player.id,fail}));
     return json(res,result.error?409:200,result);
   }

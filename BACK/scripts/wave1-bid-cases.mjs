@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {withdraw,depositCorporate} from '../src/storage-lots.mjs';
 
-export async function checkBids({db,request,company,invite}) {
+export async function checkBids({db,request,company,invite,origin}) {
   const H=3600000;
   const one=async(s,args=[])=>(await db.query(s,args)).rows[0];
   const jump=ms=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[ms]);
@@ -57,10 +58,38 @@ export async function checkBids({db,request,company,invite}) {
   const initial=await review();
   assert.equal(initial.free,'49');
   assert.equal((await confirm(null,409)).error.code,'BID_PREVIEW_CHANGED');
-  const receiptKey=randomUUID(),receipt=await offer(b,l.id,110,200,receiptKey);
-  assert.deepEqual(await offer(b,l.id,110,200,receiptKey),receipt);
+  const receiptKey=randomUUID(),input={companyId:b.id,requestId:receiptKey,lotId:l.id,amount:'110'};
+  const quote=await request('/wave1/bids',{...input,action:'bid-preview'},b.token);
+  const original={...input,action:'bid',forecastToken:quote.forecastToken};
+  const retry=()=>request('/wave1/bids',original,b.token);
+  // Forward the real request and cut only the downstream connection after the upstream commit.
+  let upstreamStatus;
+  const cut=createServer(async(req,res)=>{
+    try {
+      const chunks=[];
+      for await(const chunk of req) chunks.push(chunk);
+      const upstream=await fetch(origin+'/api/v1/wave1/bids',{method:'POST',
+        headers:{authorization:req.headers.authorization,'content-type':'application/json'},body:Buffer.concat(chunks)});
+      upstreamStatus=upstream.status;
+      await upstream.arrayBuffer();
+    } finally {res.destroy();}
+  });
+  const treasury=await cash(b);
+  await new Promise(resolve=>cut.listen(0,'127.0.0.1',resolve));
+  try {
+    await assert.rejects(fetch('http://127.0.0.1:'+cut.address().port,{method:'POST',headers:{authorization:'Bearer '+b.token,
+      'content-type':'application/json'},body:JSON.stringify(original)}),TypeError);
+  } finally {await new Promise(resolve=>cut.close(resolve));}
+  assert.equal(upstreamStatus,200);
+  const stored=async()=>(await db.query('SELECT receipt FROM wave1_bids WHERE company=$1 AND request_id=$2',[b.id,receiptKey])).rows;
+  const [record]=await stored();
+  assert.equal(record.receipt.accepted,true);assert.equal(record.receipt.requestId,receiptKey);
+  assert.equal(await reserve(b),110n);assert.equal(await cash(b),treasury);
+  const copies=await Promise.all([retry(),retry()]);
+  assert.deepEqual(copies,[record.receipt,record.receipt]);assert.equal((await stored()).length,1);
   assert.equal(await reserve(a),100n);assert.equal(await cash(a),250n);
-  assert.equal(await reserve(b),110n);
+  assert.equal(await reserve(b),110n);assert.equal(await cash(b),treasury);
+  console.log('PASS dropped bid response: upstream committed 110, client disconnected before headers; two retries, one receipt, reserve 110, treasury unchanged');
   const stale=await confirm(initial,409);
   assert.equal(stale.error.code,'BID_PREVIEW_CHANGED');
   assert.equal(stale.preview.free,'149');
@@ -87,7 +116,9 @@ export async function checkBids({db,request,company,invite}) {
   };
   const lower=await prepared(c,l.id,111),higher=await prepared(c,l.id,125);
   assert.equal(lower.quote.market.minimum,'111');
-  await offer(b,l.id,115);assert.equal(await reserve(b),115n);
+  if(process.env.WAVE1_BROWSER_DRIVER) await checkBrowserRetry(origin,b.token,l.id,'115');
+  else await offer(b,l.id,115);
+  assert.equal(await reserve(b),115n);
   const moved=await lower.submit(409);
   assert.deepEqual([moved.error.code,moved.market.minimum,moved.market.price,moved.market.leader],['BID_RANGE','116','115',b.id]);
   const valid=await higher.submit(409);
@@ -97,6 +128,12 @@ export async function checkBids({db,request,company,invite}) {
   const revised=await prepared(c,l.id,116);
   assert.equal(revised.quote.market.minimum,'116');assert.equal(await reserve(c),0n);
   await revised.submit(200);assert.equal(await reserve(c),116n);assert.equal(await reserve(b),0n);
+  assert.deepEqual(await retry(),record.receipt);assert.equal(await reserve(b),0n);
+  assert.equal(await reserve(c),116n);assert.equal(await cash(b),treasury);
+  const conflict=await request('/wave1/bids',{...original,amount:'111'},b.token,409);
+  assert.equal(conflict.error.code,'REPLAY_CONFLICT');assert.equal((await stored()).length,1);
+  console.log('PASS lost receipt after outbid: original 110 accepted, reserve zero, competing 116 preserved');
+
   console.log('PASS same lot repriced: 111 -> minimum 116 after leader 115; legal 125 needs fresh review; only confirmed 116 reserved');
 
   const race=await Promise.all([offer(c,l.id,120,[200,409]),offer(b,l.id,120,[200,409])]);
@@ -125,6 +162,10 @@ export async function checkBids({db,request,company,invite}) {
   assert.deepEqual([deal.status,deal.leader,deal.price,deal.debt_status,Number(deal.debt_due)-Number(deal.transferred_ms)],['sold',b.id,'160','pending',H]);
   assert.equal(await reserve(b),0n);assert.equal(await reserve(a),101n);
   assert.equal(await cash(b),buyerCash-160n);assert.equal(await cash(seller),sellerCash+160n);
+  assert.deepEqual(await retry(),record.receipt);
+  assert.equal(await reserve(b),0n);assert.equal(await cash(b),buyerCash-160n);
+  assert.equal((await stored()).length,1);
+  console.log('PASS lost receipt after close: original bid 110 confirmed, final price 160 unchanged, reserve zero');
   const pending=await offer(b,other.id,102,200,randomUUID(),'bid-preview');
   assert.deepEqual(pending.forecast.flatMap(p=>p.debts.map(d=>[d.id,d.source,d.status])),[
     [l.id,'won','paid'],[other.id,'proposed','paid']]);
@@ -175,4 +216,36 @@ export async function checkBids({db,request,company,invite}) {
   assert.equal(await reserve(b),0n);assert.equal(await reserve(c),BigInt(terms.max_bid));
   console.log('PASS same lot ceiling: price '+terms.max_bid+', no higher bid, no new reserve');
   console.log('PASS AU sale and inherited debt: 3 server IDs, 7 data with full buyer warehouse, 160 to seller, 10 due at +1h once; overdue buyer retains debt');
+}
+
+async function checkBrowserRetry(origin,token,lot,amount) {
+  const {createRequire}=await import('node:module');
+  const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
+  const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
+  try {
+    const page=await browser.newPage();
+    page.setDefaultTimeout(10000);
+    await page.addInitScript(token=>{localStorage.setItem('hvdToken',token);sessionStorage.setItem('hvdTab','corporation');},token);
+    const commands=[];
+    await page.route('**/api/v1/wave1/bids',async route=>{
+      const command=route.request().postDataJSON();
+      if(command.action!=='bid') return route.continue();
+      commands.push(command);
+      if(commands.length>1) return route.continue();
+      const committed=await route.fetch();
+      assert.equal(committed.status(),200);
+      await route.abort('connectionreset');
+    });
+    await page.goto(origin);
+    page.once('dialog',dialog=>dialog.accept(amount));
+    await page.locator('[data-action="wave-bid"][data-id="'+lot+'"]').click();
+    await page.getByRole('button',{name:'Сделать ставку',exact:true}).click();
+    const retry=page.getByRole('button',{name:'Повторить отправку',exact:true});
+    await retry.waitFor();
+    await page.reload();await retry.click();
+    await page.locator('#notice').getByText(new RegExp('Ставка '+amount+' кр.*принята')).waitFor();
+    assert.equal(commands.length,2);assert.deepEqual(commands[0],commands[1]);
+    assert.equal(await retry.count(),0);
+    console.log('PASS browser reload: response cut after acceptance; same confirmed payload, receipt visible and retry cleared');
+  } finally {await browser.close();}
 }

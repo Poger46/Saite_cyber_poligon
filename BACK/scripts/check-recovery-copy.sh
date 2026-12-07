@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_62aca643941e
+  test "$base" = /opt/cyber-mvp/releases/recovery_d1bd361c1185
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -60,7 +60,7 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -18
   exit 1
 }
-for check in 'same lot repriced' 'same lot sold' 'no-bid result' 'same lot ceiling'; do
+for check in 'dropped bid response' 'lost receipt after close' 'lost receipt after outbid' 'same lot repriced' 'same lot sold' 'no-bid result' 'same lot ceiling'; do
   grep -q "^PASS $check:" "$state/acceptance.log"
 done
 grep -q '^PASS reconfirm outbid:' "$state/acceptance.log"
