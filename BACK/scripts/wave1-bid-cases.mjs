@@ -45,7 +45,47 @@ export async function checkBids({db,request,company,invite,origin,dropBidBeforeD
   await jump(Number(l.opened_ms)+2*H);
   const other=await sell(seller2,4);
   await offer(seller,l.id,100,409);
-  await offer(a,other.id,100);
+  // First accepted offer on the lot. There is no preceding winning bid or reserve to release.
+  const snapshot=async()=>one(`SELECT c.credits,w.reserved_credits,l.leader,l.price,
+    (SELECT count(*)::int FROM wave1_bids WHERE lot=l.id) AS bids
+    FROM corporations c JOIN wave1_companies w ON w.corporation_id=c.id
+    CROSS JOIN wave1_auction_lots l WHERE c.id=$1 AND l.id=$2`,[a.id,other.id]);
+  const before=await snapshot();
+  assert.deepEqual([before.credits,before.reserved_credits,before.leader,before.price,before.bids],['250','0',null,'0',0]);
+  const job={origin,token:a.token,lot:other.id,amount:'100'};
+  let result;
+  if(process.env.WAVE1_TWO_TAB_BRIDGE==='1') {
+    // The deploy helper routes this one control line over SSH outside the acceptance log.
+    const {createInterface}=await import('node:readline/promises');
+    const control=createInterface({input:process.stdin,terminal:false});
+    try {
+      const answer=control.question('',{signal:AbortSignal.timeout(90000)});
+      console.log('QA_TWO_TABS '+JSON.stringify(job));
+      result=JSON.parse(await answer);
+    } finally {control.close();}
+  } else if(process.env.WAVE1_BROWSER_DRIVER) {
+    const {twoTabRetry}=await import('./wave1-two-tabs.mjs');
+    result=await twoTabRetry(job);
+  } else {
+    const input={requestId:randomUUID(),amount:'100',lotId:other.id,companyId:a.id};
+    const quote=await request('/wave1/bids',{...input,action:'bid-preview'},a.token);
+    const command={...input,action:'bid',forecastToken:quote.forecastToken};
+    await dropBidBeforeDelivery(a.id,command);
+    const [first,second]=await Promise.all([1,2].map(()=>request('/wave1/bids',command,a.token)));
+    assert.deepEqual(first,second);
+    result=first;
+  }
+  const after=await snapshot();
+  assert.deepEqual([after.credits,after.reserved_credits,after.leader,after.price,after.bids],['250','100',a.id,'100',1]);
+  const saved=(await one('SELECT receipt FROM wave1_bids WHERE company=$1 AND lot=$2 AND request_id=$3',
+    [a.id,other.id,result.requestId])).receipt;
+  assert.equal(saved.accepted,true);
+  assert.deepEqual([saved.amount,saved.free,saved.now],[result.amount,result.free,result.now]);
+  assert.equal(saved.free,'150');
+  console.log('PASS concurrent first acceptance: one bid, one reserve 0 -> 100, treasury 250, free 150, matching receipt');
+  if(process.env.WAVE1_TWO_TAB_BRIDGE==='1' || process.env.WAVE1_BROWSER_DRIVER)
+    console.log('PASS two browser tabs: initial request dropped before delivery, unchanged forecast, simultaneous identical retries, two matching receipts');
+
   await offer(a,l.id,100);
   assert.equal(await reserve(a),200n);
   // A stopped GPU has earned one full fee. Its final invoice falls between two confirmations.

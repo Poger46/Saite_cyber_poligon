@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_f382176e6217
+  test "$base" = /opt/cyber-mvp/releases/recovery_6f9a60660898
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -52,7 +52,14 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
-runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --bids-copy >>"$state/acceptance.log" 2>&1 || {
+if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
+runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --bids-copy 2>>"$state/acceptance.log" |
+  while IFS= read -r line; do
+    case "$line" in
+      'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
+      *) printf '%s\n' "$line" >>"$state/acceptance.log" ;;
+    esac
+  done || {
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
@@ -70,6 +77,8 @@ grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
 if [[ "$mode" == publish ]]; then
+  grep -q '^PASS two browser tabs:' "$state/acceptance.log"
+  grep -q '^PASS concurrent first acceptance:' "$state/acceptance.log"
   grep -q '^PASS AU sale and inherited debt:' "$state/acceptance.log"
   grep -q '^PASS AU outbid and concurrent bids:' "$state/acceptance.log"
   grep -q '^PASS AT-78 COMPLETE:' "$state/acceptance.log"

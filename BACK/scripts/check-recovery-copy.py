@@ -3,11 +3,56 @@ import argparse
 import getpass
 import hashlib
 import io
+import json
+import os
+import socketserver
+import subprocess
+import threading
+from urllib.parse import urlparse
 from pathlib import Path
 import secrets
 import tarfile
 
 import paramiko
+
+
+def run_two_tabs(transport, back, job):
+    # Expose only this disposable game listener, only on the controller's loopback.
+    target = urlparse(job["origin"])
+    if target.scheme != "http" or target.hostname != "127.0.0.1" or not target.port or target.port < 1024:
+        raise ValueError("Invalid QA loopback address")
+
+    class Forward(socketserver.BaseRequestHandler):
+        def handle(self):
+            with transport.open_channel("direct-tcpip", ("127.0.0.1", target.port), self.client_address) as remote:
+                def upload():
+                    try:
+                        while chunk := self.request.recv(65536):
+                            remote.sendall(chunk)
+                    except (EOFError, OSError):
+                        pass
+                    finally:
+                        remote.shutdown_write()
+
+                threading.Thread(target=upload, daemon=True).start()
+                try:
+                    while chunk := remote.recv(65536):
+                        self.request.sendall(chunk)
+                except (EOFError, OSError):
+                    pass
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Forward) as proxy:
+        proxy.daemon_threads = True
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        try:
+            job["origin"] = f"http://127.0.0.1:{proxy.server_address[1]}"
+            run = subprocess.run(["node", str(back / "scripts/wave1-two-tabs.mjs")],
+                                 input=json.dumps(job), capture_output=True, encoding='utf-8', errors='replace', timeout=85)
+            if run.returncode:
+                raise RuntimeError(run.stderr.replace(job["token"], "[redacted]")[-2500:])
+            return json.loads(run.stdout)
+        finally:
+            proxy.shutdown()
 
 
 def main():
@@ -18,9 +63,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--cascade-only", action="store_true", help="Test simultaneous wins against the installed release on an isolated database copy")
     mode.add_argument("--publish-if-passed", action="store_true", help="Switch the game service only after the restored-copy acceptance passes")
+    parser.add_argument("--two-tabs", action="store_true", help="Drive the QA copy through SSH with two local Playwright tabs")
     args = parser.parse_args()
+    if args.two_tabs and (args.cascade_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
+        parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
     back = Path(__file__).resolve().parents[1]
-    files = ["scripts/wave1-recovery-cases.mjs", "scripts/wave1-bid-cases.mjs", "scripts/wave1-smoke.mjs"]
+    files = ["scripts/wave1-bid-cases.mjs", "scripts/wave1-two-tabs.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     artifacts["public/bid-warning.mjs"] = back.parent / "FRONT/bid-warning.mjs"
@@ -51,12 +99,21 @@ def main():
                         f.write(blob)
                     uploaded.append(path)
                     checks.append("echo '" + hashlib.sha256(blob).hexdigest() + "  " + path + "' | sha256sum --quiet -c -")
-                command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag + " " + operation])
+                command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag + " " + operation + (" two-tabs" if args.two_tabs else "")])
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()
-                stdin.channel.shutdown_write()
-                print(stdout.read().decode(errors="replace"), end="")
+                if not args.two_tabs:
+                    stdin.channel.shutdown_write()
+                for raw in stdout.channel.makefile("rb"):
+                    line = raw.decode(errors="replace")
+                    if line.startswith("QA_TWO_TABS ") and args.two_tabs:
+                        result = run_two_tabs(ssh.get_transport(), back, json.loads(line[len("QA_TWO_TABS "):]))
+                        stdin.write(json.dumps(result) + "\n")
+                        stdin.flush()
+                        stdin.channel.shutdown_write()
+                    else:
+                        print(line, end="", flush=True)
                 errors = stderr.read().decode(errors="replace")
                 if errors:
                     print(errors.replace(password, "[redacted]"))
