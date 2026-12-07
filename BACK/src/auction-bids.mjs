@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {hour,invoice,nextInvoice} from './recovery.mjs';
+import {hour} from './recovery.mjs';
+import {forecastBidDebts} from './bid-forecast.mjs';
 import {withdraw,depositCorporate} from './storage-lots.mjs';
 
 export async function auctionEntry(c,company,lot,kind,amount,balance,at) {
@@ -26,19 +27,14 @@ export async function bid(c,row,meters,now,actor,cmd,fail) {
   const delta=proposed-(lot.leader===company?BigInt(lot.price):0n);
   const free=BigInt(row.credits)-BigInt(row.reserved_credits)-delta;
   if(free<0n) fail(409,'BID_FUNDS','Свободных кредитов недостаточно для ставки');
-  const liabilities=(await c.query(`SELECT id,assumed_debt,coalesce(debt_due,closes_ms+3600000) AS due
-    FROM wave1_auction_lots WHERE id<>$2 AND leader=$1 AND (status='open' OR debt_status='pending')
-    ORDER BY due,id`,[company,lotId])).rows;
-  liabilities.push({id:lotId,assumed_debt:lot.assumed_debt,due:Number(lot.closes_ms)+hour});
-  const checkpoints=[...new Set([now+hour,...liabilities.map(l=>Number(l.due))])].sort((a,b)=>a-b);
-  const schedule=meters.map(m=>({...m}));let rest=free-BigInt(row.debt);
-  const forecast=checkpoints.map(at=>{
-    for(let t=nextInvoice(schedule);t<=at;t=nextInvoice(schedule))
-      for(const m of schedule.filter(m=>m.due===t&&(m.since!==null||m.accrued>=hour))) rest-=BigInt(invoice(m,t));
-    for(const l of liabilities) if(Number(l.due)===at) rest-=BigInt(l.assumed_debt);
-    return {at,balance:String(rest),lots:liabilities.filter(l=>Number(l.due)===at).map(l=>l.id)};
-  });
-  const result={lotId,amount,free:String(free),forecast};
+  const liabilities=(await c.query(`SELECT l.id,c.name AS seller,l.assumed_debt,
+    coalesce(l.debt_due,l.closes_ms+3600000) AS due,
+    CASE WHEN l.id=$2 THEN 'proposed' WHEN l.debt_status='pending' THEN 'won' ELSE 'leading' END AS source
+    FROM wave1_auction_lots l JOIN corporations c ON c.id=l.corporation_id
+    WHERE l.id=$2 OR (l.leader=$1 AND (l.status='open' OR l.debt_status='pending'))
+    ORDER BY due,l.id`,[company,lotId])).rows;
+  const forecast=forecastBidDebts(row,meters,now,free,liabilities);
+  const result={lotId,amount,free:String(free),now,existingCase:row.auction_case,existingDebt:String(row.debt),forecast};
   if(cmd.action==='bid-preview') return result;
   if(lot.leader&&lot.leader!==company) {
     const released=await c.query('UPDATE wave1_companies SET reserved_credits=reserved_credits-$2 WHERE corporation_id=$1 AND reserved_credits>=$2',[lot.leader,lot.price]);

@@ -1,3 +1,4 @@
+import {confirmBid} from './bid-warning.mjs';
 import { formatCredits } from "./credits.mjs";
 import { hackPayout, splitHackCredits } from "./hack-payout.mjs";
 import { createRefreshQueue, patchIncident, clientUUID, mergeProfile } from "./live-sync.mjs";
@@ -522,9 +523,7 @@ async function action(name, element) {
       if(!amount) return;
       const input={requestId:clientUUID(),lotId:id,amount};
       const forecast=await api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,action:'bid-preview'})});
-      const timeline=forecast.forecast.map(p=>'Через '+Math.max(0,Math.round((p.at-state.wave.recovery.now)/60000))+' игровых мин.: '+p.balance+' кр.');
-      if(!window.confirm(['Ставка '+amount+' кр. После резерва свободно '+forecast.free+' кр.',
-        'При победе во всех текущих торгах, с учётом счетов и без будущих доходов:',...timeline].join('\n'))) return;
+      if(!await confirmBid(forecast)) return;
       await api('/wave1/bids',{method:'POST',body:JSON.stringify({...input,action:'bid'})});
     }
     if(['wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
@@ -610,7 +609,7 @@ document.addEventListener("change", event => {
 $("#refresh").onclick = () => { return refresh(); }; $("#logout").onclick = logout;
 $("#cliForm").onsubmit=(event)=>{event.preventDefault();const input=$("#cliInput");const value=input.value;input.value="";runCli(value);};
 $("#cliInput").onkeydown=(event)=>{if(event.key==="ArrowUp"){event.preventDefault();cliHistoryIndex=Math.max(0,cliHistoryIndex-1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="ArrowDown"){event.preventDefault();cliHistoryIndex=Math.min(cliHistory.length,cliHistoryIndex+1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="Tab"){event.preventDefault();const commands=["help","whoami","status","corporation","nodes","incidents","focus","ls","cd","pwd","cat","connect","respond","block","buy_server","upgrade","watchlist","clear","exit"];const match=commands.find((item)=>item.startsWith(event.target.value.toLowerCase()));if(match)event.target.value=match;}};
-function logout() { $("#payrollDialog").close(); dirtyControls.clear(); mapSignature=""; mapSelected=null; mapQuery=""; mapKind="all"; $("#accountRecovery").hidden=true; $("#accountRecovery").replaceChildren(); if (token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}); token = ""; state = null; eventRevision++; localStorage.removeItem("hvdToken"); events?.close(); $("#app").hidden = true; $("#login").hidden = false; $("#connection").textContent = "Не подключено"; }
+function logout() { document.querySelector("#bidWarning")?.close(); $("#payrollDialog").close(); dirtyControls.clear(); mapSignature=""; mapSelected=null; mapQuery=""; mapKind="all"; $("#accountRecovery").hidden=true; $("#accountRecovery").replaceChildren(); if (token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}); token = ""; state = null; eventRevision++; localStorage.removeItem("hvdToken"); events?.close(); $("#app").hidden = true; $("#login").hidden = false; $("#connection").textContent = "Не подключено"; }
 async function connectEvents() {
   events?.close();
   try {

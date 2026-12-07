@@ -52,11 +52,19 @@ export async function checkCascade({db,request,company,invite}) {
   await db.query('UPDATE wave1_meter SET running_since=NULL,accrued=0 WHERE corporation_id=$1',[next.id]);
   await db.query('UPDATE wave1_companies SET online=false WHERE corporation_id=$1',[next.id]);
   const sellerCash=await Promise.all(sellers.map(cash));
-  await bid(first,ids[0],100);await bid(first,ids[1],100);
-  const projection=await bid(first,ids[2],100,'bid-preview');
+  const ordered=[...ids].sort();
+  await bid(first,ordered[2],100);await bid(first,ordered[1],100);
+  const projection=await bid(first,ordered[0],100,'bid-preview');
   assert.equal(projection.free,'263');
   assert.equal(projection.forecast.find(p=>p.at===due).balance,'-17');
-  await bid(first,ids[2],100);
+  const warning=projection.forecast.find(p=>p.at===due);
+  assert.deepEqual(warning.debts.map(d=>[d.id,d.amount,d.source,d.availableAfter]),[
+    [ordered[0],'10','proposed','3'],[ordered[1],'10','leading','3'],[ordered[2],'10','leading','3']]);
+  assert.ok(warning.debts.every(d=>d.seller.startsWith('Cascade ')));
+  assert.deepEqual(projection.forecast.filter(p=>p.opensCase).map(p=>p.caseDebt),['20']);
+  assert.equal(projection.forecast.find(p=>p.at===projection.now+H).caseDebt,'0');
+  assert.equal((await first.me()).reservedCredits,'200');
+  await bid(first,ordered[0],100);
   assert.equal((await first.me()).reservedCredits,'300');
   await jump(close+50);
   await Promise.all([first.me(),...sellers.map(s=>s.me())]);
@@ -77,6 +85,9 @@ export async function checkCascade({db,request,company,invite}) {
   assert.ok(failed.auction.caseId);assert.equal(failed.auction.caseId,again.auction.caseId);
   assert.equal(failed.recovery.nodes.filter(n=>n.on).length,0);
   assert.deepEqual((await snapshot(ids)).map(l=>l.debt_status),['paid','overdue','overdue']);
+  assert.deepEqual(warning.debts.map(d=>[d.id,d.status]),(await snapshot(ids)).map(l=>[l.id,l.debt_status]));
+  assert.equal(warning.available,failed.credits);assert.equal(warning.caseDebt,String(failed.debt));
+  console.log('PASS bid warning vs settlement: 3 x 10, by lot ID; 1 paid, 2 overdue; cash 3, case 20, net -17');
   const initialJournal=await journal(ids);
   assert.deepEqual(initialJournal.map(x=>[x.type,x.n,x.total]),[
     ['LOT_DEBT_OVERDUE',2,0],['LOT_DEBT_PAYMENT',1,-10],['LOT_PROCEEDS',3,300],['LOT_PURCHASE',3,-300]]);
@@ -85,6 +96,8 @@ export async function checkCascade({db,request,company,invite}) {
   const resale=await lot((await act(first,'publish',{caseId:failed.auction.caseId})).lotId);
   assert.deepEqual([resale.debt_at_open,resale.assumed_debt,resale.assets.length],[String(20),String(25),11]);
   assert.equal(resale.assets.reduce((sum,n)=>sum+n.stored,0),120);
+  const nextWarning=(await bid(next,resale.id,150,'bid-preview')).forecast.at(-1);
+  assert.deepEqual([nextWarning.available,nextWarning.caseDebt,nextWarning.opensCase,nextWarning.debts[0].status],['5','25',true,'overdue']);
   await bid(next,resale.id,150);
   await jump(Number(resale.closes_ms)+50);await Promise.all([first.me(),next.me()]);
   assert.equal(await cash(first),153);assert.equal((await first.me()).debt,0);
@@ -103,6 +116,8 @@ export async function checkCascade({db,request,company,invite}) {
   assert.equal(last.assumed_debt,'25');assert.equal(last.assets.length,13);
   assert.equal(last.assets.reduce((sum,n)=>sum+n.stored,0),160);
   const finalCash=await cash(final);
+  const finalWarning=(await bid(final,last.id,60,'bid-preview')).forecast.at(-1);
+  assert.deepEqual([finalWarning.available,finalWarning.caseDebt,finalWarning.opensCase,finalWarning.debts[0].status],[String(finalCash-85),'0',false,'paid']);
   await bid(final,last.id,60);await jump(Number(last.closes_ms)+50);
   await Promise.all([next.me(),final.me()]);
   assert.equal(await cash(final),finalCash-60);assert.equal(await cash(next),65);

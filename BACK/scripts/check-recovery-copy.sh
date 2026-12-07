@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_836c91258d46
+  test "$base" = /opt/cyber-mvp/releases/recovery_8accb8a0eb1d
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -56,6 +56,11 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
+runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --cascade-copy >>"$state/acceptance.log" 2>&1 || {
+  grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -18
+  exit 1
+}
+grep -q '^PASS bid warning vs settlement:' "$state/acceptance.log"
 grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
@@ -85,9 +90,6 @@ if [[ "$mode" == publish ]]; then
   systemctl stop cyber-mvp
   runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
   pg_restore -l "$state/pre-switch.dump" > /dev/null
-  for migration in 016_auction_bids.sql; do
-    runuser -u cyber-mvp -- psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$release/sql/$migration" > "$state/$migration.log"
-  done
   ln -s "$release" "$root/$tag.next"
   mv -fT "$root/$tag.next" "$root/current"
   systemctl start cyber-mvp
@@ -95,6 +97,8 @@ if [[ "$mode" == publish ]]; then
   curl -fsS http://127.0.0.1:8080/api/v1/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["wave1"]'
   curl -fsS http://127.0.0.1:8080/app.js -o "$state/served-app.js"
   cmp "$state/served-app.js" "$release/public/app.js"
+  curl -fsS http://127.0.0.1:8080/bid-warning.mjs -o "$state/served-warning.mjs"
+  cmp "$state/served-warning.mjs" "$release/public/bid-warning.mjs"
   systemctl is-active --quiet cyber-mvp
   trap - ERR
   printf '%s\n' "PUBLISHED: $release" "BACKUP: $state/pre-switch.dump"

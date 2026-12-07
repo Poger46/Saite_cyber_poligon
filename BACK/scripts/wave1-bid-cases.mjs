@@ -66,6 +66,11 @@ export async function checkBids({db,request,company,invite}) {
   assert.deepEqual([deal.status,deal.leader,deal.price,deal.debt_status,Number(deal.debt_due)-Number(deal.transferred_ms)],['sold',b.id,'160','pending',H]);
   assert.equal(await reserve(b),0n);assert.equal(await reserve(a),100n);
   assert.equal(await cash(b),buyerCash-160n);assert.equal(await cash(seller),sellerCash+160n);
+  const pending=await offer(b,other.id,101,200,randomUUID(),'bid-preview');
+  assert.deepEqual(pending.forecast.flatMap(p=>p.debts.map(d=>[d.id,d.source,d.status])),[
+    [l.id,'won','paid'],[other.id,'proposed','paid']]);
+  assert.equal(pending.forecast.find(p=>p.debts.some(d=>d.id===l.id)).at,Number(deal.debt_due));
+  assert.equal(await reserve(b),0n);
   await offer(c,l.id,161,409);
   const assets=await db.query(`SELECT n.id,n.corporation_id,n.parent_node_id,m.units,m.running_since,m.accrued
     FROM nodes n JOIN wave1_meter m ON n.id=m.node_id WHERE n.id=ANY($1)`,[l.assets.map(n=>n.id)]);

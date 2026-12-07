@@ -1,0 +1,63 @@
+const hour = 3600000;
+const sources = {proposed:'ваша ставка', leading:'ведущая ставка', won:'уже выигран'};
+const nodes = {gpu:'GPU', support:'сервер поддержки', storage:'хранилище'};
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+export function confirmBid(preview) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'bidWarning';
+  dialog.className = 'card';
+  dialog.setAttribute('aria-labelledby', 'bidWarningTitle');
+  dialog.style.cssText = 'color:inherit;width:min(600px,94vw);max-height:88vh;overflow:auto';
+  const title = element('h2', 'Подтвердить ставку ' + preview.amount + ' кр.?');
+  title.id = 'bidWarningTitle';
+  const last = preview.forecast.at(-1);
+  const opening = preview.forecast.find(p => p.opensCase);
+  const after = at => 'через ' + Math.ceil((at-preview.now)/60000) + ' игровых мин.';
+  dialog.append(title, element('p', 'После резерва свободно ' + preview.free + ' кр.'));
+  const caseText = preview.existingCase
+    ? 'У компании уже открыто дело на ' + preview.existingDebt + ' кр.'
+    : opening ? 'Откроется дело на ' + opening.caseDebt + ' кр. ' + after(opening.at)
+              : 'Дело о банкротстве не откроется.';
+  dialog.append(element('strong', caseText));
+  if ((preview.existingCase || opening) && last.caseDebt !== (opening?.caseDebt ?? preview.existingDebt)) {
+    dialog.append(element('p', 'К концу прогноза долг по делу составит ' + last.caseDebt + ' кр.'));
+  }
+  dialog.append(element('p', 'Расчёт предполагает победу по всем ведущим ставкам, текущие счета за содержание и отсутствие будущих доходов, ручных расходов и погашений. Долг лота списывается через игровой час после передачи серверов.'));
+  for (const point of preview.forecast) {
+    const heading = point.at === preview.now + hour ? 'Через час после ставки' : 'Платежи ' + after(point.at);
+    dialog.append(element('h3', heading));
+    if (point.debts.length || point.missedBills.length) {
+      const list = document.createElement('ul');
+      for (const debt of point.debts) {
+        const status = debt.status === 'paid' ? 'будет оплачен' : 'уйдёт в просрочку';
+        list.append(element('li', debt.seller + ' · лот ' + debt.id.slice(0,8) + ' (' + sources[debt.source] + ') — ' + debt.amount + ' кр., ' + status));
+      }
+      for (const bill of point.missedBills) {
+        list.append(element('li', 'Содержание · ' + nodes[bill.kind] + ' ' + bill.node.slice(0,8) + ' — ' + bill.amount + ' кр. в просрочке'));
+      }
+      dialog.append(list);
+    } else dialog.append(element('p', 'В этот момент платежей по лотам нет.'));
+    dialog.append(element('p', 'Свободно после списаний ' + point.available + ' кр. · Долг по делу ' + point.caseDebt + ' кр.'));
+  }
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const cancel = element('button', 'Отмена'), submit = element('button', 'Сделать ставку');
+  cancel.value = 'cancel'; cancel.className = 'ghost'; cancel.autofocus = true;
+  submit.value = 'bid';
+  form.append(cancel, submit);
+  dialog.append(form);
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue === 'bid');
+    }, {once:true});
+    dialog.showModal();
+  });
+}
