@@ -1,4 +1,3 @@
-import {personalHoldings,disposePersonal} from './personal-holdings.mjs';
 import {waveEnabled, createCompany, issueInvitation, admit, settle,buySupport} from './wave1.mjs';
 import { activePayroll, awardComponents, payServerWork } from "./payroll.mjs";
 import { walletValue } from "../../FRONT/credits.mjs";
@@ -327,8 +326,7 @@ async function state(player, compact = false) {
     corpId&&["OWNER","OFFICER"].includes(m?.role)?pool.query("SELECT r.*,p.display_name FROM approval_requests r JOIN players p ON p.id=r.player_id WHERE r.corporation_id=$1 AND r.status='PENDING_CORPORATE' ORDER BY r.created_at",[corpId]):{rows:[]},
     corpId?pool.query("SELECT q.*,p.display_name,n.name target_node_name FROM corporation_proposals q JOIN players p ON p.id=q.proposed_by_player_id LEFT JOIN nodes n ON n.id=q.target_node_id WHERE q.corporation_id=$1 ORDER BY q.created_at DESC LIMIT 50",[corpId]):{rows:[]}
   ]);
-  const holdings=waveEnabled ? await personalHoldings(pool,player.id) : undefined;
-  return {personalHoldings:holdings, ...(wave ? {wave} : {}), player: { id: player.id, displayName: player.display_name, experience: player.experience, personalCredits: walletValue(player.personal_credits || 0), cyberCapacity: player.cyber_capacity, specialization: player.specialization }, corporation: m ? { id: corpId, membershipId:m.id, name: m.corporation_name, role: m.role, credits: walletValue(m.credits), level: m.level, memberLimit: m.member_limit, serverSlotLimit: m.server_slot_limit, members: members.rows, transactions: transactions.rows, approvalRequests:corporateRequests.rows,proposals:proposals.rows } : null, nodes: nodes.rows, incidents: incidents.rows, rewards: rewards.rows, invitations: invites.rows, watchlist: watchlist.rows, resources: resources.rows, items: items.rows, approvalRequests: requests.rows, corporateAssignments:assignments.rows, itemCatalog: ITEM_CATALOG, gameSession, serverTime: new Date().toISOString() };
+  return {...(wave ? {wave} : {}), player: { id: player.id, displayName: player.display_name, experience: player.experience, personalCredits: walletValue(player.personal_credits || 0), cyberCapacity: player.cyber_capacity, specialization: player.specialization }, corporation: m ? { id: corpId, membershipId:m.id, name: m.corporation_name, role: m.role, credits: walletValue(m.credits), level: m.level, memberLimit: m.member_limit, serverSlotLimit: m.server_slot_limit, members: members.rows, transactions: transactions.rows, approvalRequests:corporateRequests.rows,proposals:proposals.rows } : null, nodes: nodes.rows, incidents: incidents.rows, rewards: rewards.rows, invitations: invites.rows, watchlist: watchlist.rows, resources: resources.rows, items: items.rows, approvalRequests: requests.rows, corporateAssignments:assignments.rows, itemCatalog: ITEM_CATALOG, gameSession, serverTime: new Date().toISOString() };
 }
 
 async function revealGatewaySegment(client, incident) {
@@ -560,8 +558,7 @@ async function api(req, res, url) {
 
   const player = await playerAuth(req);
   if(waveEnabled && method==='POST' && path==='/api/v1/wave1/personal-data') {
-    const data=await body(req);
-    return json(res,200,await tx(c=>disposePersonal(c,player.id,uuid(data.storageId,'storageId'),data.operation,data.units,uuid(data.requestId,'requestId'),fail)));
+    fail(410,'PERSONAL_DATA_RETIRED','Игровые данные принадлежат компании');
   }
   if(waveEnabled && path==='/api/v1/wave1/support' && method==='POST') {
     const data=await body(req), key=uuid(data.requestId,'requestId');
@@ -591,6 +588,8 @@ async function api(req, res, url) {
   const payrollRoute = path.match(/^\/api\/v1\/corporations\/members\/([^/]+)\/payroll$/);
   if (payrollRoute && method === "PATCH") {
     const targetId = uuid(payrollRoute[1], "playerId"), data = await body(req);
+    if(waveEnabled && data.hack_data_pct!==undefined && data.hack_data_pct!==0)
+      fail(400,'COMPANY_DATA_ONLY','Все данные поступают компании');
     const corpId = await tx(async c => {
       const actor = await managementMembership(c,player.id);
       if (!actor || !(actor.role === "OWNER" || actor.accountant)) fail(403,"FORBIDDEN","Нужны полномочия директора или бухгалтера");
@@ -670,15 +669,8 @@ async function api(req, res, url) {
       if(!m) fail(404,"MEMBERSHIP_NOT_FOUND","Игрок не состоит в корпорации");
       if(quoted && memberId!==m.id) fail(409,'MEMBERSHIP_CHANGED','Членство изменилось. Откройте окно выхода заново.');
       if(m.role==="OWNER"&&!waveEnabled) fail(409,"OWNER_TRANSFER_REQUIRED","Сначала передайте роль OWNER");
-      let sale=null;
-      if(choice!=='keep') {
-        const stocks=await personalHoldings(c,player.id);
-        const stock=stocks.find(h=>h.corporation_id===m.corporation_id);
-        if(stock?.units!==data.units) fail(409,'STOCK_CHANGED','Количество данных изменилось. Откройте окно выхода заново.');
-        sale=await disposePersonal(c,player.id,stock.storage_id,choice,data.units,randomUUID(),fail,m.corporation_id);
-        if(choice==='company_sale') await economyEntry(c,m.corporation_id,player.id,'PERSONAL_DATA_BUYBACK',-sale.credits,
-          stock.storage_id,'buyback:'+m.id,{units:sale.units});
-      }
+      if(choice!=='keep') fail(409,'PERSONAL_DATA_RETIRED','Данные остаются у компании. Обновите страницу для выхода.');
+      const sale=null;
       await c.query("UPDATE corporation_memberships SET status='LEFT',left_at=now() WHERE id=$1",[m.id]);
       await cancelMemberTraining(c,m,'Участник вышел. Резерв освобождён.');
       await audit(c,player.id,"CORPORATION_LEFT","corporation",m.corporation_id,{choice,sale});

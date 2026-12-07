@@ -323,66 +323,11 @@ function render() {
   renderMap();
   $("#rewards").innerHTML = state.rewards.length ? state.rewards.map((reward) => `<div class="item"><div class="row"><b>${esc(reward.type)}</b><span class="tag">${esc(reward.status)}</span></div><p>+${Number(reward.metadata?.personalCredits ?? Math.round(reward.credits * 0.2))} лично · +${reward.credits} в казну · +${reward.experience} опыта</p>${Object.entries(reward.metadata?.resourceDistribution || {}).map(([code,amount])=>`<small>${esc(code)} · лично ${Number(amount.personal)}, компании ${Number(amount.treasury)}</small>`).join("")}${reward.metadata?.loot?.description ? `<small>${esc(reward.metadata.loot.description)}</small>` : ""}${reward.metadata?.intel && Object.keys(reward.metadata.intel).length ? `<small>Разведданные: ${esc(JSON.stringify(reward.metadata.intel))}</small>` : ""}</div>`).join("") : "<p class='muted'>Наград пока нет.</p>";
   const cliNode=$("#cliNode");if(cliNode){const selected=cliNode.value;cliNode.innerHTML=state.nodes.map((node)=>`<option value="${node.id}">${esc(node.name)}</option>`).join("");if(state.nodes.some((node)=>node.id===selected))cliNode.value=selected;}renderDevelopment();addRechargeControls();if($("#specialization"))$("#specialization").value=state.player.specialization||"BALANCED";
-  renderPersonalHoldings();
   renderTraining();
   switchTab(activeTab);
   restoreDrafts(document, drafts); syncPendingActions();
 }
 
-const holdingRequests=new Map();
-async function leaveWithPersonalData() {
-  const {corporation,personalHoldings,wave}=await api("/me");
-  if(!corporation) { await refresh(); return; }
-  const stock=personalHoldings.find(h=>h.corporation_id===corporation.id);
-  const units=stock?.units || 0, credits=units*(stock?.unitPrice || 0);
-  const dialog=document.createElement("dialog");
-  dialog.className="card";
-  dialog.setAttribute("aria-labelledby","departureTitle");
-  dialog.innerHTML=`<h2 id="departureTitle">Выйти из компании «${esc(corporation.name)}»?</h2>
-    <p>${units?`В её хранилище у вас ${units} ед. личных данных. Продажа всех данных принесёт ${credits} кредитов и займёт 1 действие.`:"В хранилище компании у вас нет личных данных."}</p>
-    <form method="dialog" class="auth-form">
-      ${units?`<button value="company_sale">Продать компании за ${credits} и выйти</button>
-      <small>Кредиты спишутся из казны компании. Данные останутся в её хранилище.</small>
-      <button value="sell">Продать на рынке за ${credits} и выйти</button>
-      <small>Кредиты выплатит рынок. В хранилище освободится ${units} ед. места.</small>`:""}
-      <p class="error" role="status"></p>
-      <button value="keep" class="ghost">${units?"Выйти и сохранить данные":"Выйти из компании"}</button>
-      <button value="cancel" class="ghost" autofocus>Отмена</button>
-    </form>`;
-  if(units) {
-    const unavailable=!stock.online||stock.frozen;
-    const noAction=wave?.training?.actions<1;
-    const lowFunds=BigInt(corporation.credits)<BigInt(credits);
-    dialog.querySelector('[value="company_sale"]').disabled=unavailable||noAction||lowFunds;
-    dialog.querySelector('[value="sell"]').disabled=unavailable||noAction;
-    dialog.querySelector('[role="status"]').textContent=unavailable?"Хранилище временно недоступно для продажи.":noAction?"Для продажи нужно 1 действие.":lowFunds?"В казне недостаточно кредитов для выкупа.":"";
-  }
-  document.body.append(dialog);
-  const closed=new Promise(resolve=>dialog.addEventListener("close",()=>resolve(dialog.returnValue),{once:true}));
-  dialog.showModal();
-  const choice=await closed;
-  dialog.remove();
-  if(!choice||choice==="cancel") return;
-  const intent=[corporation.membershipId,choice,units].join("/");
-  const requestId=holdingRequests.get(intent)||clientUUID();
-  holdingRequests.set(intent,requestId);
-  const result=await api("/corporations/me/leave",{method:"POST",
-    body:JSON.stringify({membershipId:corporation.membershipId,choice,units,requestId})});
-  holdingRequests.delete(intent);
-  await refresh();
-  notice(result.sale?`Вы вышли из компании. На личный счёт зачислено ${result.sale.credits} кредитов.`:"Вы вышли из компании.");
-}
-function renderPersonalHoldings() {
-  if(!state.personalHoldings?.length) return;
-  const rows=state.personalHoldings.map(h=>{
-    const id=esc(h.storage_id), available=h.online&&!h.frozen;
-    const actions=available?`<label>Количество <input id="holding-units-${id}" type="number" min="1" max="${h.units}" value="${h.units}"></label>
-      ${button("Продать · 4 кредита за единицу, 1 действие","holding-sell",`data-id="${id}"`)}
-      ${button("Передать компании «"+h.company_name+"»","holding-give",`data-id="${id}"`)}`:"";
-    return `<div class="item"><b>${esc(h.company_name)} · ${esc(h.storage_name)}</b><p>Ваши данные: ${h.units} · ${h.frozen?"В составе лота":h.online?"Узел доступен":"Узел отключён"}</p><div class="actions">${actions}</div></div>`;
-  });
-  $("#profilePanel").insertAdjacentHTML("afterbegin",`<section id="personalHoldings"><h3>Мои данные на серверах</h3>${rows.join("")}</section>`);
-}
 let trainingRequest=10;
 function transferLabel(amount) { return `Перенести до ${amount} ед. · 1 действие`; }
 function renderTraining() {
@@ -416,14 +361,24 @@ function renderTraining() {
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
   const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
   $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${t.phase === "unknown" || t.phase === "scanning" ? "" : " · шлюз L2"}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);
-  const payable = wave.online && t.actions >= 1 && t.personalData >= 10 && BigInt(state.player.personalCredits) >= 300n;
-  $("#profilePanel").insertAdjacentHTML("afterbegin", `<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Личные данные: ${t.personalData} · Действия: ${t.actions}/${t.cap}</p>${t.memory ? "Установлена · предел 22 действия" : `<p>Увеличивает запас действий с 20 до 22. Восстановление — 1 за 15 минут.</p>${control("Установить за 300 кредитов, 10 личных данных и 1 действие","memory",payable?"":"disabled")}`}</div>`);
+  const req=t.memoryRequest, waiting=req?.status==='pending';
+  const statusText={pending:'Заявка на согласовании',rejected:'Заявка отклонена',cancelled:'Заявка отменена'};
+  const requestButton=waiting
+    ? button("Отменить заявку","data-decision",`data-command="cancel-memory" data-id="${req.id}"`,"ghost")
+    : button("Запросить 10 данных","data-request");
+  $("#profilePanel").insertAdjacentHTML("afterbegin", `<div id="trainingMemory" class="item"><b>Оперативная память I</b><p>Действия: ${t.actions}/${t.cap}</p>${t.memory?"Установлена · предел 22 действия":`<p>Предел действий увеличится с 20 до 22. При одобрении компания предоставит 10 данных. С вашего счёта спишутся 300 кредитов и 1 действие.</p><p>${statusText[req?.status]||""}</p>${requestButton}`}</div>`);
+  if(t.pendingMemory?.length) {
+    const rows=t.pendingMemory.map(r=>`<div class="item"><b>${esc(r.display_name)} · Оперативная память I</b><p>10 данных компании. Заявитель оплачивает 300 кредитов и 1 действие.</p><div class="actions">
+      ${button("Одобрить","data-decision",`data-command="approve-memory" data-id="${r.id}"`)}
+      ${button("Отклонить","data-decision",`data-command="reject-memory" data-id="${r.id}"`,"ghost")}</div></div>`).join("");
+    $("#corporation").insertAdjacentHTML("afterbegin",`<section><h3>Заявки на данные</h3>${rows}</section>`);
+  }
 }
 
 function payrollControls(corp, member) {
   const actor = corp.members.find(m => m.id === state.player.id);
   const managed = corp.members.length > 1 && corp.members.some(m => m.role === 'OWNER');
-  const label = managed ? `Взлом: ${member.hack_credit_pct}% кредитов, ${member.hack_data_pct}% добычи. Покупка: ${member.purchase_pay} кр., улучшение: ${member.upgrade_pay} кр.` : 'Корпоративные ставки действуют при наличии директора и как минимум двух участников.';
+  const label = managed ? `Взлом: ${member.hack_credit_pct}% кредитов. ${state.wave?"Данные поступают компании.":member.hack_data_pct+"% добычи."} Покупка: ${member.purchase_pay} кр., улучшение: ${member.upgrade_pay} кр.` : 'Корпоративные ставки действуют при наличии директора и как минимум двух участников.';
   return `<small>${label}</small>` + (actor?.role === 'OWNER' || actor?.accountant
     ? button('Настроить выплаты','edit-payroll',`data-id="${member.id}"`,'ghost') : '');
 }
@@ -434,6 +389,7 @@ function openPayroll(id) {
   if (!member) return;
   editingPay = {id,version:member.payroll_version,owner:state.corporation.role === 'OWNER'};
   const form = $('#payrollForm');
+  form.elements.hack_data_pct.closest('label').hidden=!!state.wave;
   for(const key of payrollFields) form.elements[key].value = member[key];
   form.elements.accountant.checked = member.accountant;
   $('#accountantField').hidden = !editingPay.owner;
@@ -448,6 +404,7 @@ $('#payrollForm').onsubmit = async event => {
   submit.disabled = true;
   try {
     const data = Object.fromEntries(payrollFields.map(key => [key,form.elements[key].valueAsNumber]));
+    if(state.wave) delete data.hack_data_pct;
     if(target.owner) data.accountant = form.elements.accountant.checked;
     await api('/corporations/members/'+target.id+'/payroll',{method:'PATCH',body:JSON.stringify({...data,version:target.version})});
     $('#payrollDialog').close();await refresh();notice('Ставки сохранены');
@@ -460,24 +417,11 @@ async function action(name, element) {
   if (pendingActions.has(key)) return;
   pendingActions.add(key); syncPendingActions();
   try {
-    if(name==="holding-sell"||name==="holding-give") {
-      const field=$("#holding-units-"+id);
-      if(!field.reportValidity()||!Number.isInteger(field.valueAsNumber)) return;
-      const units=field.valueAsNumber, operation=name==="holding-sell"?"sell":"give";
-      const intent=[state.player.id,id,operation,units].join("/");
-      const requestId=holdingRequests.get(intent)||clientUUID();
-      holdingRequests.set(intent,requestId);
-      let result;
-      try {
-        result=await api("/wave1/personal-data",{method:"POST",body:JSON.stringify({storageId:id,requestId,operation,units})});
-      } catch(error) {
-        if(error.status && error.status<500) holdingRequests.delete(intent);
-        throw error;
-      }
-      holdingRequests.delete(intent);
-      dirtyControls.delete(field.id);
+    if(name==="data-request" || name==="data-decision") {
+      const command=name==="data-request"?{action:"request-memory",requestId:clientUUID()}:{action:element.dataset.command,requestId:id};
+      await api("/wave1/training",{method:"POST",body:JSON.stringify(command)});
       await refresh();
-      notice(operation==="sell"?`Продано ${units} ед. На личный счёт поступило ${result.credits} кр.`:`Передано компании: ${units} ед.`);
+      notice({"request-memory":"Заявка отправлена компании","approve-memory":"Улучшение установлено","reject-memory":"Заявка отклонена","cancel-memory":"Заявка отменена"}[command.action]);
       return;
     }
     if (name === "wave-training") {
@@ -511,9 +455,8 @@ async function action(name, element) {
     if(name==="transfer-owner"){if(!confirm("Передать этому участнику роль OWNER?"))return;await api(`/corporations/me/members/${id}`,{method:"PATCH",body:JSON.stringify({action:"TRANSFER_OWNER",reason:"Передача владельца"})});}
     if(name==="remove-member"){if(!confirm("Исключить участника из корпорации?"))return;await api(`/corporations/me/members/${id}`,{method:"PATCH",body:JSON.stringify({action:"REMOVE",reason:"Решение владельца"})});}
     if(name==="leave-corp"){
-      if(state.wave) return await leaveWithPersonalData();
       if(!confirm("Выйти из корпорации?"))return;
-      await api("/corporations/me/leave",{method:"POST",body:"{}"});
+      await api("/corporations/me/leave",{method:"POST",body:JSON.stringify(state.wave?{choice:"keep",units:0,membershipId:state.corporation.membershipId,requestId:clientUUID()}:{})});
     }
     if(name==="request-item")await api("/profile/requests",{method:"POST",body:JSON.stringify({kind:element.dataset.kind,itemCode:element.dataset.code,fundingType:element.dataset.funding})});
     if(name==="change-specialization")await api("/profile/specialization",{method:"PATCH",body:JSON.stringify({specialization:$("#specialization").value})});

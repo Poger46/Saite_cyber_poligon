@@ -5,7 +5,7 @@ export const waveEnabled = process.env.CYBER_WAVE1 === '1';
 const profile = waveEnabled
   ? JSON.parse(readFileSync(new URL('../config/mvp-economy-r5.json', import.meta.url), 'utf8'))
   : null;
-import {trainingState,personalStock,nextTrainingTime,finishTraining,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
+import {trainingState,nextTrainingTime,finishTraining,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
 const hour = 3600000;
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
@@ -66,7 +66,6 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
   let bill=Number(row.next_bill), storage=Number(row.next_storage), balance=BigInt(row.credits);
   const fees=[[row.gpu_id,profile.servers.gpu.M],[row.storage_id,profile.servers.storage.M]];
   const raid=await trainingState(c,id);
-  let personal=await personalStock(c,id);
   const supports=(await c.query('SELECT node_id,next_bill FROM wave1_support WHERE corporation_id=$1 ORDER BY next_bill,node_id',[id])).rows;
   const before = {bill,storage,mode:row.mode,stored:row.stored_data,online:row.online,debt:row.debt};
   for (;;) {
@@ -75,12 +74,12 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
     const next=Math.min(bill,row.online?storage:Infinity,raidTime,supportTime);
     if(next>now) break;
     if(next===raidTime) {
-      personal+=await finishTraining(c,row,raid,raidTime);
+      await finishTraining(c,row,raid,raidTime);
     } else if (row.online && next===storage) {
       if(row.mode==='auto' && row.stored_data>=profile.data.auto_high) row.auto_sell=true;
       if(row.mode==='auto' && row.auto_sell && row.stored_data<=profile.data.auto_low) row.auto_sell=false;
       if (row.mode==='accumulate' || (row.mode==='auto' && !row.auto_sell)) {
-        const n=Math.max(0,Math.min(profile.servers.storage.K-personal-raid.reserved-row.stored_data,profile.data.production_hour));
+        const n=Math.max(0,Math.min(profile.servers.storage.K-raid.reserved-row.stored_data,profile.data.production_hour));
         row.stored_data+=n;
         await depositCorporate(c,id,n,storage,'PRODUCTION');
         if(row.mode==='auto' && row.stored_data>=profile.data.auto_high) row.auto_sell=true;
@@ -129,11 +128,11 @@ async function settleCompany(c,id,now,{newMode,actorId,command,fail,deferDeliver
       WHERE corporation_id=$1`,[id,row.stored_data,row.external_data,row.mode,row.online,row.debt,bill,storage,row.auto_sell]);
   }
   if(command) {
-    await trainingCommand(c,row,raid,actorId,command,now,fail,personal+row.stored_data);
+    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data);
     return {ok:true};
   }
   const training=actorId ? await trainingView(c,id,actorId,now,raid) : null;
-  return {training,occupied:personal+row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
+  return {training,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }
 
 export async function buySupport(c,id,actor,requestId,fail) {

@@ -60,38 +60,38 @@ export async function checkShares({db,request,company,invite}) {
     console.log('PASS '+label+' source -10 personal +'+personal+' company +'+(10-personal));
   }
   await request('/wave1/storage-mode',{mode:'monetize'},runner);
-  await rate(first,runnerId,{hack_data_pct:100},403);
-  await rate(runner,runnerId,{hack_data_pct:30});
+  await rate(first,runnerId,{hack_credit_pct:100},403);
+  await rate(runner,runnerId,{hack_credit_pct:30});
   await openTarget();
   let t=await begin();
   await leave(first);
   await advance(t.due);
-  await delivered('runner alone at delivery',t,10);
+  await delivered('runner alone at delivery',t,0);
 
   t=await begin();
   const accountant=await invite(corp,'shares_accountant','MEMBER');
   await advance(t.due);
-  await delivered('member joins during transfer at 30%',t,3);
+  await delivered('member joins during transfer at 30%',t,0);
   const accountantId=(await me(accountant)).player.id;
   await rate(runner,accountantId,{accountant:true});
   const director=await invite(corp,'shares_director','MEMBER');
   const directorId=(await me(director)).player.id;
   await request('/corporations/me/members/'+directorId,{action:'TRANSFER_OWNER'},runner,200,'PATCH');
   t=await begin();
-  await rate(accountant,runnerId,{hack_data_pct:50});
+  await rate(accountant,runnerId,{hack_credit_pct:50});
   await advance(t.due);
   // The director changes the rate AFTER the deadline, before anyone reads a profile.
-  await rate(director,runnerId,{hack_data_pct:30});
-  await delivered('accountant changes rate before delivery; director resets it after',t,5);
+  await rate(director,runnerId,{hack_credit_pct:30});
+  await delivered('accountant changes rate before delivery; director resets it after',t,0);
 
   await db.query("UPDATE wave1_clock SET epoch=epoch-interval '25 hours'");
   await openTarget();
   t=await begin();
-  await rate(director,runnerId,{hack_data_pct:50});
+  await rate(director,runnerId,{hack_credit_pct:50});
   await advance(t.due);
   // This mutation is the first application command after delivery is due.
   await leave(director);
-  await delivered('director changes rate before delivery then leaves after deadline',t,5);
+  await delivered('director changes rate before delivery then leaves after deadline',t,0);
 
   // Restore a director through the ordinary invitation path and let them leave before delivery.
   const next=await invite(corp,'shares_next','OWNER');

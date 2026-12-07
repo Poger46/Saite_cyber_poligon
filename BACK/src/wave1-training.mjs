@@ -1,3 +1,4 @@
+import {uuid} from './uuid.mjs';
 import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
 import {hackPayout,splitHackCredits} from '../../FRONT/hack-payout.mjs';
 import {antiFarmMultiplier} from './platform.mjs';
@@ -12,9 +13,6 @@ export async function trainingState(c,id) {
 async function save(c,id,s) {
   s.version++;
   await c.query('INSERT INTO wave1_training VALUES($1,$2) ON CONFLICT(corporation_id) DO UPDATE SET state=excluded.state',[id,s]);
-}
-export async function personalStock(c,id,player=null) {
-  return (await c.query("SELECT coalesce(sum(remaining),0)::int n FROM wave1_training_events WHERE corporation_id=$1 AND ($2::uuid IS NULL OR player_id=$2) AND remaining>0",[id,player])).rows[0].n;
 }
 async function character(c,player,now) {
   const tick=Math.floor(now/quarter);
@@ -37,11 +35,11 @@ async function targetStock(c,now) {
   return (await c.query('UPDATE wave1_training_target SET stock=least(30,stock+5*greatest(0,$1::bigint-replenished_hour)),replenished_hour=greatest(replenished_hour,$1) WHERE singleton RETURNING stock',[period])).rows[0].stock;
 }
 async function policy(c,id,member) {
-  const rows=(await c.query("SELECT id,player_id,role,netrunner,hack_credit_pct,hack_data_pct FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'",[id])).rows;
+  const rows=(await c.query("SELECT id,player_id,role,netrunner,hack_credit_pct FROM corporation_memberships WHERE corporation_id=$1 AND status='ACTIVE'",[id])).rows;
   const actor=rows.find(r=>r.id===member);
   if (!actor?.netrunner) return null;
   const managed=rows.some(r=>r.role==='OWNER');
-  return {actor,credits:rows.length===1?100:managed?actor.hack_credit_pct:null,data:rows.length===1?100:managed?actor.hack_data_pct:0};
+  return {actor,credits:rows.length===1?100:managed?actor.hack_credit_pct:null};
 }
 async function event(c,id,player,kind,now,total,personal,remaining=0) {
   await c.query('INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,player,kind,now,total,personal,remaining]);
@@ -56,7 +54,6 @@ export function nextTrainingTime(s) {
 export async function finishTraining(c,row,s,time) {
   const id=row.corporation_id;
   const pay=await policy(c,id,s.member);
-  let credited=0;
   const lostOwner=s.owner && s.owner!==s.member && !(await policy(c,id,s.owner));
   if (!row.online || !pay || lostOwner || (s.accessUntil!==null && time>=s.accessUntil)) {
     reset(s,s.phase==='scanning'?'unknown':'known','Доступ закончился. Резерв освобождён.');
@@ -70,41 +67,38 @@ export async function finishTraining(c,row,s,time) {
     const victim=s.target?await targetInventory(c,id,s.target,time,profile.pvp):null;
     const available=s.target?(victim&&!victim.protected?victim.stock:0):await targetStock(c,time);
     const n=Math.min(s.reserved,available);
-    const key='WAVE1_ORDINARY';
-    const old=(await c.query('SELECT remainder FROM payroll_resource_remainders WHERE membership_id=$1 AND resource_code=$2',[s.member,key])).rows[0]?.remainder??0;
-    const scaled=n*pay.data+old;
-    const own=Math.floor(scaled/100);
-    await c.query('INSERT INTO payroll_resource_remainders(membership_id,resource_code,remainder) VALUES($1,$2,$3) ON CONFLICT(membership_id,resource_code) DO UPDATE SET remainder=excluded.remainder',[s.member,key,scaled%100]);
     let debits=null;
     if(s.target) {
-      const taken=await withdraw(c,s.target,n,true);
+      const taken=await withdraw(c,s.target,n);
       debits=taken.debits;
       await c.query('UPDATE wave1_companies SET stored_data=stored_data-$2 WHERE corporation_id=$1',[s.target,taken.corporate]);
     } else await c.query('UPDATE wave1_training_target SET stock=stock-$1 WHERE singleton',[n]);
     await c.query(`INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining,corporate_remaining,source_id,debits)
-      VALUES($1,$2,'TRANSFER',$3,$4,$5,$5,$4::integer-$5::integer,$6,$7::jsonb)`,[id,pay.actor.player_id,time,n,own,s.target??null,JSON.stringify(debits)]);
-    row.stored_data+=n-own;
-    credited=own;
+      VALUES($1,$2,'TRANSFER',$3,$4,0,0,$4,$5,$6::jsonb)`,[id,pay.actor.player_id,time,n,s.target??null,JSON.stringify(debits)]);
+    row.stored_data+=n;
     const requested=s.requested??s.reserved;
     const message=n
-      ? `Доставлено ${n} из ${requested}. Лично: ${own}, компании: ${n-own}.`
+      ? `Доставлено ${n} из ${requested}. В хранилище компании поступило ${n} ед.`
       : `Запрошено ${requested}. К моменту доставки запас цели исчерпан. Добычи нет, резерв освобождён.`;
     Object.assign(s,{phase:'decoded',due:null,reserved:0,requested:null,message});
   }
   await save(c,id,s);
-  return credited;
 }
 async function dailyTaken(c,id,now) {
   return (await c.query("SELECT coalesce(sum(amount),0)::int n FROM wave1_training_events WHERE kind='TRANSFER' AND source_id IS NULL AND corporation_id=$1 AND game_ms>$2",[id,now-24*hour])).rows[0].n;
 }
 export async function trainingView(c,id,player,now,s) {
   const ch=await character(c,player,now);
-  const own=await personalStock(c,id,player);
-  const member=(await c.query("SELECT id,netrunner FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE'",[player,id])).rows[0];
+  const member=(await c.query("SELECT id,netrunner,role,accountant FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE'",[player,id])).rows[0];
   const game=s.game;
   const availableStock=(await c.query('SELECT least(30,stock+5*greatest(0,$1::bigint-replenished_hour))::int AS n FROM wave1_training_target WHERE singleton',[Math.floor(now/hour)])).rows[0].n;
   const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
-  return {...ch,personalData:own,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+  const ownRequest=(await c.query('SELECT id,status FROM wave1_memory_requests WHERE membership_id=$1 ORDER BY created_at DESC LIMIT 1',[member?.id])).rows[0]??null;
+  const canApprove=member?.role==='OWNER'||member?.accountant===true;
+  const pending=canApprove?(await c.query(`SELECT r.id,p.display_name FROM wave1_memory_requests r
+    JOIN corporation_memberships m ON m.id=r.membership_id JOIN players p ON p.id=m.player_id
+    WHERE m.corporation_id=$1 AND m.status='ACTIVE' AND r.status='pending' ORDER BY r.created_at,r.id`,[id])).rows:[];
+  return {...ch,memoryRequest:ownRequest,pendingMemory:pending,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
     target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
     availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
@@ -112,24 +106,42 @@ export async function trainingView(c,id,player,now,s) {
 }
 export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
   const id=row.corporation_id;
-  const member=(await c.query("SELECT id,netrunner FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[player,id])).rows[0];
+  const member=(await c.query("SELECT id,netrunner,role,accountant FROM corporation_memberships WHERE player_id=$1 AND corporation_id=$2 AND status='ACTIVE' FOR UPDATE",[player,id])).rows[0];
   if (!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется активное членство');
   const ch=await character(c,player,now);
-  if(cmd.action==='memory') {
-    if(ch.memory) return;
-    if(!row.online || ch.actions<1 || await personalStock(c,id,player)<10) fail(409,'MEMORY_RESOURCES','Нужны доступное хранилище, 10 личных данных и 1 действие');
-    const debit=await c.query('UPDATE players SET personal_credits=personal_credits-300 WHERE id=$1 AND personal_credits>=300 RETURNING id',[player]);
-    if(!debit.rowCount) fail(409,'MEMORY_CREDITS','Нужно 300 личных кредитов');
-    let need=10;
-    const lots=(await c.query('SELECT id,remaining FROM wave1_training_events WHERE corporation_id=$1 AND player_id=$2 AND remaining>0 ORDER BY id FOR UPDATE',[id,player])).rows;
-    for(const lot of lots) {
-      const used=Math.min(need,lot.remaining);
-      await c.query('UPDATE wave1_training_events SET remaining=remaining-$2 WHERE id=$1',[lot.id,used]);
-      need-=used;
-      if(!need) break;
+  if(cmd.action==='memory') fail(409,'REQUEST_REQUIRED','Для улучшения подайте заявку на данные компании');
+  if(cmd.action==='request-memory') {
+    const key=uuid(cmd.requestId,'requestId');
+    const prior=(await c.query('SELECT membership_id FROM wave1_memory_requests WHERE id=$1',[key])).rows[0];
+    if(prior && prior.membership_id!==member.id) fail(409,'REQUEST_CONFLICT','Этот запрос уже использован');
+    if(prior || ch.memory) return;
+    await c.query('INSERT INTO wave1_memory_requests(id,membership_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[key,member.id]);
+    return;
+  }
+  if(['approve-memory','reject-memory','cancel-memory'].includes(cmd.action)) {
+    const cancel=cmd.action==='cancel-memory';
+    if(!cancel && member.role!=='OWNER' && !member.accountant) fail(403,'FORBIDDEN','Требуются полномочия директора или бухгалтера');
+    const request=(await c.query(`SELECT r.*,m.player_id FROM wave1_memory_requests r JOIN corporation_memberships m ON m.id=r.membership_id
+      WHERE r.id=$1 AND m.corporation_id=$2 AND m.status='ACTIVE' FOR UPDATE OF r,m`,[uuid(cmd.requestId,'requestId'),id])).rows[0];
+    if(!request || (cancel && request.membership_id!==member.id)) fail(404,'REQUEST_NOT_FOUND','Заявка не найдена');
+    const status=cancel?'cancelled':cmd.action==='approve-memory'?'approved':'rejected';
+    if(request.status===status) return;
+    if(request.status!=='pending') fail(409,'REQUEST_CLOSED','Заявка уже закрыта');
+    if(status==='approved') {
+      const applicant=await character(c,request.player_id,now);
+      if(applicant.memory) fail(409,'ALREADY_INSTALLED','Улучшение уже установлено');
+      const available=await c.query("SELECT id FROM nodes WHERE id=$1 AND status='AVAILABLE' FOR UPDATE",[row.storage_id]);
+      if(!row.online || row.storage_frozen || !available.rowCount || row.stored_data<10)
+        fail(409,'COMPANY_DATA_REQUIRED','Нужно 10 данных в доступном хранилище компании');
+      if(!applicant.actions) fail(409,'NO_ACTIONS','У заявителя нет свободного действия');
+      const debit=await c.query('UPDATE players SET personal_credits=personal_credits-300 WHERE id=$1 AND personal_credits>=300',[request.player_id]);
+      if(!debit.rowCount) fail(409,'MEMORY_CREDITS','На личном счёте заявителя нужно 300 кредитов');
+      await withdraw(c,id,10);
+      await c.query('UPDATE wave1_companies SET stored_data=stored_data-10 WHERE corporation_id=$1',[id]);
+      await c.query('UPDATE wave1_characters SET actions=actions-1,memory=true WHERE player_id=$1',[request.player_id]);
+      await event(c,id,request.player_id,'MEMORY',now,300,300);
     }
-    await c.query('UPDATE wave1_characters SET actions=actions-1,memory=true WHERE player_id=$1',[player]);
-    await event(c,id,player,'MEMORY',now,300,300);
+    await c.query('UPDATE wave1_memory_requests SET status=$2,decided_at=now(),decided_by=$3 WHERE id=$1',[request.id,status,player]);
     return;
   }
   if(!member.netrunner) fail(403,'NETRUNNER_REQUIRED','Нужен допуск нетраннера');

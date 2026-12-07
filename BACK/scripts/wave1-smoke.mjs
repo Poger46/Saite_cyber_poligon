@@ -44,6 +44,12 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--company-data')) {
+    const {checkCompanyData}=await import('./wave1-company-data.mjs');
+    await checkCompanyData({db,request,company,invite});
+    await db.end();
+    process.exit(0);
+  }
   if (process.argv.includes('--storage-sale')) {
     const {checkStorageSale}=await import('./wave1-storage-sale.mjs');
     await checkStorageSale({db,request,company,invite});
@@ -51,8 +57,8 @@ try {
     process.exit(0);
   }
   if (process.argv.includes('--departure')) {
-    const {checkDeparture}=await import('./wave1-departure.mjs');
-    await checkDeparture({db,request,company,invite,origin});
+    const {checkShares}=await import('./wave1-shares.mjs');
+    await checkShares({db,request,company,invite});
     await db.end();
     process.exit(0);
   }
@@ -136,23 +142,26 @@ try {
   assert.equal((await self()).wave.reserved,10);
   await advanceTo('due');
   const delivered=await self();
-  assert.equal(delivered.wave.training.personalData,10);
-  assert.equal(delivered.wave.storedData,beta.storedData);
+  assert.equal(delivered.wave.training.personalData,undefined);
+  assert.equal(delivered.wave.storedData,beta.storedData+10);
   assert.equal(delivered.wave.occupied,beta.storedData+10);
   assert.equal(delivered.wave.reserved,0);
   assert.equal(delivered.wave.training.allowance,20);
   assert.equal(Number(delivered.player.personalCredits),wallet+600);
-  await Promise.all([request(raidPath,{action:'memory'},second),request(raidPath,{action:'memory'},second)]);
+  const requestId=randomUUID();
+  await request(raidPath,{action:'request-memory',requestId},second);
+  const approve={action:'approve-memory',requestId};
+  await Promise.all([request(raidPath,approve,second),request(raidPath,approve,second)]);
   const bought=await self();
   assert.equal(Number(bought.player.personalCredits),wallet+300);
   assert.equal(bought.wave.training.cap,22);
   assert.equal(bought.wave.training.actions,delivered.wave.training.actions-1);
-  assert.equal(bought.wave.training.personalData,0);
+  assert.equal(bought.wave.training.memoryRequest.status,'approved');
   assert.equal(bought.wave.occupied,beta.storedData);
   assert.equal(bought.wave.credits,beta.credits);
   const source=(await db.query('SELECT stock FROM wave1_training_target')).rows[0];
   assert.equal(source.stock,20);
-  console.log('PASS: L2 route, forged jump rejected, replay safe, solo +600 credits, target 30 to 20, personal data 0 to 10 to 0, purchase -300 and -1 action, cap 22; treasury unchanged.');
+  console.log('PASS: L2 route, forged jump rejected, replay safe, solo +600 credits, target 30 to 20, corporate delivery +10, approved allocation -10, purchase -300 and -1 action, cap 22; treasury unchanged.');
   // Two further transfers exhaust the per-company training quota. Replays do not consume it.
   for(const left of [10,0]) {
     const transfer=await cmd('transfer',{amount:10});
@@ -220,7 +229,10 @@ async function browserRaid() {
     await page.reload();
     await page.locator('[data-tab="profile"]').click();
     await page.locator('#trainingMemory').getByText(/Действия: 20\/20/).waitFor();
-    await page.locator('#trainingMemory [data-command="memory"]').click();
+    await page.locator('#trainingMemory [data-action="data-request"]').click();
+    await page.locator('[data-tab="corporation"]').click();
+    await page.locator('[data-command="approve-memory"]').click();
+    await page.locator('[data-tab="profile"]').click();
     await page.getByText(/Установлена · предел 22 действия/).waitFor();
     await page.locator('#trainingMemory').getByText(/Действия: 19\/22/).waitFor();
     await db.query("UPDATE wave1_clock SET epoch=epoch-interval '45 minutes'");
