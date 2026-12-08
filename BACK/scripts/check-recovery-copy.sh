@@ -68,7 +68,9 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
           *) printf '%s\n' "$line" >>"$log" ;;
         esac
       done || { tail -25 "$log"; exit 1; }
-    for event in theft upkeep; do grep -q "^PASS support $phase $event:" "$log"; done
+    events=(theft upkeep)
+    if [[ "$phase" == release ]]; then events+=(combined); fi
+    for event in "${events[@]}"; do grep -q "^PASS support $phase $event:" "$log"; done
     grep '^PASS ' "$log"
     echo "Evidence: $log"
   done

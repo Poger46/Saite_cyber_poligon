@@ -18,6 +18,11 @@ const shortages={
     message:'Не хватает 1 кр. (нужно 750, свободно 749).'}
 };
 
+const combinedShortage={
+  ...shortages.theft,beforeCash:503,afterCash:497,
+  message:'Не хватает 5 ед. данных (нужно 10, доступно 5). Не хватает 3 кр. (нужно 500, свободно 497).'
+};
+
 async function checkRefusal({context,page,url,headers,first,firstResponse,changed,me,click,expected,phase}) {
   const confirm=page.waitForResponse(r=>r.url()===url&&r.request().method()==='POST');
   await first.accept();
@@ -46,7 +51,7 @@ async function checkRefusal({context,page,url,headers,first,firstResponse,change
 // The browser keeps the first confirmation open while the copy processes a scheduled game event.
 export async function confirmAfterChange(context,origin,token,event,phase) {
   const shortage=event.startsWith('short-');
-  const expected=shortage?shortages[event.slice(6)]:cases[event];
+  const expected=event==='short-combined'?combinedShortage:shortage?shortages[event.slice(6)]:cases[event];
   const page=await context.newPage();
   const url=origin+'/api/v1/wave1/support';
   const headers={authorization:'Bearer '+token};
@@ -118,11 +123,13 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
   const shortage=phase!=='requote';
-  for(const [event,e] of Object.entries(shortage?shortages:cases)) {
+  const scenarios=phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
+  for(const [event,e] of Object.entries(scenarios)) {
+    const includesTheft=event==='theft'||event==='combined';
     const org=await company('Requote '+event+' '+randomUUID());
     const owner=await invite(org,'q'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
     let at;
-    if(event==='theft') {
+    if(includesTheft) {
       const other=await company('Requote rival '+randomUUID());
       const runner=await invite(other,'r'+randomUUID().replaceAll('-','').slice(0,20),'OWNER',true);
       await db.query('UPDATE wave1_companies SET born_ms=born_ms-$2 WHERE corporation_id=ANY($1::uuid[])',[[org.id,other.id],8*24*hour]);
@@ -145,17 +152,26 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
       at=Number((await one('SELECT next_bill FROM wave1_support WHERE node_id=$1',[support.node_id])).next_bill);
     }
     await jump(at-30000);
+    if(event==='combined') {
+      // Align one full GPU billing period with the pending transfer on this QA company.
+      await view(owner);
+      await db.query('UPDATE corporations SET credits=$2 WHERE id=$1',[org.id,e.beforeCash]);
+      const meter=await db.query(`UPDATE wave1_meter SET due_ms=$2,running_since=$3,accrued=0
+        WHERE corporation_id=$1 AND kind='gpu'`,[org.id,at,at-hour]);
+      assert.equal(meter.rowCount,1);
+    }
     const start=await view(owner);
     assert.deepEqual([Number(start.credits),start.storedData,start.supportCount],[e.beforeCash,e.beforeStock,e.supports]);
     const receipt=await browserRun({scenario:(shortage?'support-short-':'support-')+event,phase,origin,token:owner});
     const result=await view(owner);
-    if(event==='theft') {
+    if(includesTheft) {
       const loss=await one("SELECT count(*)::int AS n,sum(amount)::int AS units FROM wave1_training_events WHERE source_id=$1 AND kind='TRANSFER' AND game_ms=$2",[org.id,at]);
       assert.deepEqual(loss,{n:1,units:10});
-    } else {
+    }
+    if(event==='upkeep'||event==='combined') {
       const bill=await one(`SELECT count(*)::int AS n,sum(amount)::int AS fee FROM economy_transactions
         WHERE corporation_id=$1 AND type='NODE_UPKEEP' AND idempotency_key LIKE $2`,[org.id,'%:'+at]);
-      assert.deepEqual(bill,{n:1,fee:-2});
+      assert.deepEqual(bill,{n:1,fee:event==='combined'?-6:-2});
     }
     if(shortage) {
       assert.deepEqual([Number(result.credits),result.storedData,result.training.actions,result.supportCount],

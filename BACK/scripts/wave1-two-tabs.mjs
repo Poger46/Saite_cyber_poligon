@@ -123,7 +123,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await card.waitFor({state:'visible'});
       return {message:await card.innerText()};
     }
-    if(['support-theft','support-upkeep','support-short-theft','support-short-upkeep'].includes(scenario)) {
+    if(['support-theft','support-upkeep','support-short-theft','support-short-upkeep','support-short-combined'].includes(scenario)) {
       const {confirmAfterChange}=await import('./wave1-support-requote.mjs');
       return await confirmAfterChange(context,origin,token,scenario.slice('support-'.length),phase);
     }
