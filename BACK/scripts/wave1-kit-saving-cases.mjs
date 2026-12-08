@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const hour=3600000;
-export async function checkKitSaving({db,request,company,invite,browserRun,origin}) {
+export async function kitAuctionFixture({db,request,company,invite}) {
   const one=async(sql,args)=>(await db.query(sql,args)).rows[0];
   const jump=ms=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[ms]);
   const act=(token,action,fields={},status=200)=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},token,status);
@@ -25,6 +25,11 @@ export async function checkKitSaving({db,request,company,invite,browserRun,origi
     assert.equal((await request('/me',null,seller.token)).wave.auction.kit,lotId);
     return lotId;
   }
+  return {one,jump,act,participant,sellAll};
+}
+
+export async function checkKitSaving({db,request,company,invite,browserRun,origin}) {
+  const {one,jump,act,participant,sellAll}=await kitAuctionFixture({db,request,company,invite});
   for(const [target,early] of [[1800,false],[1920,false],[1920,true]]) {
     const seller=await participant();
     const lot=await sellAll(seller);

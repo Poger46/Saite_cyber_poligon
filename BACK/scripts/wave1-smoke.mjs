@@ -6,7 +6,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy','--funded-lot-copy','--kit-saving-copy'].some(arg=>process.argv.includes(arg));
+const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy','--funded-lot-copy','--kit-saving-copy','--kit-restart-copy'].some(arg=>process.argv.includes(arg));
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -15,7 +15,7 @@ const sqlDir=new URL('../sql/',import.meta.url);
 if(recoveryCopy) {
   const {rows:[source]}=await db.query('SELECT current_database() AS name,count(*)::int AS companies FROM wave1_companies');
   assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
-  if(!process.argv.includes('--cascade-copy')) {
+  if(!process.argv.includes('--cascade-copy') && !process.argv.includes('--kit-restart-copy')) {
     await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
     await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
     await db.query(await readFile(new URL('016_auction_bids.sql',sqlDir),'utf8'));
@@ -35,6 +35,8 @@ const port=probe.address().port;
 await new Promise(r=>probe.close(r));
 Object.assign(process.env,{HOST:'127.0.0.1',PORT:String(port),CYBER_WAVE1:'1',DATABASE_URL:url.href,TOKEN_SECRET:randomUUID(),OPERATOR_TOKEN:randomUUID()});
 const origin='http://127.0.0.1:'+port;
+const kitRestart=process.argv.includes('--kit-restart-copy')?await import('./wave1-kit-restart-cases.mjs'):null;
+if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
 await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
@@ -82,7 +84,12 @@ async function company(name) {
   return group;
 }
 try {
-  if(process.argv.includes('--kit-saving-copy')) {
+  if(kitRestart) {
+    await kitRestart.checkPhase({db,request,company,invite},process.env.KIT_RESTART_PHASE);
+    await db.end();
+    process.kill(process.pid,'SIGTERM');
+    await new Promise(()=>{});
+  } else if(process.argv.includes('--kit-saving-copy')) {
     const {checkKitSaving}=await import('./wave1-kit-saving-cases.mjs');
     const {browserRun,withTabs}=await import('./copy-browser.mjs');
     await checkKitSaving({db,request,company,invite,origin,browserRun:withTabs?browserRun:null});
