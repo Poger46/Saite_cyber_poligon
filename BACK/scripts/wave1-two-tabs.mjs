@@ -74,11 +74,12 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       await Promise.all([cancel,page.locator('[data-action="wave-kit"]').click()]);
       return {notice:true,cancelled:true};
     }
-    if(scenario==='funded-lot-open'||scenario==='funded-lot-complete') {
+    if(['funded-lot-open','funded-lot-complete','storage-finish-l3'].includes(scenario)) {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       const card=page.locator('[data-storage-upgrade][data-node="'+node+'"]');
-      await card.getByText('Внесено 200 кр. и 10 данных. Осталось 280 кр. и 13 данных.').waitFor();
+      const toL3=scenario==='storage-finish-l3';
+      await card.getByText(toL3?'Внесено 600 кр. и 30 данных. Осталось 894 кр. и 41 данных.':'Внесено 200 кр. и 10 данных. Осталось 280 кр. и 13 данных.').waitFor();
       const button=card.getByRole('button',{name:'Внести в улучшение'});
       if(scenario==='funded-lot-open') {
         await card.getByText('Взносы приостановлены до закрытия лота.').waitFor();
@@ -87,15 +88,19 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
         return {locked:true};
       }
       const defaults=[];
+      let confirmation;
       page.on('dialog',async dialog=>{
         if(dialog.type()==='prompt') defaults.push(dialog.defaultValue());
+        if(dialog.type()==='confirm') confirmation=dialog.message();
         await dialog.accept(dialog.type()==='prompt'?dialog.defaultValue():undefined);
       });
       const response=page.waitForResponse(r=>r.url().endsWith('/api/v1/wave1/storage-upgrade'));
       await button.click();
       const saved=await response;
-      assert.equal(saved.status(),200);assert.deepEqual(defaults,['280','13']);
-      await card.getByText('Улучшение хранилища L2 → L3').waitFor();
+      assert.equal(saved.status(),200);assert.deepEqual(defaults,toL3?['894','41']:['280','13']);
+      if(toL3) assert.match(confirmation,/Будет установлен L3/);
+      await card.getByText(toL3?'Улучшение хранилища L3 → L4':'Улучшение хранилища L2 → L3').waitFor();
+      if(toL3) await button.waitFor();
       return {command:saved.request().postDataJSON(),result:await saved.json()};
     }
     if(scenario==='storage-funding') {

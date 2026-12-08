@@ -322,7 +322,7 @@ function storageUpgradeMarkup(upgrade,node,canFund) {
   const {current,next,credits,data}=upgrade;
   const paidCredits=upgrade.paidCredits??0,paidData=upgrade.paidData??0;
   const pending=node&&sessionStorage.getItem(fundingKey(node));
-  const controls=pending||canFund&&current.level===1
+  const controls=pending||canFund
     ? button(pending?'Проверить отправленный взнос':'Внести в улучшение','wave-fund',`data-id="${node}"`):'';
   const paused=state.wave.auction?.state==='open'&&upgrade.paidCredits!==undefined;
   return `<div data-storage-upgrade data-node="${node}"><b>Улучшение хранилища L${current.level} → L${next.level}</b>
@@ -330,7 +330,7 @@ function storageUpgradeMarkup(upgrade,node,canFund) {
     <p>Ёмкость — ${current.capacity} → ${next.capacity} данных<br>
     Выпуск при накоплении — ${current.production} → ${next.production} данных за игровой час<br>
     Содержание — ${current.upkeep} → ${next.upkeep} кр. за игровой час работы</p>
-    ${current.level===1?`<p>Внесено ${paidCredits} кр. и ${paidData} данных. Осталось ${credits-paidCredits} кр. и ${data-paidData} данных.</p>`:''}${paused?'<p>Взносы приостановлены до закрытия лота.</p>':''}${controls}</div>`;
+    <p>Внесено ${paidCredits} кр. и ${paidData} данных. Осталось ${credits-paidCredits} кр. и ${data-paidData} данных.</p>${paused?'<p>Взносы приостановлены до закрытия лота.</p>':''}${controls}</div>`;
 }
 
 function storageForecastMarkup(forecast) {
@@ -645,7 +645,7 @@ async function action(name, element) {
           throw new Error('Введите ненулевой взнос целыми кредитами или данными');
         const leftCredits=q.credits-previousCredits-Number(credits),leftData=q.data-previousData-Number(data);
         if(leftCredits<0||leftData<0) throw new Error('Взнос превышает остаток проекта');
-        const outcome=leftCredits||leftData?`После взноса останется ${leftCredits} кр. и ${leftData} данных.`:'Будет установлен L2. Завершение расходует 1 действие.';
+        const outcome=leftCredits||leftData?`После взноса останется ${leftCredits} кр. и ${leftData} данных.`:`Будет установлен L${q.next.level}. Завершение расходует 1 действие.`;
         if(!window.confirm(`Внести ${credits} кр. и ${data} корпоративных данных? ${outcome}`)) return;
         cmd={requestId:clientUUID(),node:id,credits:Number(credits),data:Number(data),priceCredits:q.credits,priceData:q.data,previousCredits,previousData};
         sessionStorage.setItem(key,JSON.stringify(cmd));
@@ -657,7 +657,7 @@ async function action(name, element) {
         await refresh();throw error;
       }
       sessionStorage.removeItem(key);
-      await refresh();notice(receipt.complete?'Хранилище улучшено до L2':'Взнос принят');return;
+      await refresh();notice(receipt.complete?`Хранилище улучшено до L${receipt.level}`:'Взнос принят');return;
     }
     if (name === "wave-support") {
       const storageKey='wave-support:'+state.wave.corporationId+':'+state.player.id;

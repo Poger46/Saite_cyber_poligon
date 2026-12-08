@@ -65,4 +65,62 @@ export async function checkStorageFunding({db,request,company,invite,origin,brow
   assert.deepEqual((await bills()).sort((a,b)=>a-b),[-8,-6,-4]);
   await jump(anchor+30*hour+100);wave=await me();assert.equal(wave.storedData,200);
   console.log('PASS storage funding complete: final 13 data and completed basis 480 once, original billing anchor, invoices 4/6/8 and real stock reached 200');
+  await checkNextLevels({db,request,company,invite,origin,browserRun});
+}
+
+async function checkNextLevels({db,request,company,invite,origin,browserRun}) {
+  const org=await company('Storage levels '+randomUUID());
+  const token=await invite(org,'s'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
+  const view=async()=>(await request('/me',null,token)).wave;
+  const post=cmd=>request('/wave1/storage-upgrade',cmd,token);
+  const start=await view();
+  const node=start.recovery.nodes.find(n=>n.primary).id;
+  function installment(q,credits,data) {
+    return {node,requestId:randomUUID(),priceCredits:q.credits,priceData:q.data,
+      previousCredits:q.paidCredits??0,previousData:q.paidData??0,credits,data};
+  }
+  const installL2=installment(start.recovery.storageUpgrade,480,23);
+  assert.equal((await post(installL2)).level,2);
+  // Produce the funding stock in the normal accumulate mode on the disposable game clock.
+  const {rows:[clock]}=await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+  await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[Number(clock.next_storage)+10*hour+1000]);
+  const before=await view();
+  const quote=before.recovery.storageUpgrade;
+  assert.deepEqual([quote.credits,quote.data,quote.current.level,quote.next.level,before.storedData],[1494,71,2,3,72]);
+  const first=installment(quote,600,30);
+  const [a,b]=await Promise.all([post(first),post(first)]);
+  assert.deepEqual(a,b);
+  assert.deepEqual([a.complete,a.level,a.paidCredits,a.paidData],[false,2,600,30]);
+  const partial=await view();
+  const progress=partial.recovery.storageUpgrade;
+  assert.deepEqual([progress.current.capacity,progress.current.upkeep,progress.current.production,progress.paidCredits,progress.paidData],[200,8,5,600,30]);
+  assert.equal(BigInt(partial.credits),BigInt(before.credits)-600n);
+  assert.deepEqual([partial.storedData,partial.training.actions],[42,before.training.actions]);
+  let last=installment(progress,894,41);
+  if(browserRun) {
+    const saved=await browserRun({scenario:'storage-finish-l3',origin,token,node});
+    last=saved.command;
+    assert.deepEqual([last.credits,last.data],[894,41]);
+    console.log('PASS storage L3 browser: paid 894/41 after 600/30, confirmed L3 and displayed L4 funding control');
+  }
+  const [x,y]=await Promise.all([post(last),post(last)]);
+  assert.deepEqual(x,y);
+  assert.deepEqual([x.complete,x.level,x.paidCredits,x.paidData],[true,3,1494,71]);
+  assert.deepEqual(await post(first),a);
+  const done=await view();
+  assert.equal(BigInt(done.credits),BigInt(before.credits)-1494n);
+  assert.deepEqual([done.storedData,done.training.actions],[1,before.training.actions-1]);
+  const next=done.recovery.storageUpgrade;
+  assert.deepEqual(next.current,{level:3,capacity:300,production:5,upkeep:12});
+  assert.deepEqual([next.next.level,next.credits,next.data],[4,2993,141]);
+  const {rows:[meter]}=await db.query('SELECT n.name,m.upgrade_project,m.upgrade_basis::text FROM wave1_meter m JOIN nodes n ON n.id=m.node_id WHERE n.id=$1',[node]);
+  assert.deepEqual(meter,{name:'Хранилище L3',upgrade_project:null,upgrade_basis:'1974'});
+  const {rows:[payments]}=await db.query("SELECT count(*)::int AS n,sum(amount)::int AS total FROM economy_transactions WHERE entity_id=$1 AND type='STORAGE_CONTRIBUTION'",[node]);
+  assert.deepEqual(payments,{n:3,total:-1974});
+  const l4=await post(installment(next,1,1));
+  assert.deepEqual([l4.complete,l4.level,l4.paidCredits,l4.paidData],[false,3,1,1]);
+  const after=await view();
+  assert.equal(BigInt(after.credits),BigInt(done.credits)-1n);
+  assert.deepEqual([after.storedData,after.recovery.storageUpgrade.paidCredits,after.recovery.storageUpgrade.paidData],[0,1,1]);
+  console.log('PASS storage L3 installments: 1494/71 once, 200 -> 300, upkeep 8 -> 12, production 5, L4 quote 2993/141 and accepted 1/1');
 }

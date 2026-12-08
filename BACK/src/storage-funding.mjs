@@ -7,6 +7,7 @@ import {spendAction} from './wave1-training.mjs';
 export async function fundStorage(c,row,meters,now,actor,cmd,fail,ledger) {
   const id=row.corporation_id;
   const {requestId,node,credits,data,priceCredits,priceData,previousCredits,previousData}=cmd;
+  // Keep the original receipt discriminator so pre-existing requests remain replayable.
   const payload={action:'fund-storage-l2',node,credits,data,priceCredits,priceData,previousCredits,previousData};
   if(![credits,data,priceCredits,priceData,previousCredits,previousData].every(n=>Number.isSafeInteger(n)&&n>=0)||(!credits&&!data))
     fail(400,'INVALID_FUNDING','Введите ненулевой взнос целыми кредитами или данными');
@@ -17,7 +18,7 @@ export async function fundStorage(c,row,meters,now,actor,cmd,fail,ledger) {
   }
   if(!(await waveMember(c,id,actor))?.canSpend) fail(403,'ROLE_REQUIRED','Для взноса нужны полномочия на расход ресурсов компании');
   const meter=meters.find(m=>m.id===node&&m.kind==='storage');
-  if(!meter||meter.level!==1) fail(409,'LEVEL_CHANGED','Обновите карточку хранилища: уровень или владелец изменился');
+  if(!meter) fail(409,'LEVEL_CHANGED','Обновите карточку хранилища: уровень или владелец изменился');
   if(row.storage_frozen && row.auction_state==='open') fail(409,'ASSETS_LOCKED','Хранилище выставлено на торги. Взносы приостановлены до закрытия лота.');
   if(!row.online||row.storage_frozen||row.debt||row.storage_status!=='AVAILABLE') fail(409,'STORAGE_UNAVAILABLE','Для взноса нужно работающее хранилище компании без блокировки');
   const available=await c.query("SELECT id FROM nodes WHERE id=$1 AND corporation_id=$2 AND status='AVAILABLE' FOR UPDATE",[node,id]);
@@ -41,7 +42,8 @@ export async function fundStorage(c,row,meters,now,actor,cmd,fail,ledger) {
   if(complete) {
     finishStorageUpgrade(meter,now);
     await saveMeters(c,id,[meter]);
-    await c.query("UPDATE nodes SET name='Хранилище L2' WHERE id=$1 AND name='Хранилище L1'",[node]);
+    await c.query('UPDATE nodes SET name=$2 WHERE id=$1 AND name=$3',
+      [node,`Хранилище L${meter.level}`,`Хранилище L${quote.current.level}`]);
   }
   await c.query('UPDATE wave1_meter SET upgrade_project=$2,equipment_level=$3,upgrade_basis=upgrade_basis+$4 WHERE node_id=$1',
     [node,complete?null:project,meter.level,complete?priceCredits:0]);

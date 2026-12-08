@@ -115,10 +115,9 @@ def main():
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-economy-audit.mjs",
                                                   "scripts/wave1-company-data.mjs", "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     if args.publish_if_passed:
-        # Apply only the game reward change to the installed release. All other additions are QA scripts.
-        artifacts = {name: back / name for name in ("src/wave1-training.mjs", "scripts/wave1-smoke.mjs",
-                     "scripts/wave1-economy-audit.mjs", "scripts/wave1-company-data.mjs",
-                     "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
+        artifacts = {name: back / name for name in ("src/storage-funding.mjs", "scripts/wave1-storage-funding-cases.mjs",
+                     "scripts/wave1-two-tabs.mjs", "scripts/wave1-economy-audit.mjs")}
+        artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

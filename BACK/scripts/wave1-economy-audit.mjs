@@ -20,9 +20,7 @@ async function auditLedger({db,request,company,invite}) {
       const receipt=await request('/wave1/storage-upgrade',payment,token);
       assert.equal(receipt.level,2);
       const next=(await request('/me',null,token)).wave.recovery.storageUpgrade;
-      const input={...payment,requestId:randomUUID(),credits:1,data:0,priceCredits:next.credits,priceData:next.data};
-      const refusal=await request('/wave1/storage-upgrade',input,token,409);
-      console.log('OBS upgrade L2 -> L3 quote='+next.credits+'/'+next.data+' payment='+refusal.error.code);
+      assert.deepEqual([next.current.level,next.next.level,next.credits,next.data],[2,3,1494,71]);
     }
     if(['auto','upgrade'].includes(name)) await request('/wave1/storage-mode',{mode:'auto'},token);
   }

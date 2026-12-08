@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_80fb590b273f
+  test "$base" = /opt/cyber-mvp/releases/recovery_a40c3b2bd565
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -159,6 +159,8 @@ if [[ "$mode" == publish ]]; then
     grep -q "^PASS upgrade card fleet $count:" "$state/acceptance.log"
   done
   grep -q '^PASS upgrade hourly comparison:' "$state/acceptance.log"
+  grep -q '^PASS storage L3 installments:' "$state/acceptance.log"
+  grep -q '^PASS storage L3 browser:' "$state/acceptance.log"
   grep -q '^PASS storage funding partial:' "$state/acceptance.log"
   grep -q '^PASS storage funding browser:' "$state/acceptance.log"
   grep -q '^PASS storage funding complete:' "$state/acceptance.log"
