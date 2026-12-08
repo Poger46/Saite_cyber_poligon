@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-export async function twoTabRetry({origin,token,lot,amount}) {
+export async function twoTabRetry({origin,token,lot,amount,change}) {
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
   try {
@@ -27,7 +28,7 @@ export async function twoTabRetry({origin,token,lot,amount}) {
       }
       queued.push({route,command,page:route.request().frame().page()});
       // Neither retry reaches the game until both tabs have independently sent it.
-      if(queued.length===2) await Promise.all(queued.map(entry=>entry.route.continue()));
+      if(queued.length%2===0) await Promise.all(queued.slice(-2).map(entry=>entry.route.continue()));
     });
     pages[0].once('dialog',dialog=>dialog.accept(amount));
     await pages[0].locator(offer).click();
@@ -42,26 +43,78 @@ export async function twoTabRetry({origin,token,lot,amount}) {
     const before=await preview.json();
     assert.equal(before.accepted,undefined);
     assert.equal(before.forecastToken,original.forecastToken);
-    const responses=await Promise.all(pages.map(async page=>{
-      const [response]=await Promise.all([
-        page.waitForResponse(r=>r.url().endsWith('/wave1/bids') && r.request().postDataJSON()?.action==='bid'),
-        retry(page).click()
-      ]);
-      assert.equal(response.status(),200);
-      const receipt=await response.json();
-      assert.equal(receipt.accepted,true);
-      assert.equal(receipt.requestId,original.requestId);
-      assert.equal(receipt.amount,amount);
-      assert.equal(receipt.lotId,lot);
+    const bidResponse=page=>page.waitForResponse(r=>r.url().endsWith('/wave1/bids') && r.request().postDataJSON()?.action==='bid');
+    const clickBoth=buttons=>Promise.all(pages.map(async(page,i)=>{
+      const [response]=await Promise.all([bidResponse(page),buttons[i].click()]);
+      return {status:response.status(),data:await response.json()};
+    }));
+    let finalAmount=amount, requestId=original.requestId, forecast=null;
+    if(change) {
+      // The competing company changes the price only after the original request was dropped.
+      const api=context.request, url=origin+'/api/v1/wave1/bids';
+      const competitor={lotId:lot,amount:change.price,requestId:randomUUID()};
+      const options=data=>({headers:{authorization:'Bearer '+change.token},data});
+      const q=await api.post(url,options({...competitor,action:'bid-preview'}));
+      assert.equal(q.status(),200);
+      const accepted=await api.post(url,options({...competitor,action:'bid',forecastToken:(await q.json()).forecastToken}));
+      assert.equal(accepted.status(),200);
+      const minimum=String(BigInt(change.price)+1n);
+      const replace=BigInt(amount)<BigInt(minimum);
+      if(replace) for(const page of pages) page.once('dialog',dialog=>dialog.accept(minimum));
+      const stale=await clickBoth(pages.map(retry));
+      for(const {status,data} of stale) {
+        assert.equal(status,409);
+        assert.equal(data.error.code,replace?'BID_RANGE':'BID_PREVIEW_CHANGED');
+      }
+      if(replace) {
+        finalAmount=minimum;
+        requestId=stale[0].data.market.replacementRequestId;
+        assert.notEqual(requestId,original.requestId);
+        assert.equal(requestId,stale[1].data.market.replacementRequestId);
+      }
+      const dialogs=pages.map(page=>page.getByRole('dialog',{name:'Подтвердить ставку '+finalAmount+' кр.?'}));
+      for(const dialog of dialogs) {
+        await dialog.getByText('Минимальная ставка '+minimum+' кр.',{exact:false}).waitFor();
+        await dialog.getByText('После резерва свободно '+change.free+' кр.',{exact:true}).waitFor();
+        await dialog.getByText('Дело о банкротстве не откроется.').waitFor();
+      }
+      // Both reviews are open. Query the actual reserve and verify the receipt is still absent.
+      const me=await api.get(origin+'/api/v1/me',{headers:{authorization:'Bearer '+token}});
+      assert.equal(me.status(),200);
+      assert.equal(String((await me.json()).wave.reservedCredits),change.beforeReserve);
+      const check=await api.post(url,{headers:{authorization:'Bearer '+token},
+        data:{requestId,lotId:lot,amount:finalAmount,action:'bid-preview'}});
+      assert.equal(check.status(),200);
+      forecast=await check.json();
+      assert.equal(forecast.accepted,undefined);
+      assert.deepEqual([forecast.market.price,forecast.market.minimum,forecast.free],[change.price,minimum,change.free]);
+      for(const dialog of dialogs) {
+        const projected=forecast.forecast.at(-1);
+        await dialog.getByText('Свободно после списаний '+projected.available+' кр. · Долг по делу '+projected.caseDebt+' кр.',{exact:true}).last().waitFor();
+      }
+    }
+    const buttons=change?pages.map(page=>page.getByRole('dialog').getByRole('button',{name:'Сделать ставку',exact:true})):pages.map(retry);
+    const responses=await clickBoth(buttons);
+    assert.deepEqual(responses[0],responses[1]);
+    const {status,data:receipt}=responses[0];
+    assert.equal(status,200);
+    assert.deepEqual([receipt.accepted,receipt.requestId,receipt.amount,receipt.lotId],[true,requestId,finalAmount,lot]);
+    assert.equal(queued.length,change?4:2);
+    for(let i=0;i<queued.length;i+=2) {
+      assert.notEqual(queued[i].page,queued[i+1].page);
+      assert.deepEqual(queued[i].command,queued[i+1].command);
+    }
+    assert.deepEqual(queued[0].command,original);
+    if(change) {
+      assert.equal(queued[2].command.forecastToken,forecast.forecastToken);
+      assert.notEqual(queued[2].command.forecastToken,original.forecastToken);
+    }
+    for(const page of pages) {
       await page.locator('#notice').getByText('Квитанция '+receipt.requestId.slice(0,8),{exact:false}).waitFor();
       await retry(page).waitFor({state:'detached'});
-      return receipt;
-    }));
-    assert.equal(queued.length,2);
-    assert.notEqual(queued[0].page,queued[1].page);
-    for(const entry of queued) assert.deepEqual(entry.command,original);
-    assert.deepEqual(responses[0],responses[1]);
-    return {requestId:original.requestId,amount,free:responses[0].free,now:responses[0].now};
+    }
+    return {requestId,amount:finalAmount,free:receipt.free,now:receipt.now};
+
   } finally {await browser.close();}
 }
 

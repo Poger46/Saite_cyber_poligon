@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_6f9a60660898
+  test "$base" = /opt/cyber-mvp/releases/recovery_846ae4af429a
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -77,6 +77,8 @@ grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
 if [[ "$mode" == publish ]]; then
+  grep -q '^PASS repriced tabs keep amount:' "$state/acceptance.log"
+  grep -q '^PASS repriced tabs replace amount:' "$state/acceptance.log"
   grep -q '^PASS two browser tabs:' "$state/acceptance.log"
   grep -q '^PASS concurrent first acceptance:' "$state/acceptance.log"
   grep -q '^PASS AU sale and inherited debt:' "$state/acceptance.log"

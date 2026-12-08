@@ -130,7 +130,7 @@ export async function placeReviewedBid(send, isCurrent, savedCommand=null) {
 }
 
 export async function placeAuctionBid(lot, sendForAmount, isCurrent, saved=null) {
-  let minimum, promptText;
+  let minimum, promptText, requestId=saved?.requestId;
   if (!saved) {
     minimum=lot.leader ? String(BigInt(lot.price)+1n) : lot.min_bid;
     promptText='Ставка в кредитах · от '+minimum+' до '+lot.max_bid;
@@ -139,7 +139,7 @@ export async function placeAuctionBid(lot, sendForAmount, isCurrent, saved=null)
     const amount=saved ? saved.amount : window.prompt(promptText,minimum)?.trim();
     if (!amount) return false;
     try {
-      return await placeReviewedBid(sendForAmount(amount,saved?.requestId),isCurrent,saved);
+      return await placeReviewedBid(sendForAmount(amount,requestId),isCurrent,saved);
     } catch (error) {
       if (!isCurrent()) return false;
       const message=(saved?'Ставка '+amount+' кр. не принята. ':'')+error.message;
@@ -154,6 +154,7 @@ export async function placeAuctionBid(lot, sendForAmount, isCurrent, saved=null)
         return false;
       }
       // A replacement amount starts a new preview and must be confirmed separately.
+      requestId=error.market.replacementRequestId;
       saved=null;
       promptText=message+' Введите сумму для нового прогноза.';
     }

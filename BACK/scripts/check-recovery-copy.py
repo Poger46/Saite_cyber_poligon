@@ -49,7 +49,10 @@ def run_two_tabs(transport, back, job):
             run = subprocess.run(["node", str(back / "scripts/wave1-two-tabs.mjs")],
                                  input=json.dumps(job), capture_output=True, encoding='utf-8', errors='replace', timeout=85)
             if run.returncode:
-                raise RuntimeError(run.stderr.replace(job["token"], "[redacted]")[-2500:])
+                details = run.stderr.replace(job["token"], "[redacted]")
+                if job.get("change"):
+                    details = details.replace(job["change"]["token"], "[redacted]")
+                raise RuntimeError(details[-2500:])
             return json.loads(run.stdout)
         finally:
             proxy.shutdown()
@@ -68,7 +71,7 @@ def main():
     if args.two_tabs and (args.cascade_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
     back = Path(__file__).resolve().parents[1]
-    files = ["scripts/wave1-bid-cases.mjs", "scripts/wave1-two-tabs.mjs"]
+    files = ["src/auction-bids.mjs", "scripts/wave1-bid-cases.mjs", "scripts/wave1-two-tabs.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     artifacts["public/bid-warning.mjs"] = back.parent / "FRONT/bid-warning.mjs"
@@ -111,7 +114,6 @@ def main():
                         result = run_two_tabs(ssh.get_transport(), back, json.loads(line[len("QA_TWO_TABS "):]))
                         stdin.write(json.dumps(result) + "\n")
                         stdin.flush()
-                        stdin.channel.shutdown_write()
                     else:
                         print(line, end="", flush=True)
                 errors = stderr.read().decode(errors="replace")

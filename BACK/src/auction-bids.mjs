@@ -40,6 +40,12 @@ export async function bid(c,row,meters,now,actor,cmd,fail,canSpend) {
   if(proposed<minimum||proposed>ceiling) {
     const message=market.minimum?'Допустимая ставка от '+minimum+' до '+ceiling+' кр.':
       'Достигнут потолок '+ceiling+' кр. Повысить ставку больше нельзя.';
+    if(market.minimum!==null) {
+      // Both tabs replacing the same rejected intent must use one new idempotency key.
+      const id=createHmac('sha256',config.tokenSecret)
+        .update(JSON.stringify(['replace-bid',company,actor,lotId,requestId])).digest('hex');
+      market.replacementRequestId=[id.slice(0,8),id.slice(8,12),'8'+id.slice(13,16),'a'+id.slice(17,20),id.slice(20,32)].join('-');
+    }
     return {error:{code:'BID_RANGE',message},market};
   }
   const delta=proposed-(lot.leader===company?BigInt(lot.price):0n);
