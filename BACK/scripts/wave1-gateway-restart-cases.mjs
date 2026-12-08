@@ -53,7 +53,7 @@ async function skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,
   return end;
 }
 
-async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover}) {
+async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne}) {
   assert.deepEqual([start.mode,start.credits,start.debt,start.storedData,start.online,start.autoSell],
     ['auto','2',6,45,false,false]);
   assert.ok(start.recovery.nodes.every(n=>!n.on));
@@ -62,13 +62,14 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover}) {
   const reserve=support.withSupport.required;
   assert.ok(Number.isInteger(reserve)&&reserve>0);
   const debtUnits=start.debt-Number(start.credits);
-  const total=debtUnits+reserve;
+  const total=shortByOne?50:debtUnits+reserve;
+  const available=total-debtUnits;
   assert.ok(start.externalData>=total);
   await recover('sell',{amount:total});
   await recover('pay');
   const paid=await snapshot();
   assert.deepEqual([Number(paid.credits),paid.debt,paid.storedData,paid.online,paid.auction.state],
-    [reserve,0,45,false,'none']);
+    [available,0,45,false,'none']);
   for(const kind of ['gpu','storage','support']) await recover('start',{node:start.recovery.nodes.find(n=>n.kind===kind).id});
   const running=await snapshot();
   const forecast=running.recovery;
@@ -77,6 +78,41 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover}) {
   const {rows:meters}=await db.query('SELECT kind,due_ms,running_since,accrued FROM wave1_meter WHERE corporation_id=$1',[id]);
   assert.equal(forecast.saleAt,launched+4*hour);
   assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
+  if(shortByOne) {
+    assert.deepEqual([available,reserve,forecast.required,forecast.missing],[46,47,47,'1']);
+    const {at,node}=forecast.problem;
+    assert.equal(forecast.storageForecast.disconnectAt,at);
+    assert.ok(at<forecast.saleAt);
+    const meter=forecast.nodes.find(n=>n.id===node);
+    await jump(at-10000);
+    const before=await snapshot();
+    assert.ok(before.recovery.now<at&&before.online&&before.recovery.nodes.every(n=>n.on));
+    assert.equal(before.debt,0);
+    await jump(at);
+    const stopped=await snapshot();
+    assert.equal(stopped.auction.state,'awaiting');
+    assert.equal(Number(stopped.auction.due)-7*24*hour,at);
+    assert.ok(!stopped.online&&stopped.recovery.nodes.every(n=>!n.on));
+    assert.equal(Number(stopped.debt),fees[meter.kind]);
+    assert.equal(Number(stopped.credits)+1,Number(stopped.debt));
+    await jump(forecast.saleAt+100);
+    const end=await snapshot();
+    assert.ok(!end.online&&end.recovery.nodes.every(n=>!n.on));
+    assert.equal(end.storedData,stopped.storedData);
+    const {rows}=await db.query(`SELECT type,amount::int AS amount,balance_after::int AS balance,idempotency_key
+      FROM economy_transactions WHERE corporation_id=$1 AND NOT(id=ANY($2::uuid[]))`,[id,baseline]);
+    const amounts=type=>rows.filter(r=>r.type===type).map(r=>r.amount);
+    assert.deepEqual(amounts('GATEWAY_SALE'),[50]);
+    assert.deepEqual(amounts('UPKEEP_REPAYMENT'),[-6]);
+    assert.deepEqual(amounts('STORAGE_INCOME'),[]);
+    const firstMissed=rows.filter(r=>r.type==='UPKEEP_DEBT').sort((a,b)=>
+      Number(a.idempotency_key.split(':').at(-1))-Number(b.idempotency_key.split(':').at(-1)))[0];
+    assert.equal(firstMissed.idempotency_key,`wave1:${node}:UPKEEP_DEBT:${at}`);
+    assert.equal(firstMissed.balance,Number(stopped.credits));
+    assert.equal(Number(start.credits)+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
+    console.log(`PASS gateway repeat 50: reserve=${forecast.required} cash=${available} missing=${forecast.missing}; forecast=actual=${at} elapsedMs=${at-launched} beforeSaleMs=${forecast.saleAt-at} kind=${meter.kind} invoice=${stopped.debt} cashAtBill=${firstMissed.balance} stored=${stopped.storedData}; h4 cash=${end.credits} stock=${end.storedData} debt=${end.debt} income=0, all three off`);
+    return;
+  }
   assert.deepEqual([forecast.required,forecast.missing],[reserve,'0']);
   for(let h=1;h<=4;h++) {
     await jump(launched+h*hour);
@@ -106,7 +142,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover}) {
 
 export async function checkGatewayRestart({db,view,jump,request,owner,id,start,fees,route}) {
   const recover=(action,fields={})=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},owner);
-  const auto=route==='auto'||route==='auto-shortfall';
+  const auto=route!=='manual';
   const mode=value=>request('/wave1/storage-mode',{mode:value},owner);
   const snapshot=()=>view(owner);
   assert.deepEqual([start.credits,start.debt,start.storedData,start.online,start.mode],['1',6,0,false,'monetize']);
@@ -149,9 +185,9 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     checkpoint=await snapshot();
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
-    if(route==='auto-shortfall') {
+    if(route==='auto-shortfall'||route==='auto-50') {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
-      await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover});
+      await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:route==='auto-50'});
       return;
     }
     await recover('sell',{amount:second});

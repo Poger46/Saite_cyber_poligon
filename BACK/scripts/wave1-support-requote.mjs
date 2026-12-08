@@ -301,7 +301,7 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
   const shortage=phase!=='requote';
-  const autoRecovery=phase==='release-auto'||phase==='release-auto-shortfall';
+  const autoRecovery=phase.startsWith('release-auto');
   const scenarios=autoRecovery?{combined:combinedShortage}:phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
   for(const [event,e] of Object.entries(scenarios)) {
     const includesTheft=event==='theft'||event==='combined';
