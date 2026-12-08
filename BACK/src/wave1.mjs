@@ -94,6 +94,30 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   const obligations=(await c.query("SELECT id,debt_due,assumed_debt FROM wave1_auction_lots WHERE leader=$1 AND debt_status='pending' ORDER BY debt_due,id",[id])).rows;
   const before=JSON.stringify(row);
   const reservedCredits=BigInt(row.reserved_credits);
+  // A sold lot owns both the one-time entitlement and its durable completion notice.
+  const kit = !meters.length && !row.debt && !row.storage_frozen
+    ? (await c.query(`SELECT id,kit_goal,kit_saving,kit_reached_ms FROM wave1_auction_lots
+        WHERE corporation_id=$1 AND status='sold' AND kit_eligible AND NOT kit_used
+        ORDER BY transferred_ms DESC,id LIMIT 1 FOR UPDATE`,[id])).rows[0] : null;
+  async function saveForKit(at) {
+    if(!kit?.kit_saving || row.debt || row.storage_frozen || meters.length) return;
+    const goal=BigInt(kit.kit_goal);
+    const missing=goal-(balance-reservedCredits);
+    if(missing>0n && row.external_data>0) {
+      const price=BigInt(profile.external.sale_price);
+      const needed=(missing+price-1n)/price;
+      const units=Number(needed<BigInt(row.external_data)?needed:BigInt(row.external_data));
+      row.external_data-=units;
+      const revenue=units*profile.external.sale_price;
+      balance+=BigInt(revenue);
+      await ledger(c,id,'GATEWAY_SALE',revenue,balance,row.gateway_id,randomUUID());
+    }
+    if(balance-reservedCredits>=goal) {
+      kit.kit_saving=false;
+      kit.kit_reached_ms=at;
+      await c.query('UPDATE wave1_auction_lots SET kit_saving=false,kit_reached_ms=$2 WHERE id=$1',[kit.id,at]);
+    }
+  }
   async function redeemGateway(at) {
     if(!['blocked','minimum','unsold'].includes(row.auction_state)||!row.debt) return;
     let needed=row.debt;
@@ -184,10 +208,12 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     } else {
       row.external_data=Math.min(profile.external.capacity,row.external_data+profile.external.production_hour);
       await redeemGateway(bill);
+      await saveForKit(bill);
       bill+=hour;
       if(row.external_data===profile.external.capacity && bill<=now) bill+=hour*(1+Math.floor((now-bill)/hour));
     }
   }
+  await saveForKit(now);
   if(row.debt&&!row.auction_case) beginCase(row,now);
   if(newMode && row.auction_state==='open') fail(409,'ASSETS_LOCKED','Узлы выставлены на торги');
   if (newMode && row.mode!==newMode) {
@@ -200,6 +226,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     if(!member?.canSpend) fail(403,'ROLE_REQUIRED','Нужны полномочия руководителя или бухгалтера');
     const {action,requestId,amount=null,node=null}=recovery;
     const payload={action,amount,node};
+    if(['kit','kit-save','kit-stop'].includes(action) && member.role!=='OWNER' && !member.actingDirector)
+      fail(403,'OWNER_REQUIRED','Решение принимает владелец');
     if(action==='kit') payload.auto=recovery.auto===true;
     if(['publish','restore','minimum'].includes(action)) payload.caseId=recovery.caseId??null;
     const prior=(await c.query('SELECT actor,payload,result FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
@@ -235,10 +263,23 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
         balance-=BigInt(row.debt);
         await ledger(c,id,'UPKEEP_REPAYMENT',-row.debt,balance,row.gateway_id,requestId);
         row.debt=0;clearCase(row);
+      } else if(action==='kit-save'||action==='kit-stop') {
+        if(!kit||kit.id!==node||row.debt||row.storage_frozen) fail(409,'KIT_UNAVAILABLE','Право на комплект недоступно');
+        if(action==='kit-save') {
+          if(!Number.isSafeInteger(amount)||amount<1800) fail(400,'KIT_GOAL','Цель должна быть целым числом от 1 800');
+          if(kit.kit_reached_ms==null || BigInt(kit.kit_goal)!==BigInt(amount)) {
+            kit.kit_goal=String(amount);kit.kit_saving=true;kit.kit_reached_ms=null;
+            await c.query('UPDATE wave1_auction_lots SET kit_goal=$2,kit_saving=true,kit_reached_ms=NULL WHERE id=$1',[node,amount]);
+            await saveForKit(now);
+          }
+        } else {
+          kit.kit_saving=false;
+          await c.query('UPDATE wave1_auction_lots SET kit_saving=false WHERE id=$1',[node]);
+        }
       } else if(action==='kit') {
-        if(row.gpu_id||row.storage_id||row.debt||row.storage_frozen||balance-reservedCredits<1800n)
+        if(!kit||kit.id!==node||row.debt||row.storage_frozen||balance-reservedCredits<1800n)
           fail(409,'KIT_UNAVAILABLE','Для комплекта нужны свободные 1 800 кредитов и погашенный долг');
-        const right=await c.query("UPDATE wave1_auction_lots SET kit_used=true WHERE id=$1 AND corporation_id=$2 AND status='sold' AND kit_eligible AND NOT kit_used",[node,id]);
+        const right=await c.query("UPDATE wave1_auction_lots SET kit_used=true,kit_saving=false WHERE id=$1 AND corporation_id=$2 AND status='sold' AND kit_eligible AND NOT kit_used",[node,id]);
         if(!right.rowCount) fail(409,'KIT_USED','Право на комплект недоступно');
         if(payload.auto) await spendAction(c,actorId,now,fail);
         row.gpu_id=randomUUID();row.storage_id=randomUUID();
@@ -302,7 +343,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     const optional=preview(row,meters,now,raid.reserved,target.id);
     target.withSupport={required:optional.required,dayCost:optional.dayCost};
   }
-  const auction=actorId?{caseId:row.auction_case,state:row.auction_state,due:row.auction_due,kit:!row.storage_id?(await c.query("SELECT id FROM wave1_auction_lots WHERE corporation_id=$1 AND kit_eligible AND NOT kit_used ORDER BY transferred_ms DESC LIMIT 1",[id])).rows[0]?.id:null,lots:await publicLots(c,now),deals:(await c.query(`SELECT id,corporation_id,leader,price,assumed_debt,debt_due,debt_status,assets
+  const auction=actorId?{caseId:row.auction_case,state:row.auction_state,due:row.auction_due,kit:kit?.id??null,kitSaving:kit?{target:kit.kit_goal,active:kit.kit_saving,reachedAt:kit.kit_reached_ms}:null,lots:await publicLots(c,now),deals:(await c.query(`SELECT id,corporation_id,leader,price,assumed_debt,debt_due,debt_status,assets
     FROM wave1_auction_lots WHERE status='sold' AND (corporation_id=$1 OR leader=$1) ORDER BY transferred_ms DESC,id LIMIT 30`,[id])).rows}:null;
   return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }

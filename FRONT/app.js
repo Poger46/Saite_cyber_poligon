@@ -399,7 +399,18 @@ function render() {
           ${d.debt_status==='pending'?'через '+remaining(Number(d.debt_due))+' игровых мин.':''}</p>`);
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Завершённые торги</b>${deals.join('')}</div>`);
       }
-      if(auction?.kit&&canManage) $("#corporation").insertAdjacentHTML("afterbegin",button('Аварийный комплект · 1 800 кр.','wave-kit',`data-id="${auction.kit}"`));
+      if(auction?.kit && owner) {
+        const plan=auction.kitSaving;
+        const free=BigInt(stock.credits)-BigInt(stock.reservedCredits);
+        const attr=`data-id="${auction.kit}"`;
+        const notice=plan.reachedAt!=null?`<p role="status">Цель ${formatCredits(plan.target)} кр. достигнута. Шлюз остановил продажи.</p>`:'';
+        const progress=plan.active?`<p>Шлюз копит до ${formatCredits(plan.target)} кр. Осталось ${formatCredits(BigInt(plan.target)>free?BigInt(plan.target)-free:0n)} кр.</p>`:'';
+        const controls=plan.active?button('Остановить накопление','wave-kit-stop',attr):
+          button('Настроить накопление','wave-kit-save',attr);
+        const buy=free>=1800n?button('Купить комплект · 1 800 кр.','wave-kit',attr):'';
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Аварийный комплект</b><p>GPU L1 и пустое хранилище L1 · цена 1 800 кр. · свободно ${formatCredits(free)} кр.</p>
+          <p>Запас на содержание: ${plan.target?formatCredits(BigInt(plan.target)-1800n):'0'} кр.</p>${notice}${progress}${controls}${buy}</div>`);
+      }
       for(const node of forecast.nodes.filter(n=>n.kind==='storage'&&!n.primary)) {
         const move=canManage&&node.on&&stock.online&&node.units?button('Перенести на основной склад','wave-unload',`data-id="${node.id}"`):'';
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Купленное хранилище</b><p>${node.units}/${node.upgrade.current.capacity} · ${node.on?'Работает':'Выключено'}</p>${move}${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt)}</div>`);
@@ -592,11 +603,17 @@ async function action(name, element) {
       }
       return;
     }
-    if(['wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
+    if(['wave-kit-save','wave-kit-stop','wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
       const command={action:name.slice(5),requestId:element.dataset.requestId||clientUUID()};
       element.dataset.requestId=command.requestId;
       if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
-      if(['wave-start','wave-unload','wave-kit'].includes(name)) command.node=id;
+      if(name==='wave-kit-save') {
+        const value=window.prompt('Сколько кредитов оставить на содержание сверх цены 1 800?',String(BigInt(state.wave.auction.kitSaving.target??1800)-1800n));
+        if(value===null) return;
+        if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value)+1800)) throw new Error('Введите целое число кредитов от нуля');
+        command.amount=1800+Number(value);
+      }
+      if(['wave-start','wave-unload','wave-kit','wave-kit-save','wave-kit-stop'].includes(name)) command.node=id;
       if(name==='wave-unload') {const units=window.prompt('Сколько данных перенести за 1 действие?');if(!units) return;command.amount=Number(units);}
       if(name==='wave-kit') {
         if(!window.confirm('Купить GPU L1 и пустое хранилище L1 за 1 800 кредитов?')) return;

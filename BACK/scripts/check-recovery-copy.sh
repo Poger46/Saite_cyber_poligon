@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_151b6dea0e3c
+  test "$base" = /opt/cyber-mvp/releases/recovery_d6c81d8863ff
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -48,12 +48,13 @@ if [[ "$mode" == cascade ]]; then
   echo "Evidence: $state/cascade.log"
   exit 0
 fi
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" <sql/018_kit_saving.sql >"$state/migration-copy.log"
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --recovery-copy >"$state/acceptance.log" 2>&1 || {
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
 if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
-for suite in funded-lot funding upgrade storage support bids; do
+for suite in kit-saving funded-lot funding upgrade storage support bids; do
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "--${suite}-copy" 2>>"$state/acceptance.log" |
   while IFS= read -r line; do
     case "$line" in
@@ -79,6 +80,9 @@ grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
 if [[ "$mode" == publish ]]; then
+  for goal in 1800 1920 early; do
+    grep -q "^PASS kit saving $goal:" "$state/acceptance.log"
+  done
   for cash in 1085 1086; do
     grep -q "^PASS support $cash:" "$state/acceptance.log"
     grep -q "^PASS support dialog $cash:" "$state/acceptance.log"
@@ -127,6 +131,7 @@ if [[ "$mode" == publish ]]; then
   systemctl stop cyber-mvp
   runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
   pg_restore -l "$state/pre-switch.dump" > /dev/null
+  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$db" <sql/018_kit_saving.sql >"$state/migration-live.log"
   ln -s "$release" "$root/$tag.next"
   mv -fT "$root/$tag.next" "$root/current"
   systemctl start cyber-mvp

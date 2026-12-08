@@ -13,6 +13,16 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='kit-notice') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const notice=page.locator('#corporation [role="status"]').filter({hasText:'Шлюз остановил продажи'});
+      await notice.waitFor();
+      assert.ok((await notice.innerText()).replace(/\s/g,'').includes(String(amount)));
+      const cancel=page.waitForEvent('dialog').then(dialog=>dialog.dismiss());
+      await Promise.all([cancel,page.locator('[data-action="wave-kit"]').click()]);
+      return {notice:true,cancelled:true};
+    }
     if(scenario==='funded-lot-open'||scenario==='funded-lot-complete') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
