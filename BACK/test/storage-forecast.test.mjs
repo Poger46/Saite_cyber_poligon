@@ -36,3 +36,17 @@ test('sale on an acquired warehouse funds an inherited debt before ordinary invo
   due[0].assumed_debt='46';
   assert.equal(storageForecast({...row,mode:'monetize',stored_data:0,credits:'0'},[...meters,extra],0,0,null,due).reason,'lot_debt');
 });
+
+test('purchase budget stops income on default and still settles later inherited debts from free cash',()=>{
+  const due=[{debt_due:hour/2,assumed_debt:'40'},{debt_due:hour,assumed_debt:'3'}];
+  const f=storageForecast({...row,credits:'25',reserved_credits:'5',mode:'monetize'},meters,0,0,null,due,
+    {requests:0,losses:[{at:2*hour,units:10}]});
+  assert.equal(f.disconnectAt,hour/2);
+  assert.deepEqual(f.budget,{freeAtEnd:'12',revenue:0,paidUpkeep:5,paidDebts:'3',unpaid:'40',requested:0,used:0,observedLoss:10,stolen:0});
+});
+
+test('requests use whole batches and protected losses cannot consume stock',()=>{
+  const f=storageForecast({...row,mode:'monetize',stored_data:16,protection_until:hour,credits:'90071992547409930'},
+    meters,0,0,null,[],{requests:2,losses:[{at:hour/2,units:10},{at:2*hour,units:10}]});
+  assert.deepEqual(f.budget,{freeAtEnd:'90071992547409735',revenue:45,paidUpkeep:240,paidDebts:'0',unpaid:'0',requested:20,used:10,observedLoss:20,stolen:1});
+});

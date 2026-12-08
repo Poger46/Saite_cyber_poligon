@@ -115,8 +115,8 @@ def main():
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-economy-audit.mjs",
                                                   "scripts/wave1-company-data.mjs", "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     if args.publish_if_passed:
-        artifacts = {name: back / name for name in ("src/storage-funding.mjs", "scripts/wave1-storage-funding-cases.mjs",
-                     "scripts/wave1-two-tabs.mjs", "scripts/wave1-economy-audit.mjs")}
+        artifacts = {name: back / name for name in ("src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-support-cases.mjs",
+                     "test/storage-forecast.test.mjs")}
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:

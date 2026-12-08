@@ -670,6 +670,12 @@ async function action(name, element) {
         if(p.workPay) lines.push(`Оплата работы участника: ${p.workPay} кр.`);
         lines.push(`После покупки в свободной казне: ${p.freeAfter} кр.`,`Содержание всех серверов за ближайшие 24 игровых часа: ${p.dayCost} кр.`);
         if(p.missing!=='0') lines.push(`На содержание не хватит ${p.missing} кр. Покупку можно подтвердить.`);
+        const b=p.budget;
+        lines.push(`Прогноз свободной казны через 24 игровых часа — ${formatCredits(b.freeAtEnd)} кр.`,
+          `Выручка хранилищ +${b.revenue} кр., оплата содержания −${b.paidUpkeep} кр., долги купленных узлов −${b.paidDebts} кр.`,
+          `Если согласовать ожидающие заявки по мере наличия данных, уйдёт ${b.used} из ${b.requested} данных.`,
+          `За прошлые сутки украдено ${b.observedLoss} данных. При повторении краж в те же часы прогноз потерь — ${b.stolen}.`);
+        if(b.unpaid!=='0') lines.push(`Прогнозируется отключение. Неоплаченные счета — ${b.unpaid} кр.`);
         if(!window.confirm(lines.join('\n'))) {sessionStorage.removeItem(storageKey);return;}
         sessionStorage.setItem(storageKey,requestId);
         result=await send('confirm',result.quote);

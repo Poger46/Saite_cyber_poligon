@@ -332,7 +332,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   await saveMeters(c,id,meters);
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
-  if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail);
+  if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail,raid,obligations);
   if(funding) return fundStorage(c,row,meters,now,actorId,funding,fail,ledger);
   if(offer) {
     const member=await waveMember(c,id,actorId);
@@ -358,7 +358,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }
 
-async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail) {
+async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail,raid,obligations) {
   const id=row.corporation_id;
   const rights=await waveMember(c,id,actor);
   if(!rights?.canSpend) fail(403,'ROLE_REQUIRED','Для покупки нужны полномочия директора, заместителя или бухгалтера');
@@ -381,10 +381,22 @@ async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail) 
   const workPay=managed?member.purchase_pay:0;
   const after=free-BigInt(price)-BigInt(workPay);
   if(after<0n) fail(409,'PAYROLL_FUNDS','В казне недостаточно кредитов для оплаты работы');
-  const dayCost=upkeepForNextDay([...meters,{kind:'support',since:now,due:now+hour,accrued:0}],now);
-  const preview={price,data,workPay,freeAfter:String(after),dayCost,missing:String(after<BigInt(dayCost)?BigInt(dayCost)-after:0n)};
-  const version=createHash('sha256').update(JSON.stringify(preview)).digest('hex');
-  if(action==='preview'||(action==='confirm'&&quote!==version)) return {preview,quote:version};
+  if(action) {
+    const fleet=[{kind:'support',level:1,since:now,due:now+hour,accrued:0,cycle:null},...meters];
+    const dayCost=upkeepForNextDay(fleet,now);
+    const {rows:[queue]}=await c.query(`SELECT count(*)::int AS requests FROM wave1_memory_requests r
+      JOIN corporation_memberships m ON m.id=r.membership_id
+      WHERE m.corporation_id=$1 AND m.status='ACTIVE' AND r.status='pending'`,[id]);
+    const history=await c.query(`SELECT game_ms,amount FROM wave1_training_events
+      WHERE source_id=$1 AND kind='TRANSFER' AND amount>0 AND game_ms>$2 AND game_ms<=$3 ORDER BY game_ms,id`,[id,now-24*hour,now]);
+    const losses=history.rows.map(l=>({at:Number(l.game_ms)+24*hour,units:l.amount}));
+    const postPurchase={...row,credits:String(after+BigInt(row.reserved_credits)),stored_data:row.stored_data-data};
+    const {budget}=storageForecast(postPurchase,fleet,now,raid.reserved,await projectedDelivery(c,row,raid),obligations,
+      {requests:queue.requests,losses});
+    const preview={price,data,workPay,freeAfter:String(after),dayCost,missing:String(after<BigInt(dayCost)?BigInt(dayCost)-after:0n),budget};
+    const version=createHash('sha256').update(JSON.stringify(preview)).digest('hex');
+    if(action==='preview'||quote!==version) return {preview,quote:version};
+  }
   const node=randomUUID();
   await spendAction(c,actor,now,fail);
   await withdraw(c,id,data);

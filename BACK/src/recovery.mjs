@@ -1,3 +1,4 @@
+import {memoryDataCost} from './memory-approvals.mjs';
 import profile from '../config/mvp-economy-r5.json' with {type:'json'};
 
 export const hour=3600000;
@@ -101,7 +102,7 @@ export function storageCycle(state,reserved,level=1) {
 }
 
 // Project known events on copies of the live counters. A sale precedes a bill at the same instant.
-export function storageForecast(row,actual,now,reserved,delivery,obligations) {
+export function storageForecast(row,actual,now,reserved,delivery,obligations,demand=null) {
   const level=actual.find(m=>m.id===row.storage_id)?.level??1;
   const capacity=storageTerms(level).capacity;
   const result={now,until:now+24*hour,fullAt:null,disconnectAt:null,reason:null,offline:null};
@@ -114,12 +115,32 @@ export function storageForecast(row,actual,now,reserved,delivery,obligations) {
   const state={...row}, meters=actual.map(m=>({...m}));
   const auxiliary=meters.filter(m=>running(m)&&m.cycle!==null);
   let free=BigInt(row.credits)-BigInt(row.reserved_credits);
-  let cycle=Number(row.next_storage), debtIndex=0;
+  let cycle=Number(row.next_storage), debtIndex=0, lossIndex=0;
+  let revenue=0, paidUpkeep=0, paidDebts=0n, unpaid=0n, used=0, stolen=0;
+  const requested=(demand?.requests??0)*memoryDataCost;
+  const losses=demand?.losses??[];
+  function allocateRequests() {
+    const units=Math.min(requested-used,Math.floor(state.stored_data/memoryDataCost)*memoryDataCost);
+    used+=units;
+    state.stored_data-=units;
+  }
+  function disconnect(at,reason) {
+    result.disconnectAt??=at;
+    result.reason??=reason;
+    stopMeters(meters,at);
+    cycle=Infinity;
+    delivery=null;
+  }
+  allocateRequests();
   for(;;) {
     const debt=obligations[debtIndex];
-    const next=Math.min(cycle,delivery?.at??Infinity,nextInvoice(meters),
-      debt?Number(debt.debt_due):Infinity,...auxiliary.map(m=>m.cycle));
-    if(next>result.until) return result;
+    const next=Math.min(cycle,delivery?.at??Infinity,nextInvoice(meters),losses[lossIndex]?.at??Infinity,
+      debt?Number(debt.debt_due):Infinity,...auxiliary.map(m=>m.cycle??Infinity));
+    if(next>result.until) {
+      if(demand) result.budget={freeAtEnd:String(free),revenue,paidUpkeep,paidDebts:String(paidDebts),
+        unpaid:String(unpaid),requested,used,observedLoss:losses.reduce((sum,l)=>sum+l.units,0),stolen};
+      return result;
+    }
     if(delivery?.at===next) {
       state.stored_data+=delivery.units;
       reserved=0;
@@ -127,24 +148,44 @@ export function storageForecast(row,actual,now,reserved,delivery,obligations) {
       if(state.stored_data>=capacity) result.fullAt??=next;
     }
     if(cycle===next) {
-      free+=BigInt(storageCycle(state,reserved,level).income);
+      const {income}=storageCycle(state,reserved,level);
+      free+=BigInt(income);revenue+=income;
       if(state.stored_data+reserved>=capacity) result.fullAt??=next;
       cycle+=hour;
     }
     for(const m of auxiliary) if(m.cycle===next) {
       const local={stored_data:m.units,auto_sell:m.selling,mode:row.mode};
-      free+=BigInt(storageCycle(local,0,m.level).income);
+      const {income}=storageCycle(local,0,m.level);
+      free+=BigInt(income);revenue+=income;
       m.units=local.stored_data;m.selling=local.auto_sell;m.cycle+=hour;
     }
     while(debtIndex<obligations.length && Number(obligations[debtIndex].debt_due)===next) {
       const amount=BigInt(obligations[debtIndex++].assumed_debt);
-      if(free<amount) return {...result,disconnectAt:next,reason:'lot_debt'};
-      free-=amount;
+      if(free<amount) {
+        if(!demand) return {...result,disconnectAt:next,reason:'lot_debt'};
+        unpaid+=amount;
+        disconnect(next,'lot_debt');
+      } else {
+        free-=amount;paidDebts+=amount;
+      }
     }
+    let missed=false;
     for(const m of meters) if(m.due===next&&(running(m)||m.accrued>=hour)) {
-      const charge=BigInt(invoice(m,next));
-      if(free<charge) return {...result,disconnectAt:next,reason:'upkeep'};
-      free-=charge;
+      const charge=invoice(m,next);
+      if(free<BigInt(charge)) {
+        if(!demand) return {...result,disconnectAt:next,reason:'upkeep'};
+        unpaid+=BigInt(charge);missed=true;
+      } else {
+        free-=BigInt(charge);paidUpkeep+=charge;
+      }
+    }
+    if(missed) disconnect(next,'upkeep');
+    if(result.disconnectAt===null) allocateRequests();
+    while(losses[lossIndex]?.at===next) {
+      const loss=losses[lossIndex++];
+      if(result.disconnectAt!==null || next<Number(row.protection_until)) continue;
+      const units=Math.min(state.stored_data,loss.units);
+      state.stored_data-=units;stolen+=units;
     }
   }
 }

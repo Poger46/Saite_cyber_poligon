@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_a40c3b2bd565
+  test "$base" = /opt/cyber-mvp/releases/recovery_296bf7634efa
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -145,6 +145,9 @@ printf '%s\n' "Evidence: $state/acceptance.log"
 if [[ "$mode" == publish ]]; then
   for goal in 1800 1920 early; do
     grep -q "^PASS kit saving $goal:" "$state/acceptance.log"
+  done
+  for loss in 20 40; do
+    grep -q "^PASS purchase budget $loss:" "$state/acceptance.log"
   done
   for cash in 1085 1086; do
     grep -q "^PASS support $cash:" "$state/acceptance.log"
