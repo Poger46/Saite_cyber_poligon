@@ -56,7 +56,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
   export WAVE1_TWO_TAB_BRIDGE=1
   phases=(requote)
   if [[ "$mode" == support-shortage ]]; then phases=(installed candidate); fi
-  if [[ "$mode" == publish || "$mode" == published-shortage ]]; then phases=(release release-auto release-auto-shortfall release-auto-50 release-auto-12); fi
+  if [[ "$mode" == publish || "$mode" == published-shortage ]]; then phases=(release-auto-topup release release-auto release-auto-shortfall release-auto-50 release-auto-12); fi
   for phase in "${phases[@]}"; do
     log="$state/$mode-$phase.log"
     if [[ "$phase" == requote ]]; then log="$state/support-requote.log"; fi
@@ -75,6 +75,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
     if [[ "$phase" == release-auto-shortfall ]]; then events=(combined); grep -q "^PASS gateway restart auto-shortfall:" "$log"; grep -q "^PASS gateway repeat recovery:" "$log"; fi
     if [[ "$phase" == release-auto-50 ]]; then events=(combined); grep -q "^PASS gateway repeat 50:" "$log"; grep -q "^PASS gateway threshold recovery:" "$log"; fi
     if [[ "$phase" == release-auto-12 ]]; then events=(combined); grep -q "^PASS gateway repeat 12:" "$log"; fi
+    if [[ "$phase" == release-auto-topup ]]; then events=(combined); grep -q "^PASS gateway late top-up:" "$log"; fi
     for event in "${events[@]}"; do grep -q "^PASS support $phase $event:" "$log"; done
     grep '^PASS ' "$log"
     echo "Evidence: $log"
