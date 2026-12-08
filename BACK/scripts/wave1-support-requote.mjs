@@ -45,7 +45,9 @@ async function checkRefusal({context,page,url,headers,first,firstResponse,change
   await check(await context.request.post(url,{headers,data:command}));
   const after=await me();
   assert.deepEqual([after.credits,after.storedData,after.training.actions,after.supportCount,after.reservedCredits],before);
-  return {requestId:command.requestId,actions:after.training.actions,message};
+  const storageKey=await page.evaluate(id=>Object.keys(sessionStorage).find(k=>k.startsWith('wave-support:')&&sessionStorage.getItem(k)===id),command.requestId);
+  assert.ok(storageKey);
+  return {requestId:command.requestId,actions:after.training.actions,message,command,storageKey};
 }
 
 // The browser keeps the first confirmation open while the copy processes a scheduled game event.
@@ -119,6 +121,65 @@ export async function confirmAfterChange(context,origin,token,event,phase) {
   return {node:ui.node_id,requestId:command.requestId,actions:pending.training.actions};
 }
 
+// Resume the refused attempt using its original per-player browser key.
+export async function confirmRestocked(context,origin,token,{command,storageKey}) {
+  const url=origin+'/api/v1/wave1/support';
+  const headers={authorization:'Bearer '+token};
+  const retry=body=>context.request.post(url,{headers,data:body});
+  const inventory=async()=>{
+    const reply=await context.request.get(origin+'/api/v1/me',{headers});
+    assert.equal(reply.status(),200);
+    const {wave}=await reply.json();
+    return [Number(wave.credits),wave.storedData,wave.supportCount,wave.training.actions,wave.reservedCredits];
+  };
+  const before=await inventory();
+  const stale=await retry(command);
+  assert.equal(stale.status(),200);
+  const updated=await stale.json();
+  assert.ok(updated.preview);
+  assert.notEqual(updated.quote,command.quote);
+  assert.equal(updated.node_id,undefined);
+  await context.addInitScript(({key,id})=>sessionStorage.setItem(key,id),{key:storageKey,id:command.requestId});
+  const page=await context.newPage();
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  const dialog=page.waitForEvent('dialog');
+  const response=()=>page.waitForResponse(r=>r.url()===url&&r.request().method()==='POST');
+  const preview=response();
+  const click=page.locator('[data-action="wave-support"]').click();
+  click.catch(()=>{});
+  const prompt=await dialog;
+  const {freeAfter,price,data,dayCost,budget}=updated.preview;
+  assert.equal(price,500);
+  assert.equal(data,10);
+  assert.equal(Number(freeAfter),before[0]-price);
+  assert.equal(budget.freeAtEnd,String(Number(freeAfter)+budget.revenue-budget.paidUpkeep-Number(budget.paidDebts)));
+  for(const line of [`за ${price} кр. и ${data} данных`,`свободной казне: ${freeAfter} кр.`,
+    `игровых часа: ${dayCost} кр.`,`24 игровых часа — ${budget.freeAtEnd} кр.`,
+    `Выручка хранилищ +${budget.revenue} кр., оплата содержания −${budget.paidUpkeep} кр.`])
+    assert.ok(prompt.message().includes(line),prompt.message());
+  assert.deepEqual(await inventory(),before);
+  const accepted=response();
+  const outgoing=page.waitForRequest(r=>r.url()===url&&r.method()==='POST');
+  await prompt.accept();
+  const confirmation=(await outgoing).postDataJSON();
+  assert.deepEqual(confirmation,{requestId:command.requestId,action:'confirm',quote:updated.quote});
+  const replies=await Promise.all([accepted,retry(confirmation)]);
+  for(const r of replies) assert.equal(r.status(),200);
+  const [a,b]=await Promise.all(replies.map(r=>r.json()));
+  assert.deepEqual([a.created,b.created].sort(),[false,true]);
+  assert.ok(a.node_id);
+  assert.equal(a.node_id,b.node_id);
+  const again=await retry(confirmation);
+  assert.equal(again.status(),200);
+  assert.deepEqual(await again.json(),{created:false,node_id:a.node_id});
+  await click;
+  const first=await preview;
+  assert.deepEqual(first.request().postDataJSON(),{requestId:command.requestId,action:'preview'});
+  assert.deepEqual(await first.json(),updated);
+  assert.deepEqual(await inventory(),[before[0]-price,before[1]-data,before[2]+1,before[3]-1,before[4]]);
+  return {budget,freeAfter,dayCost,node:a.node_id};
+}
+
 export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
@@ -185,6 +246,32 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
         [org.id,receipt.requestId]);
       assert.deepEqual(audit,{nodes:0,fleet:3+e.supports,purchases:e.supports,receipts:0,inventory:e.afterStock});
       console.log(`PASS support ${phase} ${event}: available ${result.credits} credits / ${result.storedData} data, price ${e.price}/${e.data}, four refusals, no new node, charge, action or receipt. UI: ${receipt.message}`);
+      if(event==='combined') {
+        await request('/wave1/storage-mode',{mode:'accumulate'},owner);
+        const {next_storage}=await one('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+        await jump(Number(next_storage)+7*hour+100);
+        const stocked=await view(owner);
+        assert.equal(stocked.storedData,e.afterStock+40);
+        await request('/wave1/recovery',{action:'sell',amount:110,requestId:randomUUID()},owner);
+        await request('/wave1/storage-mode',{mode:'monetize'},owner);
+        const funded=await view(owner);
+        assert.equal(Number(funded.credits),Number(stocked.credits)+110);
+        const purchase=await browserRun({scenario:'support-restocked',origin,token:owner,
+          attempt:{command:receipt.command,storageKey:receipt.storageKey}});
+        const end=await view(owner);
+        const audit=await one(`SELECT
+          (SELECT count(*)::int FROM nodes WHERE corporation_id=$1) AS fleet,
+          (SELECT count(*)::int FROM wave1_support WHERE corporation_id=$1 AND node_id=$2 AND request_id=$3) AS bought,
+          (SELECT count(*)::int FROM economy_transactions WHERE corporation_id=$1 AND type='SERVER_PURCHASE') AS charges,
+          (SELECT sum(amount)::int FROM economy_transactions WHERE entity_id=$2 AND type='SERVER_PURCHASE') AS paid,
+          (SELECT count(*)::int FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$3) AS receipts,
+          (SELECT sum(corporate_remaining)::int FROM wave1_training_events WHERE corporation_id=$1) AS stock`,
+          [org.id,purchase.node,receipt.requestId]);
+        assert.deepEqual(audit,{fleet:4,bought:1,charges:1,paid:-500,receipts:1,stock:funded.storedData-10});
+        assert.deepEqual([end.credits,end.storedData,end.supportCount,end.training.actions],
+          [String(Number(funded.credits)-500),funded.storedData-10,1,funded.training.actions-1]);
+        console.log(`PASS support release restocked: funded ${funded.credits} credits / ${funded.storedData} data, free after ${purchase.freeAfter}, upkeep/day ${purchase.dayCost}, budget ${JSON.stringify(purchase.budget)}, final ${end.credits}/${end.storedData}, one node, charge, action and receipt across three confirmations`);
+      }
       continue;
     }
     assert.deepEqual([Number(result.credits),result.storedData,result.supportCount,result.training.actions],

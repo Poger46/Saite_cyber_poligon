@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,phase}) {
+export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,phase,attempt}) {
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
   try {
@@ -122,6 +122,10 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       const card=page.locator('#corporation .item:has(> [data-storage-forecast]) > [data-'+scenario+']');
       await card.waitFor({state:'visible'});
       return {message:await card.innerText()};
+    }
+    if(scenario==='support-restocked') {
+      const {confirmRestocked}=await import('./wave1-support-requote.mjs');
+      return await confirmRestocked(context,origin,token,attempt);
     }
     if(['support-theft','support-upkeep','support-short-theft','support-short-upkeep','support-short-combined'].includes(scenario)) {
       const {confirmAfterChange}=await import('./wave1-support-requote.mjs');
