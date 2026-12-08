@@ -115,7 +115,7 @@ def main():
                                                   "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-boundaries.mjs")}
     if args.support_requote_only or args.support_shortage_only or args.published_shortage_only:
         operation = "support-shortage" if args.support_shortage_only else "support-requote"
-        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-support-requote.mjs")}
+        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-support-requote.mjs", "scripts/wave1-gateway-restart-cases.mjs")}
         if args.published_shortage_only:
             operation = "published-shortage"
         if args.support_shortage_only:
@@ -126,7 +126,7 @@ def main():
                                                   "scripts/wave1-company-data.mjs", "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     if args.publish_if_passed:
         artifacts = {name: back / name for name in ("src/wave1.mjs", "scripts/wave1-smoke.mjs",
-                                                    "scripts/wave1-support-requote.mjs")}
+                                                    "scripts/wave1-support-requote.mjs", "scripts/wave1-gateway-restart-cases.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

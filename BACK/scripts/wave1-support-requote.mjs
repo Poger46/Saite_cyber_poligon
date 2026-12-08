@@ -180,7 +180,7 @@ export async function confirmRestocked(context,origin,token,{command,storageKey}
   return {budget,freeAfter,dayCost,node:a.node_id};
 }
 
-async function checkSecondDay({db,view,jump,owner,id,dayStart,start,fees}) {
+async function checkSecondDay({db,view,jump,owner,id,dayStart,start,fees,request,route}) {
   const forecast=start.recovery.storageForecast;
   assert.deepEqual([start.credits,start.reservedCredits,start.storedData,start.online,Number(start.debt)],['54','0',0,true,0]);
   assert.equal(forecast.reason,'upkeep');
@@ -248,9 +248,12 @@ async function checkSecondDay({db,view,jump,owner,id,dayStart,start,fees}) {
   }
   assert.equal(expected.size,0);
   console.log(`PASS support release day48: t+ms=${missed.at-dayStart}, forecast=${forecast.disconnectAt}, actual=${Number(off.auction.due)-7*24*hour}, first=${missed.kind} fee=${missed.fee} cash=${cash} initialDebt=${off.debt}; closing bills=${JSON.stringify(finalBills.map(b=>({kind:b.kind,fee:b.fee,offset:b.at-dayStart})))}, paid=${54-remaining}, end cash=${remaining}, debt=${debt}; all three offline, unpaid entries=${ledger.filter(e=>e.type==='UPKEEP_DEBT').length}`);
+  const {checkGatewayRestart}=await import('./wave1-gateway-restart-cases.mjs');
+  await checkGatewayRestart({db,view,jump,request,owner,id,start:end,fees,route});
+
 }
 
-async function checkRestockedDay({db,view,jump,owner,id,purchase}) {
+async function checkRestockedDay({db,view,jump,owner,id,purchase,request,route}) {
   const {budget}=purchase;
   assert.deepEqual([purchase.freeAfter,budget.revenue,budget.paidUpkeep,budget.freeAtEnd,budget.unpaid],['27',315,288,'54','0']);
   const meters=async()=>(await db.query(`SELECT node_id,kind,due_ms,running_since IS NOT NULL AS running
@@ -291,14 +294,14 @@ async function checkRestockedDay({db,view,jump,owner,id,purchase}) {
   const end=await view(owner);
   assert.deepEqual([revenue,upkeep,end.credits,end.reservedCredits],[budget.revenue,budget.paidUpkeep,budget.freeAtEnd,'0']);
   console.log(`PASS support release day24: 24 hourly checks online, three running meters, seven sales +${revenue}; 72 paid bills -${upkeep} (GPU 144, storage 96, support 48); debt 0, end free ${end.credits}, stored ${end.storedData}`);
-  await checkSecondDay({db,view,jump,owner,id,dayStart:boughtAt+24*hour,start:end,fees});
+  await checkSecondDay({db,view,jump,owner,id,dayStart:boughtAt+24*hour,start:end,fees,request,route});
 }
 
 export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
   const shortage=phase!=='requote';
-  const scenarios=phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
+  const scenarios=phase==='release-auto'?{combined:combinedShortage}:phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
   for(const [event,e] of Object.entries(scenarios)) {
     const includesTheft=event==='theft'||event==='combined';
     const org=await company('Requote '+event+' '+randomUUID());
@@ -385,7 +388,7 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
         assert.deepEqual([end.credits,end.storedData,end.supportCount,end.training.actions],
           [String(Number(funded.credits)-500),funded.storedData-10,1,funded.training.actions-1]);
         console.log(`PASS support release restocked: funded ${funded.credits} credits / ${funded.storedData} data, free after ${purchase.freeAfter}, upkeep/day ${purchase.dayCost}, budget ${JSON.stringify(purchase.budget)}, final ${end.credits}/${end.storedData}, one node, charge, action and receipt across three confirmations`);
-        await checkRestockedDay({db,view,jump,owner,id:org.id,purchase});
+        await checkRestockedDay({db,view,jump,owner,id:org.id,purchase,request,route:phase==='release-auto'?'auto':'manual'});
       }
       continue;
     }
