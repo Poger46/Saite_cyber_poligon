@@ -50,6 +50,58 @@ async function skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,
   assert.equal(missed[0].balance,Number(stopped.credits));
   assert.equal(1+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
   console.log(`PASS gateway restart auto-shortfall: fifth-hour cash=${checkpoint.credits} stock=${checkpoint.storedData} buffer=${checkpoint.externalData} missing=39; forecast=actual=${at} elapsedMs=${at-launched} kind=${meter.kind} invoice=${fees[meter.kind]} cash=${stopped.credits} initialDebt=${stopped.debt} stock=${stopped.storedData}; h13 cash=${end.credits} debt=${end.debt} stock=${end.storedData} income=0 missedBills=${missed.length}, all three off`);
+  return end;
+}
+
+async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover}) {
+  assert.deepEqual([start.mode,start.credits,start.debt,start.storedData,start.online,start.autoSell],
+    ['auto','2',6,45,false,false]);
+  assert.ok(start.recovery.nodes.every(n=>!n.on));
+  const baseline=(await db.query('SELECT id FROM economy_transactions WHERE corporation_id=$1',[id])).rows.map(r=>r.id);
+  const support=start.recovery.nodes.find(n=>n.kind==='support');
+  const reserve=support.withSupport.required;
+  assert.ok(Number.isInteger(reserve)&&reserve>0);
+  const debtUnits=start.debt-Number(start.credits);
+  const total=debtUnits+reserve;
+  assert.ok(start.externalData>=total);
+  await recover('sell',{amount:total});
+  await recover('pay');
+  const paid=await snapshot();
+  assert.deepEqual([Number(paid.credits),paid.debt,paid.storedData,paid.online,paid.auction.state],
+    [reserve,0,45,false,'none']);
+  for(const kind of ['gpu','storage','support']) await recover('start',{node:start.recovery.nodes.find(n=>n.kind===kind).id});
+  const running=await snapshot();
+  const forecast=running.recovery;
+  const {rows:[corp]}=await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[id]);
+  const launched=Number(corp.next_storage)-hour;
+  const {rows:meters}=await db.query('SELECT kind,due_ms,running_since,accrued FROM wave1_meter WHERE corporation_id=$1',[id]);
+  assert.equal(forecast.saleAt,launched+4*hour);
+  assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
+  assert.deepEqual([forecast.required,forecast.missing],[reserve,'0']);
+  for(let h=1;h<=4;h++) {
+    await jump(launched+h*hour);
+    const state=await snapshot();
+    assert.deepEqual([state.debt,state.online,state.recovery.nodes.every(n=>n.on),state.storedData],
+      [0,true,true,h===4?55:45+h*5]);
+  }
+  const end=await snapshot();
+  const {rows}=await db.query(`SELECT t.type,t.amount::int AS amount,t.balance_after::int AS balance,t.idempotency_key,m.kind
+    FROM economy_transactions t LEFT JOIN wave1_meter m ON m.node_id=t.entity_id
+    WHERE t.corporation_id=$1 AND NOT(t.id=ANY($2::uuid[]))`,[id,baseline]);
+  assert.ok(rows.every(r=>['GATEWAY_SALE','UPKEEP_REPAYMENT','NODE_UPKEEP','STORAGE_INCOME'].includes(r.type)));
+  const byType=type=>rows.filter(r=>r.type===type);
+  assert.deepEqual(byType('GATEWAY_SALE').map(r=>r.amount),[total]);
+  assert.deepEqual(byType('UPKEEP_REPAYMENT').map(r=>r.amount),[-6]);
+  const sales=byType('STORAGE_INCOME');
+  assert.equal(sales.length,1);
+  assert.ok(sales[0].idempotency_key.endsWith(':'+forecast.saleAt));
+  assert.deepEqual([sales[0].amount,sales[0].balance],[45,45]);
+  const bills=byType('NODE_UPKEEP').filter(r=>Number(r.idempotency_key.split(':').at(-1))<forecast.saleAt);
+  const actual=-bills.reduce((sum,r)=>sum+r.amount,0);
+  assert.equal(actual,reserve);
+  assert.equal(Number(start.credits)+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
+  const costs=meters.map(m=>m.kind+'='+(-bills.filter(r=>r.kind===m.kind).reduce((sum,r)=>sum+r.amount,0))).join(' ');
+  console.log(`PASS gateway repeat recovery: gateway=${start.externalData}, sold=${total}, debt top-up=${debtUnits}, forecast reserve=actual upkeep=${actual} (${costs}), planned and actual sale at ${forecast.saleAt} (+4h), income=45, free at receipt=45, end cash=${end.credits}, stock=55, debt=0; all three on`);
 }
 
 export async function checkGatewayRestart({db,view,jump,request,owner,id,start,fees,route}) {
@@ -98,7 +150,8 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
     if(route==='auto-shortfall') {
-      await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
+      const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
+      await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover});
       return;
     }
     await recover('sell',{amount:second});

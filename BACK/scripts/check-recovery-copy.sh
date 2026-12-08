@@ -72,7 +72,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
     if [[ "$phase" == release ]]; then events+=(combined restocked day24 day48); fi
     if [[ "$phase" == release ]]; then grep -q "^PASS gateway restart manual:" "$log"; fi
     if [[ "$phase" == release-auto ]]; then events=(combined); grep -q "^PASS gateway restart auto:" "$log"; fi
-    if [[ "$phase" == release-auto-shortfall ]]; then events=(combined); grep -q "^PASS gateway restart auto-shortfall:" "$log"; fi
+    if [[ "$phase" == release-auto-shortfall ]]; then events=(combined); grep -q "^PASS gateway restart auto-shortfall:" "$log"; grep -q "^PASS gateway repeat recovery:" "$log"; fi
     for event in "${events[@]}"; do grep -q "^PASS support $phase $event:" "$log"; done
     grep '^PASS ' "$log"
     echo "Evidence: $log"
