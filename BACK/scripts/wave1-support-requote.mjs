@@ -180,6 +180,49 @@ export async function confirmRestocked(context,origin,token,{command,storageKey}
   return {budget,freeAfter,dayCost,node:a.node_id};
 }
 
+async function checkRestockedDay({db,view,jump,owner,id,purchase}) {
+  const {budget}=purchase;
+  assert.deepEqual([purchase.freeAfter,budget.revenue,budget.paidUpkeep,budget.freeAtEnd,budget.unpaid],['27',315,288,'54','0']);
+  const meters=async()=>(await db.query(`SELECT node_id,kind,due_ms,running_since IS NOT NULL AS running
+    FROM wave1_meter WHERE corporation_id=$1 ORDER BY kind`,[id])).rows;
+  const starting=await meters();
+  assert.deepEqual(starting.map(m=>m.kind),['gpu','storage','support']);
+  const support=starting.find(m=>m.kind==='support');
+  assert.equal(support.node_id,purchase.node);
+  const boughtAt=Number(support.due_ms)-hour;
+  const fees={gpu:6,storage:4,support:2};
+  const baseline=(await db.query('SELECT id FROM economy_transactions WHERE corporation_id=$1',[id])).rows.map(r=>r.id);
+  const {rows:[storage]}=await db.query('SELECT storage_id,next_storage FROM wave1_companies WHERE corporation_id=$1',[id]);
+  const expected=new Map();
+  for(let h=1;h<=24;h++) {
+    await jump(boughtAt+h*hour);
+    const state=await view(owner);
+    const current=await meters();
+    assert.equal(state.online,true,`offline at hour ${h}`);
+    assert.equal(Number(state.debt),0,`debt at hour ${h}`);
+    assert.equal(state.supportCount,1);
+    assert.deepEqual(current,starting.map(m=>({...m,running:true,due_ms:String(Number(m.due_ms)+h*hour)})),`meter state at hour ${h}`);
+    const sales=Math.min(h,7);
+    assert.equal(Number(state.credits)-Number(state.reservedCredits),27+45*sales-12*h,`cash at hour ${h}`);
+    assert.equal(state.storedData,35-5*sales,`data at hour ${h}`);
+    for(const m of starting) expected.set(`wave1:${m.node_id}:NODE_UPKEEP:${Number(m.due_ms)+(h-1)*hour}`,-fees[m.kind]);
+    if(h<=7) expected.set(`wave1:${storage.storage_id}:STORAGE_INCOME:${Number(storage.next_storage)+(h-1)*hour}`,45);
+  }
+  const {rows}=await db.query(`SELECT idempotency_key,type,amount::int AS amount FROM economy_transactions
+    WHERE corporation_id=$1 AND NOT (id=ANY($2::uuid[]))`,[id,baseline]);
+  assert.equal(rows.length,expected.size);
+  for(const entry of rows) {
+    assert.equal(entry.amount,expected.get(entry.idempotency_key),entry.idempotency_key);
+    expected.delete(entry.idempotency_key);
+  }
+  assert.equal(expected.size,0);
+  const total=type=>rows.filter(r=>r.type===type).reduce((sum,r)=>sum+r.amount,0);
+  const revenue=total('STORAGE_INCOME'), upkeep=-total('NODE_UPKEEP');
+  const end=await view(owner);
+  assert.deepEqual([revenue,upkeep,end.credits,end.reservedCredits],[budget.revenue,budget.paidUpkeep,budget.freeAtEnd,'0']);
+  console.log(`PASS support release day24: 24 hourly checks online, three running meters, seven sales +${revenue}; 72 paid bills -${upkeep} (GPU 144, storage 96, support 48); debt 0, end free ${end.credits}, stored ${end.storedData}`);
+}
+
 export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
@@ -271,6 +314,7 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
         assert.deepEqual([end.credits,end.storedData,end.supportCount,end.training.actions],
           [String(Number(funded.credits)-500),funded.storedData-10,1,funded.training.actions-1]);
         console.log(`PASS support release restocked: funded ${funded.credits} credits / ${funded.storedData} data, free after ${purchase.freeAfter}, upkeep/day ${purchase.dayCost}, budget ${JSON.stringify(purchase.budget)}, final ${end.credits}/${end.storedData}, one node, charge, action and receipt across three confirmations`);
+        await checkRestockedDay({db,view,jump,owner,id:org.id,purchase});
       }
       continue;
     }
