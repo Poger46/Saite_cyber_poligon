@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--economy-audit-only", action="store_true", help="Audit corporate budgets, transfers and 90 days of server billing on a copy")
     mode.add_argument("--kit-boundaries-only", action="store_true", help="Check gateway balance boundaries and command retries across a restart")
     mode.add_argument("--kit-lower-only", action="store_true", help="Test lowering a covered savings goal on an isolated copy")
     mode.add_argument("--kit-decisions-only", action="store_true", help="Check changed and disabled targets across a restart on a copy")
@@ -109,6 +110,10 @@ def main():
         operation = "kit-boundaries"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-kit-saving-cases.mjs",
                                                   "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-boundaries.mjs")}
+    if args.economy_audit_only:
+        operation = "economy-audit"
+        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-economy-audit.mjs",
+                                                  "scripts/wave1-company-data.mjs", "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

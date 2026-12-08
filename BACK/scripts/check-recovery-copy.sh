@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -39,6 +39,19 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+if [[ "$mode" == economy-audit ]]; then
+  failed=0
+  for suite in requests transfers payroll ledger; do
+    log="$state/economy-$suite.log"
+    if ! ECONOMY_SUITE="$suite" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy >"$log" 2>&1; then
+      tail -18 "$log"
+      failed=1
+    fi
+    grep -E '^PASS|^OBS|^FINDING' "$log" || true
+    echo "Evidence: $log"
+  done
+  exit "$failed"
+fi
 if [[ "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == publish ]]; then
   case "$mode" in
     kit-boundaries) phases=(boundaries-prepare boundaries-resume) ;;
