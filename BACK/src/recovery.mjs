@@ -1,8 +1,27 @@
 import profile from '../config/mvp-economy-r5.json' with {type:'json'};
 
 export const hour=3600000;
-const rate=kind=>profile.servers[kind].M;
+const rate=(kind,level=1)=>profile.servers[kind].M*level;
 const running=m=>m.since!==null;
+
+function storageTerms(level) {
+  return {level,capacity:profile.servers.storage.K*level,production:profile.data.production_hour,
+    upkeep:rate('storage',level)};
+}
+
+export function storageUpgradePreview(storageId,meters) {
+  const fleet=meters.filter(m=>m.kind==='storage');
+  const primary=fleet.find(m=>m.id===storageId);
+  if(!primary) return null;
+  // The installed equipment in this release is L1. Difficulty is a separate game mechanic.
+  const level=primary.level??1;
+  const extraLevels=fleet.reduce((sum,m)=>sum+(m.level??1)-1,0);
+  const {a,b,p,q}=profile.formula;
+  const factorPercent=100+Math.round(100*a)*fleet.length+Math.round(100*b)*extraLevels;
+  const price=base=>Math.ceil(base*factorPercent/100);
+  return {current:storageTerms(level),next:storageTerms(level+1),
+    credits:price(profile.servers.storage.A*level**p),data:price(profile.servers.storage.B*level**q)};
+}
 
 // Older companies acquire meters at their existing billing anchors on first settlement.
 export async function loadMeters(c,row) {
@@ -30,7 +49,7 @@ export async function saveMeters(c,id,meters) {
   }
 }
 function accrue(m,at) {
-  if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind);m.since=at;}
+  if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind,m.level);m.since=at;}
 }
 export function stopMeters(meters,at) {
   for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.cycle=null;m.dirty=true;}
@@ -58,12 +77,13 @@ export function upkeepForNextDay(meters,at) {
   }
   return total;
 }
-export function storageCycle(state,reserved) {
+export function storageCycle(state,reserved,level=1) {
   const d=profile.data;
   if(state.mode==='auto' && state.stored_data>=d.auto_high) state.auto_sell=true;
   if(state.mode==='auto' && state.stored_data<=d.auto_low) state.auto_sell=false;
   if(state.mode==='accumulate'||(state.mode==='auto'&&!state.auto_sell)) {
-    const units=Math.max(0,Math.min(profile.servers.storage.K-reserved-state.stored_data,d.production_hour));
+    const {capacity,production}=storageTerms(level);
+    const units=Math.max(0,Math.min(capacity-reserved-state.stored_data,production));
     state.stored_data+=units;
     if(state.mode==='auto'&&state.stored_data>=d.auto_high) state.auto_sell=true;
     return {units,income:0};

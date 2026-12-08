@@ -313,6 +313,16 @@ window.addEventListener('storage',event=>{
      event.key?.startsWith('auction-bid:'+state.player.id+':'+state.wave.corporationId+':')) render();
 });
 
+function storageUpgradeMarkup(upgrade) {
+  if(!upgrade) return "";
+  const {current,next,credits,data}=upgrade;
+  return `<div data-storage-upgrade><b>Улучшение хранилища L${current.level} → L${next.level}</b>
+    <p>Разовая цена — ${formatCredits(credits)} кр. и ${data} корпоративных данных</p>
+    <p>Ёмкость — ${current.capacity} → ${next.capacity} данных<br>
+    Выпуск при накоплении — ${current.production} → ${next.production} данных за игровой час<br>
+    Содержание — ${current.upkeep} → ${next.upkeep} кр. за игровой час работы</p></div>`;
+}
+
 function storageForecastMarkup(forecast) {
   if(!forecast) return "";
   const {now,until,fullAt,disconnectAt,reason,offline}=forecast;
@@ -343,7 +353,7 @@ function render() {
     const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
     const canManage=stock.training?.canSpend;
     const unresolved=bidOutbox(localStorage,state.player.id,stock.corporationId).pending();
-    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
+    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${storageUpgradeMarkup(stock.recovery?.storageUpgrade)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
     const forecast=stock.recovery;
     if(forecast) {
       const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));

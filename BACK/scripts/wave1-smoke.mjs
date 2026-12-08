@@ -6,7 +6,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy'].some(arg=>process.argv.includes(arg));
+const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy'].some(arg=>process.argv.includes(arg));
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -86,6 +86,12 @@ try {
     const {checkStorageForecast}=await import('./wave1-storage-forecast-cases.mjs');
     const {browserRun,withTabs}=await import('./copy-browser.mjs');
     await checkStorageForecast({db,request,company,invite,origin,browserRun:withTabs?browserRun:null});
+    await db.end();process.exit(0);
+  }
+  if(process.argv.includes('--upgrade-copy')) {
+    const {checkStorageUpgrade}=await import('./wave1-storage-upgrade-cases.mjs');
+    const {browserRun,withTabs}=await import('./copy-browser.mjs');
+    await checkStorageUpgrade({db,request,company,invite,origin,browserRun:withTabs?browserRun:null});
     await db.end();process.exit(0);
   }
   if(process.argv.includes('--support-copy')) {

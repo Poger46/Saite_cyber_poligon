@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_d2c9c9ea4d9d
+  test "$base" = /opt/cyber-mvp/releases/recovery_af03d0d590bc
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -53,7 +53,7 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   exit 1
 }
 if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
-for suite in storage support bids; do
+for suite in upgrade storage support bids; do
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "--${suite}-copy" 2>>"$state/acceptance.log" |
   while IFS= read -r line; do
     case "$line" in
@@ -87,6 +87,11 @@ if [[ "$mode" == publish ]]; then
     grep -q "^PASS storage forecast $scenario:" "$state/acceptance.log"
     grep -q "^PASS storage card $scenario:" "$state/acceptance.log"
   done
+  for count in 1 2; do
+    grep -q "^PASS upgrade preview fleet $count:" "$state/acceptance.log"
+    grep -q "^PASS upgrade card fleet $count:" "$state/acceptance.log"
+  done
+  grep -q '^PASS upgrade hourly comparison:' "$state/acceptance.log"
   grep -q '^PASS repriced tabs keep amount:' "$state/acceptance.log"
   grep -q '^PASS repriced tabs replace amount:' "$state/acceptance.log"
   grep -q '^PASS two browser tabs:' "$state/acceptance.log"
