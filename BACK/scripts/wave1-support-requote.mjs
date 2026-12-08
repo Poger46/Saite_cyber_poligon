@@ -26,7 +26,7 @@ async function checkRefusal({context,page,url,headers,first,firstResponse,change
   const preview=await (await firstResponse).json();
   assert.equal(command.action,'confirm');
   assert.equal(command.quote,preview.quote);
-  const message=phase==='candidate'?expected.message:expected.original;
+  const message=phase==='installed'?expected.original:expected.message;
   const before=[changed.credits,changed.storedData,changed.training.actions,changed.supportCount,changed.reservedCredits];
   const check=async r=>{
     assert.equal(r.status(),409);

@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_296bf7634efa
+  test "$base" = /opt/cyber-mvp/releases/recovery_04c0981ae46e
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -52,10 +52,11 @@ if [[ "$mode" == publish ]]; then
   grep -q '^PASS catch-up ledger:' "$log"
   echo "Evidence: $log"
 fi
-if [[ "$mode" == support-requote || "$mode" == support-shortage ]]; then
+if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == publish ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   phases=(requote)
   if [[ "$mode" == support-shortage ]]; then phases=(installed candidate); fi
+  if [[ "$mode" == publish || "$mode" == published-shortage ]]; then phases=(release); fi
   for phase in "${phases[@]}"; do
     log="$state/$mode-$phase.log"
     if [[ "$phase" == requote ]]; then log="$state/support-requote.log"; fi
@@ -71,7 +72,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage ]]; then
     grep '^PASS ' "$log"
     echo "Evidence: $log"
   done
-  exit 0
+  if [[ "$mode" != publish ]]; then exit 0; fi
 fi
 if [[ "$mode" == economy-audit ]]; then
   failed=0
