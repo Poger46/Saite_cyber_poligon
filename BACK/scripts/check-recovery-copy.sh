@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_d6c81d8863ff
+  test "$base" = /opt/cyber-mvp/releases/recovery_6779ff7a8fa1
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -39,7 +39,7 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
-if [[ "$mode" == kit-decisions ]]; then
+if [[ "$mode" == kit-decisions || "$mode" == publish ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   for phase in decision-prepare decision-resume; do
     log="$state/$phase.log"
@@ -55,7 +55,7 @@ if [[ "$mode" == kit-decisions ]]; then
     grep -E '^PASS|^SIGTERM' "$log"
   done
   echo "Evidence: $state/decision-{prepare,resume}.log"
-  exit 0
+  if [[ "$mode" == kit-decisions ]]; then exit 0; fi
 fi
 if [[ "$mode" == kit-restart ]]; then
   for phase in prepare resume stopped; do
@@ -162,7 +162,6 @@ if [[ "$mode" == publish ]]; then
   systemctl stop cyber-mvp
   runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
   pg_restore -l "$state/pre-switch.dump" > /dev/null
-  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$db" <sql/018_kit_saving.sql >"$state/migration-live.log"
   ln -s "$release" "$root/$tag.next"
   mv -fT "$root/$tag.next" "$root/current"
   systemctl start cyber-mvp

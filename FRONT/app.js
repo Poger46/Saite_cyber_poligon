@@ -405,7 +405,7 @@ function render() {
         const attr=`data-id="${auction.kit}"`;
         const notice=plan.reachedAt!=null?`<p role="status">Цель ${formatCredits(plan.target)} кр. достигнута. Шлюз остановил продажи.</p>`:'';
         const progress=plan.active?`<p>Шлюз копит до ${formatCredits(plan.target)} кр. Осталось ${formatCredits(BigInt(plan.target)>free?BigInt(plan.target)-free:0n)} кр.</p>`:'';
-        const controls=plan.active?button('Остановить накопление','wave-kit-stop',attr):
+        const controls=plan.active?button('Изменить цель','wave-kit-save',attr+' data-edit-goal')+button('Остановить накопление','wave-kit-stop',attr):
           button('Настроить накопление','wave-kit-save',attr);
         const buy=free>=1800n?button('Купить комплект · 1 800 кр.','wave-kit',attr):'';
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Аварийный комплект</b><p>GPU L1 и пустое хранилище L1 · цена 1 800 кр. · свободно ${formatCredits(free)} кр.</p>
@@ -608,10 +608,16 @@ async function action(name, element) {
       element.dataset.requestId=command.requestId;
       if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
       if(name==='wave-kit-save') {
-        const value=window.prompt('Сколько кредитов оставить на содержание сверх цены 1 800?',String(BigInt(state.wave.auction.kitSaving.target??1800)-1800n));
+        const edit=element.hasAttribute('data-edit-goal');
+        const target=BigInt(state.wave.auction.kitSaving.target??1800);
+        const value=edit
+          ? window.prompt('Новая цель накопления в кредитах (от 1 800)',String(target))
+          : window.prompt('Сколько кредитов оставить на содержание сверх цены 1 800?',String(target-1800n));
         if(value===null) return;
-        if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value)+1800)) throw new Error('Введите целое число кредитов от нуля');
-        command.amount=1800+Number(value);
+        const amount=Number(value)+(edit?0:1800);
+        if(!/^\d+$/.test(value)||!Number.isSafeInteger(amount)||amount<1800)
+          throw new Error(edit?'Введите целую сумму от 1 800 кредитов':'Введите целое число кредитов от нуля');
+        command.amount=amount;
       }
       if(['wave-start','wave-unload','wave-kit','wave-kit-save','wave-kit-stop'].includes(name)) command.node=id;
       if(name==='wave-unload') {const units=window.prompt('Сколько данных перенести за 1 действие?');if(!units) return;command.amount=Number(units);}

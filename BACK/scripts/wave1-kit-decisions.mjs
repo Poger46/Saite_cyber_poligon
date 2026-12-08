@@ -61,7 +61,7 @@ export async function checkPhase(ctx,phase) {
       }
     }
     for(const row of await rows(db)) checkDecision(row,1);
-    console.log(`PASS decision-prepare pid=${process.pid} browser stop, browser reserve 120, active-to-active API change; free=1795 in all three companies`);
+    console.log(`PASS decision-prepare pid=${process.pid} browser stop, browser edit 1800->1920 with one kit-save and zero kit-stop, active-to-active API change; free=1795 in all three companies`);
     return;
   }
   // No HTTP requests from any owner after restarting. Observe the persisted schedule using only SQL.

@@ -17,22 +17,35 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       const stop=page.locator('[data-action="wave-kit-stop"]');
-      const configure=page.locator('[data-action="wave-kit-save"]');
+      const edit=page.getByRole('button',{name:'Изменить цель',exact:true});
+      const commands=[];
+      page.on('request',req=>{
+        if(req.method()==='POST' && req.url().endsWith('/api/v1/wave1/recovery')) commands.push(req.postDataJSON().action);
+      });
       const receipt=()=>page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/v1/wave1/recovery'));
       await stop.waitFor();
-      if(scenario==='kit-turn-off'||await configure.count()===0) {
+      await edit.waitFor();
+      if(scenario==='kit-turn-off') {
         const [response]=await Promise.all([receipt(),stop.click()]);
         assert.equal(response.status(),200);
-        assert.equal(response.request().postDataJSON().action,'kit-stop');
-        await configure.waitFor();
-        if(scenario==='kit-turn-off') return {action:'kit-stop'};
+        await page.getByRole('button',{name:'Настроить накопление',exact:true}).waitFor();
+        assert.deepEqual(commands,['kit-stop']);
+        return {action:'kit-stop'};
       }
-      page.once('dialog',dialog=>dialog.accept('120'));
-      const [response]=await Promise.all([receipt(),configure.click()]);
+      const cancel=page.waitForEvent('dialog').then(async dialog=>{
+        assert.equal(dialog.defaultValue(),'1800');
+        await dialog.dismiss();
+      });
+      await Promise.all([cancel,edit.click()]);
+      assert.deepEqual(commands,[]);
+      page.once('dialog',dialog=>dialog.accept('1920'));
+      const [response]=await Promise.all([receipt(),edit.click()]);
       assert.equal(response.status(),200);
       const cmd=response.request().postDataJSON();
-      assert.equal(cmd.action,'kit-save');assert.equal(cmd.amount,1920);
-      await stop.waitFor();
+      assert.equal(cmd.amount,1920);
+      await page.getByText(/Шлюз копит до 1\s?920 кр/).waitFor();
+      await edit.waitFor();await stop.waitFor();
+      assert.deepEqual(commands,['kit-save']);
       return {action:cmd.action};
     }
     if(scenario==='kit-notice') {
