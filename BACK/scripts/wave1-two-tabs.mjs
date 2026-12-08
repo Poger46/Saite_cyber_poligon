@@ -123,6 +123,10 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       await card.waitFor({state:'visible'});
       return {message:await card.innerText()};
     }
+    if(scenario==='support-theft'||scenario==='support-upkeep') {
+      const {confirmAfterChange}=await import('./wave1-support-requote.mjs');
+      return await confirmAfterChange(context,origin,token,scenario.slice('support-'.length));
+    }
     if(scenario==='support') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

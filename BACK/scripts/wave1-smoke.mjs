@@ -6,7 +6,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy','--funded-lot-copy','--kit-saving-copy','--kit-restart-copy','--economy-audit-copy'].some(arg=>process.argv.includes(arg));
+const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy','--funded-lot-copy','--kit-saving-copy','--kit-restart-copy','--economy-audit-copy','--support-requote-copy'].some(arg=>process.argv.includes(arg));
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -15,7 +15,7 @@ const sqlDir=new URL('../sql/',import.meta.url);
 if(recoveryCopy) {
   const {rows:[source]}=await db.query('SELECT current_database() AS name,count(*)::int AS companies FROM wave1_companies');
   assert.equal(source.name,url.pathname.slice(1));assert.ok(source.companies>0);
-  if(!process.argv.includes('--cascade-copy') && !process.argv.includes('--kit-restart-copy') && !process.argv.includes('--economy-audit-copy')) {
+  if(!process.argv.includes('--cascade-copy') && !process.argv.includes('--kit-restart-copy') && !process.argv.includes('--economy-audit-copy') && !process.argv.includes('--support-requote-copy')) {
     await db.query(await readFile(new URL('014_gateway_recovery.sql',sqlDir),'utf8'));
     await db.query(await readFile(new URL('015_auction_publication.sql',sqlDir),'utf8'));
     await db.query(await readFile(new URL('016_auction_bids.sql',sqlDir),'utf8'));
@@ -86,6 +86,12 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--support-requote-copy')) {
+    const {checkSupportRequote}=await import('./wave1-support-requote.mjs');
+    const {browserRun}=await import('./copy-browser.mjs');
+    await checkSupportRequote({db,request,company,invite,origin,browserRun});
+    await db.end();process.exit(0);
+  }
   if(process.argv.includes('--economy-audit-copy')) {
     const {checkEconomy}=await import('./wave1-economy-audit.mjs');
     const suffix=randomBytes(4).toString('hex');

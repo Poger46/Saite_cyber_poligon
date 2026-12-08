@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {waveActions} from './wave1-test-actions.mjs';
+
+const hour=3600000;
+const cases={
+  theft:{supports:0,beforeCash:2500,afterCash:2500,beforeStock:40,afterStock:30,old:1982,revised:1892,price:500,data:10},
+  upkeep:{supports:1,beforeCash:1990,afterCash:1988,beforeStock:35,afterStock:35,old:904,revised:902,price:750,data:15}
+};
+
+// The browser keeps the first confirmation open while the copy processes a scheduled game event.
+export async function confirmAfterChange(context,origin,token,event) {
+  const expected=cases[event];
+  const page=await context.newPage();
+  const url=origin+'/api/v1/wave1/support';
+  const headers={authorization:'Bearer '+token};
+  const me=async()=>{
+    const r=await fetch(origin+'/api/v1/me',{headers,signal:AbortSignal.timeout(6000)});
+    assert.equal(r.status,200);
+    return (await r.json()).wave;
+  };
+  const response=()=>page.waitForResponse(r=>r.url()===url&&r.request().method()==='POST');
+  const dialog=()=>page.waitForEvent('dialog');
+  const balanceInDialog=(prompt,amount)=>{
+    const text=prompt.message().replace(/\s/g,'');
+    assert.ok(text.includes('через24игровыхчаса—'+amount+'кр.'),prompt.message());
+  };
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  const firstDialog=dialog(),firstResponse=response();
+  const click=page.locator('[data-action="wave-support"]').click({timeout:75000});
+  click.catch(()=>{}); // The page can be closed by test cleanup while a dialog is open.
+  const first=await firstDialog;
+  balanceInDialog(first,expected.old);
+  const before=await me();
+  assert.deepEqual([Number(before.credits),before.storedData,before.supportCount],
+    [expected.beforeCash,expected.beforeStock,expected.supports]);
+  const deadline=Date.now()+45000;
+  let changed;
+  do {
+    await delay(500);
+    changed=await me();
+    if(Number(changed.credits)===expected.afterCash && changed.storedData===expected.afterStock) break;
+  } while(Date.now()<deadline);
+  assert.deepEqual([Number(changed.credits),changed.storedData],[expected.afterCash,expected.afterStock]);
+  const nextDialog=dialog(),nextResponse=response();
+  await first.accept();
+  const second=await nextDialog;
+  balanceInDialog(second,expected.revised);
+  const pending=await me();
+  assert.deepEqual([Number(pending.credits),pending.storedData,pending.supportCount,pending.training.actions],
+    [expected.afterCash,expected.afterStock,expected.supports,changed.training.actions]);
+  const purchase=response();
+  const outgoing=page.waitForRequest(r=>r.url()===url&&r.method()==='POST');
+  await second.accept();
+  const command=(await outgoing).postDataJSON();
+  const repeat=()=>context.request.post(url,{headers,data:command});
+  const replies=await Promise.all([purchase,repeat()]);
+  for(const reply of replies) assert.equal(reply.status(),200);
+  const [ui,retry]=await Promise.all(replies.map(r=>r.json()));
+  // Chromium can defer reading response bodies while a native confirmation is open.
+  const [initialReply,revisedReply]=await Promise.all([firstResponse,nextResponse]);
+  const [initial,revised]=await Promise.all([initialReply.json(),revisedReply.json()]);
+  assert.equal(initial.preview.budget.freeAtEnd,String(expected.old));
+  assert.equal(revisedReply.request().postDataJSON().quote,initial.quote);
+  assert.notEqual(revised.quote,initial.quote);
+  assert.equal(revised.node_id,undefined);
+  assert.equal(revised.preview.budget.freeAtEnd,String(expected.revised));
+  assert.equal(command.quote,revised.quote);
+  assert.equal(command.requestId,initialReply.request().postDataJSON().requestId);
+  assert.deepEqual([ui.created,retry.created].sort(),[false,true]);
+  assert.equal(ui.node_id,retry.node_id);
+  const onceMore=await repeat();
+  assert.equal(onceMore.status(),200);
+  assert.deepEqual(await onceMore.json(),{node_id:ui.node_id,created:false});
+  await click;
+  return {node:ui.node_id,requestId:command.requestId,actions:pending.training.actions};
+}
+
+export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
+  const {view,one,jump,due,cmd,access}=waveActions(db,request);
+  for(const [event,e] of Object.entries(cases)) {
+    const org=await company('Requote '+event+' '+randomUUID());
+    const owner=await invite(org,'q'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
+    let at;
+    if(event==='theft') {
+      const other=await company('Requote rival '+randomUUID());
+      const runner=await invite(other,'r'+randomUUID().replaceAll('-','').slice(0,20),'OWNER',true);
+      await db.query('UPDATE wave1_companies SET born_ms=born_ms-$2 WHERE corporation_id=ANY($1::uuid[])',[[org.id,other.id],8*24*hour]);
+      await request('/wave1/storage-mode',{mode:'monetize'},owner);
+      const {gateway_id}=await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+      await request('/incidents',{targetNodeId:gateway_id,version:(await view(runner)).training.version},runner);
+      await jump(await due(other));await access(other,runner);
+      await cmd(runner,'transfer',{amount:10});
+      at=await due(other);
+    } else {
+      const {next_bill}=await one('SELECT next_bill FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+      await jump(Number(next_bill)-3*hour/4);
+      const support=await request('/wave1/support',{requestId:randomUUID()},owner);
+      at=Number((await one('SELECT next_bill FROM wave1_support WHERE node_id=$1',[support.node_id])).next_bill);
+    }
+    await jump(at-30000);
+    const start=await view(owner);
+    assert.deepEqual([Number(start.credits),start.storedData,start.supportCount],[e.beforeCash,e.beforeStock,e.supports]);
+    const receipt=await browserRun({scenario:'support-'+event,origin,token:owner});
+    const result=await view(owner);
+    assert.deepEqual([Number(result.credits),result.storedData,result.supportCount,result.training.actions],
+      [e.afterCash-e.price,e.afterStock-e.data,e.supports+1,receipt.actions-1]);
+    const counts=await one(`SELECT
+      (SELECT count(*)::int FROM wave1_support WHERE corporation_id=$1 AND request_id=$2 AND node_id=$3) AS nodes,
+      (SELECT count(*)::int FROM economy_transactions WHERE corporation_id=$1 AND type='SERVER_PURCHASE') AS purchases,
+      (SELECT sum(amount)::int FROM economy_transactions WHERE entity_id=$3 AND type='SERVER_PURCHASE') AS amount,
+      (SELECT count(*)::int FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2) AS receipts`,
+      [org.id,receipt.requestId,receipt.node]);
+    assert.deepEqual(counts,{nodes:1,purchases:e.supports+1,amount:-e.price,receipts:1});
+    if(event==='theft') {
+      const loss=await one("SELECT count(*)::int AS n,sum(amount)::int AS units FROM wave1_training_events WHERE source_id=$1 AND kind='TRANSFER' AND game_ms=$2",[org.id,at]);
+      assert.deepEqual(loss,{n:1,units:10});
+    } else {
+      const bill=await one(`SELECT count(*)::int AS n,sum(amount)::int AS fee FROM economy_transactions
+        WHERE corporation_id=$1 AND type='NODE_UPKEEP' AND idempotency_key LIKE $2`,[org.id,'%:'+at]);
+      assert.deepEqual(bill,{n:1,fee:-2});
+    }
+    const firstBill=await one('SELECT next_bill FROM wave1_support WHERE node_id=$1',[receipt.node]);
+    await jump(Number(firstBill.next_bill)+23*hour+100);
+    const end=await view(owner);
+    assert.equal(Number(end.credits)-Number(end.reservedCredits),e.revised);
+    console.log(`PASS support requote ${event}: first ${e.old}, revised ${e.revised}, day-end ${end.credits}; after purchase ${result.credits} credits, ${result.storedData} data; one new server, charge, receipt and action`);
+  }
+}
