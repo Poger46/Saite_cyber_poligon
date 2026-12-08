@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {withdraw,depositCorporate} from '../src/storage-lots.mjs';
+import {browserRun,withTabs} from './copy-browser.mjs';
 
 export async function checkBids({db,request,company,invite,origin,dropBidBeforeDelivery}) {
   const H=3600000;
@@ -53,20 +54,6 @@ export async function checkBids({db,request,company,invite,origin,dropBidBeforeD
   const before=await snapshot();
   assert.deepEqual([before.credits,before.reserved_credits,before.leader,before.price,before.bids],['250','0',null,'0',0]);
   const job={origin,token:a.token,lot:other.id,amount:'100'};
-  const withTabs=process.env.WAVE1_TWO_TAB_BRIDGE==='1' || !!process.env.WAVE1_BROWSER_DRIVER;
-  async function browserRun(scenario) {
-    if(process.env.WAVE1_TWO_TAB_BRIDGE==='1') {
-      const {createInterface}=await import('node:readline/promises');
-      const control=createInterface({input:process.stdin,terminal:false});
-      try {
-        const answer=control.question('',{signal:AbortSignal.timeout(90000)});
-        console.log('QA_TWO_TABS '+JSON.stringify(scenario));
-        return JSON.parse(await answer);
-      } finally {control.close();}
-    }
-    const {twoTabRetry}=await import('./wave1-two-tabs.mjs');
-    return twoTabRetry(scenario);
-  }
   let result;
   if(withTabs) result=await browserRun(job);
   else {

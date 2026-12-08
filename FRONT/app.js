@@ -568,7 +568,24 @@ async function action(name, element) {
       await api('/wave1/recovery',{method:'POST',body:JSON.stringify(command)});
     }
     if (name === "wave-auto") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:"auto"})});
-    if (name === "wave-support") await api("/wave1/support",{method:"POST",body:JSON.stringify({requestId:clientUUID()})});
+    if (name === "wave-support") {
+      const storageKey='wave-support:'+state.wave.corporationId+':'+state.player.id;
+      const requestId=sessionStorage.getItem(storageKey)||clientUUID();
+      const send=(action,quote)=>api("/wave1/support",{method:"POST",body:JSON.stringify({requestId,action,quote})});
+      let result=await send('preview');
+      while(result.preview) {
+        const p=result.preview;
+        const lines=[`Купить поддержку L1 за ${p.price} кр. и ${p.data} данных?`];
+        if(p.workPay) lines.push(`Оплата работы участника: ${p.workPay} кр.`);
+        lines.push(`После покупки в свободной казне: ${p.freeAfter} кр.`,`Содержание всех серверов за ближайшие 24 игровых часа: ${p.dayCost} кр.`);
+        if(p.missing!=='0') lines.push(`На содержание не хватит ${p.missing} кр. Покупку можно подтвердить.`);
+        if(!window.confirm(lines.join('\n'))) {sessionStorage.removeItem(storageKey);return;}
+        sessionStorage.setItem(storageKey,requestId);
+        result=await send('confirm',result.quote);
+      }
+      sessionStorage.removeItem(storageKey);
+      await refresh();notice(result.created?'Поддержка L1 куплена':'Покупка уже выполнена');return;
+    }
     if (name === "wave-mode") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:state.wave.mode==="monetize"?"accumulate":"monetize"})});
     if (name === "edit-payroll") {openPayroll(id);return;}
     if (name === "copy-recovery") { await navigator.clipboard.writeText(element.dataset.code); notice("Код скопирован"); return; }

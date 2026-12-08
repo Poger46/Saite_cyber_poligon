@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-export async function twoTabRetry({origin,token,lot,amount,change}) {
+export async function twoTabRetry({origin,token,lot,amount,change,scenario}) {
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
   try {
@@ -13,6 +13,18 @@ export async function twoTabRetry({origin,token,lot,amount,change}) {
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='support') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const button=page.locator('[data-action="wave-support"]');
+      const readDialog=page.waitForEvent('dialog').then(async dialog=>{
+        const message=dialog.message();
+        await dialog.dismiss();
+        return message;
+      });
+      const [message]=await Promise.all([readDialog,button.click()]);
+      return {message};
+    }
     const pages=await Promise.all([context.newPage(),context.newPage()]);
     await Promise.all(pages.map(page=>page.goto(origin,{waitUntil:'domcontentloaded'})));
     const offer='[data-action="wave-bid"][data-id="'+lot+'"]';

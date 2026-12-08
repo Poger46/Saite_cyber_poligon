@@ -1,5 +1,6 @@
 import {waveMember} from './wave1-authority.mjs';
-import {randomUUID, randomBytes} from 'node:crypto';
+import {randomUUID, randomBytes, createHash} from 'node:crypto';
+import {activePayroll} from './payroll.mjs';
 import {readFileSync} from 'node:fs';
 
 export const waveEnabled = process.env.CYBER_WAVE1 === '1';
@@ -8,7 +9,7 @@ const profile = waveEnabled
   : null;
 import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
-import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview} from './recovery.mjs';
+import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
@@ -75,7 +76,7 @@ export async function settle(c,id,options={}) {
   return settleCompany(c,id,now,options);
 }
 
-async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,fail,deferDelivery=false}={}) {
+async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,fail,deferDelivery=false}={}) {
   const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status,EXISTS(SELECT 1 FROM wave1_auction_lots l WHERE l.corporation_id=w.corporation_id AND l.status='open' AND l.leader IS NOT NULL) AS has_winner FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id LEFT JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
@@ -277,6 +278,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,fa
   await saveMeters(c,id,meters);
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
+  if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail);
   if(offer) {
     const member=await waveMember(c,id,actorId);
     return bid(c,row,meters,now,actorId,offer,fail,member?.canSpend);
@@ -297,28 +299,44 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,fa
   return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
 }
 
-export async function buySupport(c,id,actor,requestId,fail) {
-  const stock=await settle(c,id);
+async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail) {
+  const id=row.corporation_id;
   const rights=await waveMember(c,id,actor);
   if(!rights?.canSpend) fail(403,'ROLE_REQUIRED','Для покупки нужны полномочия директора, заместителя или бухгалтера');
+  const receipt=(await c.query('SELECT actor,payload,result FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
+  if(receipt) {
+    if(receipt.actor!==actor||receipt.payload.action!=='buy-support') fail(409,'REPLAY_CONFLICT','Ключ занят другой операцией');
+    return {...receipt.result,created:false};
+  }
   const prior=(await c.query('SELECT node_id FROM wave1_support WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
   if(prior) return {...prior,created:false};
-  const count=stock.supportCount, factor=1+profile.formula.a*count;
+  const count=meters.filter(m=>m.kind==='support').length, factor=1+profile.formula.a*count;
   const data=Math.ceil(profile.servers.support.purchase_data_base*factor), price=Math.ceil(profile.servers.support.P*factor);
-  if(!stock.online || stock.storedData<data) fail(409,'CORPORATE_DATA_REQUIRED','Недостаточно доступных корпоративных данных');
-  if(BigInt(stock.credits)-BigInt(stock.reservedCredits)<BigInt(price)) fail(409,'NOT_ENOUGH_CREDITS','Недостаточно кредитов в казне');
+  if(row.storage_frozen) fail(409,'ASSETS_LOCKED','Узлы выставлены на торги');
+  if(!row.online || row.stored_data<data) fail(409,'CORPORATE_DATA_REQUIRED','Недостаточно доступных корпоративных данных');
+  const free=BigInt(row.credits)-BigInt(row.reserved_credits);
+  if(free<BigInt(price)) fail(409,'NOT_ENOUGH_CREDITS','Недостаточно кредитов в казне');
   const limit=(await c.query('SELECT server_slot_limit,(SELECT count(*) FROM nodes WHERE corporation_id=$1) AS nodes FROM corporations WHERE id=$1',[id])).rows[0];
   if(Number(limit.nodes)>=limit.server_slot_limit) fail(409,'SERVER_LIMIT','Нет места для нового сервера');
-  const now=await gameTime(c),node=randomUUID();
+  const {managed,member}=await activePayroll(c,id,actor);
+  const workPay=managed?member.purchase_pay:0;
+  const after=free-BigInt(price)-BigInt(workPay);
+  if(after<0n) fail(409,'PAYROLL_FUNDS','В казне недостаточно кредитов для оплаты работы');
+  const dayCost=upkeepForNextDay([...meters,{kind:'support',since:now,due:now+hour,accrued:0}],now);
+  const preview={price,data,workPay,freeAfter:String(after),dayCost,missing:String(after<BigInt(dayCost)?BigInt(dayCost)-after:0n)};
+  const version=createHash('sha256').update(JSON.stringify(preview)).digest('hex');
+  if(action==='preview'||(action==='confirm'&&quote!==version)) return {preview,quote:version};
+  const node=randomUUID();
   await spendAction(c,actor,now,fail);
   await withdraw(c,id,data);
   await c.query('UPDATE wave1_companies SET stored_data=stored_data-$2 WHERE corporation_id=$1',[id,data]);
-  const balance=BigInt(stock.credits)-BigInt(price);
+  const balance=BigInt(row.credits)-BigInt(price);
   await c.query('UPDATE corporations SET credits=$2 WHERE id=$1',[id,balance.toString()]);
   await c.query(`INSERT INTO nodes(id,corporation_id,owner_type,name,server_type,difficulty,parent_node_id,visibility)
     SELECT $2,$1,'PLAYER','Поддержка L1','INFRASTRUCTURE',1,gateway_id,'BEHIND_GATEWAY' FROM wave1_companies WHERE corporation_id=$1`,[id,node]);
   await c.query('INSERT INTO wave1_support VALUES($1,$2,$3,$4)',[node,id,requestId,now+hour]);
   await ledger(c,id,'SERVER_PURCHASE',-price,balance,node,requestId);
+  await c.query('INSERT INTO wave1_recovery_receipts VALUES($1,$2,$3,$4,$5)',[id,requestId,actor,{action:'buy-support'},{node_id:node}]);
   return {node_id:node,created:true};
 }
 

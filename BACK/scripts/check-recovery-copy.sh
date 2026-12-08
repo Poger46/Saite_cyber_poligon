@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_846ae4af429a
+  test "$base" = /opt/cyber-mvp/releases/recovery_fecc2fcdddf9
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -53,7 +53,8 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   exit 1
 }
 if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
-runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --bids-copy 2>>"$state/acceptance.log" |
+for suite in support bids; do
+runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "--${suite}-copy" 2>>"$state/acceptance.log" |
   while IFS= read -r line; do
     case "$line" in
       'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
@@ -63,6 +64,7 @@ runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
+done
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --cascade-copy >>"$state/acceptance.log" 2>&1 || {
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -18
   exit 1
@@ -77,6 +79,10 @@ grep '^PASS' "$state/acceptance.log"
 printf '%s\n' "Evidence: $state/acceptance.log"
 
 if [[ "$mode" == publish ]]; then
+  for cash in 1085 1086; do
+    grep -q "^PASS support $cash:" "$state/acceptance.log"
+    grep -q "^PASS support dialog $cash:" "$state/acceptance.log"
+  done
   grep -q '^PASS repriced tabs keep amount:' "$state/acceptance.log"
   grep -q '^PASS repriced tabs replace amount:' "$state/acceptance.log"
   grep -q '^PASS two browser tabs:' "$state/acceptance.log"

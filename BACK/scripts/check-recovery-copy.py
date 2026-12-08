@@ -71,7 +71,8 @@ def main():
     if args.two_tabs and (args.cascade_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
     back = Path(__file__).resolve().parents[1]
-    files = ["src/auction-bids.mjs", "scripts/wave1-bid-cases.mjs", "scripts/wave1-two-tabs.mjs"]
+    files = ["src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
+             "scripts/wave1-two-tabs.mjs", "scripts/wave1-support-cases.mjs", "scripts/wave1-smoke.mjs", "scripts/copy-browser.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     artifacts["public/bid-warning.mjs"] = back.parent / "FRONT/bid-warning.mjs"

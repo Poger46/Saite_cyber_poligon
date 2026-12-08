@@ -49,6 +49,15 @@ export function invoice(m,at) {
   m.due+=hour;m.dirty=true;
   return fee;
 }
+export function upkeepForNextDay(meters,at) {
+  const end=at+24*hour;
+  let total=0;
+  for(const actual of meters) {
+    const meter={...actual};
+    while(meter.due<=end && (running(meter)||meter.accrued>=hour)) total+=invoice(meter,meter.due);
+  }
+  return total;
+}
 export function storageCycle(state,reserved) {
   const d=profile.data;
   if(state.mode==='auto' && state.stored_data>=d.auto_high) state.auto_sell=true;

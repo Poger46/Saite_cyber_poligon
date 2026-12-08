@@ -1,6 +1,6 @@
 import {memoryApprovals} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
-import {waveEnabled, createCompany, issueInvitation, admit, settle,buySupport} from './wave1.mjs';
+import {waveEnabled, createCompany, issueInvitation, admit, settle} from './wave1.mjs';
 import { activePayroll, awardComponents, payServerWork } from "./payroll.mjs";
 import { walletValue } from "../../FRONT/credits.mjs";
 import { hackPayout, splitHackCredits } from "../../FRONT/hack-payout.mjs";
@@ -614,7 +614,9 @@ async function api(req, res, url) {
     const member=await membership(pool,player.id);
     if(!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
     const result=await tx(async c=>{
-      const result=await buySupport(c,member.corporation_id,player.id,key,fail);
+      if(data.action!==undefined && !['preview','confirm'].includes(data.action)) fail(400,'INVALID_ACTION','Неизвестная операция покупки');
+      const purchase={action:data.action,quote:data.quote,requestId:key};
+      const result=await settle(c,member.corporation_id,{actorId:player.id,purchase,fail});
       if(result.created) await payServerWork(c,member.corporation_id,player.id,'purchase',result.node_id,key,fail,economyEntry);
       return result;
     });
