@@ -313,6 +313,25 @@ window.addEventListener('storage',event=>{
      event.key?.startsWith('auction-bid:'+state.player.id+':'+state.wave.corporationId+':')) render();
 });
 
+function storageForecastMarkup(forecast) {
+  if(!forecast) return "";
+  const {now,until,fullAt,disconnectAt,reason,offline}=forecast;
+  const interval=at=>{
+    const minutes=Math.max(0,Math.ceil((at-now)/60000));
+    const hours=Math.floor(minutes/60), rest=minutes%60;
+    return [hours&&hours+" ч",rest&&rest+" мин"].filter(Boolean).join(" ")||"0 мин";
+  };
+  const status={storage_absent:"У компании нет хранилища.",auction:"Хранилище выставлено на торги.",
+    debt:"Хранилище отключено из-за долга.",stopped:"Хранилище остановлено."};
+  const fill=fullAt===now?"Свободные места уже закончились.":fullAt!==null?
+    "Свободные места закончатся через "+interval(fullAt)+".":offline?"":disconnectAt!==null?
+    "Производство остановится до заполнения.":"Свободных мест хватит на ближайшие "+interval(until)+".";
+  const power=offline?status[offline]:disconnectAt!==null?
+    "Отключение через "+interval(disconnectAt)+(reason==="lot_debt"?" из-за долга по лоту.":" из-за неоплаты содержания."):
+    "Отключение в ближайшие "+interval(until)+" не ожидается.";
+  return `<p data-storage-forecast><b>Прогноз в игровом времени</b><br>${[fill,power].filter(Boolean).join(" ")}</p>`;
+}
+
 function render() {
   const drafts = snapshotDrafts(document, dirtyControls);
   const corporation = state.corporation; $("#login").hidden = true; $("#app").hidden = false; $("#connection").textContent = "В сети"; $("#playerName").textContent = state.player.displayName; $("#credits").textContent = corporation ? formatCredits(corporation.credits) : "—"; $("#corpSummary").textContent = corporation ? `${corporation.name} · роль ${state.wave?.training?.actingDirector?'И. о. директора':corporation.role==='DEPUTY'?'Заместитель директора':corporation.role} · уровень ${corporation.level}` : "Вне корпорации";
@@ -324,7 +343,7 @@ function render() {
     const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
     const canManage=stock.training?.canSpend;
     const unresolved=bidOutbox(localStorage,state.player.id,stock.corporationId).pending();
-    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
+    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
     const forecast=stock.recovery;
     if(forecast) {
       const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));

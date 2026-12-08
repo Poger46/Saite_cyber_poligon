@@ -7,9 +7,9 @@ export const waveEnabled = process.env.CYBER_WAVE1 === '1';
 const profile = waveEnabled
   ? JSON.parse(readFileSync(new URL('../config/mvp-economy-r5.json', import.meta.url), 'utf8'))
   : null;
-import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction} from './wave1-training.mjs';
+import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
-import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay} from './recovery.mjs';
+import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
@@ -290,6 +290,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
+  if(recoveryView) recoveryView.storageForecast=storageForecast(row,meters,now,raid.reserved,
+    await projectedDelivery(c,row,raid),obligations);
   if(recoveryView) for(const target of recoveryView.nodes.filter(n=>n.kind==='support'&&!n.on)) {
     const optional=preview(row,meters,now,raid.reserved,target.id);
     target.withSupport={required:optional.required,dayCost:optional.dayCost};

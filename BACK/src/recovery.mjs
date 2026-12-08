@@ -74,6 +74,54 @@ export function storageCycle(state,reserved) {
   return {units:-d.monetize_consumption_hour,income:d.monetize_income_hour};
 }
 
+// Project known events on copies of the live counters. A sale precedes a bill at the same instant.
+export function storageForecast(row,actual,now,reserved,delivery,obligations) {
+  const capacity=profile.servers.storage.K;
+  const result={now,until:now+24*hour,fullAt:null,disconnectAt:null,reason:null,offline:null};
+  if(row.storage_id && row.stored_data+reserved>=capacity) result.fullAt=now;
+  if(!row.storage_id) result.offline='storage_absent';
+  else if(row.storage_frozen) result.offline='auction';
+  else if(!row.online) result.offline=row.debt?'debt':'stopped';
+  if(result.offline) return result;
+
+  const state={...row}, meters=actual.map(m=>({...m}));
+  const auxiliary=meters.filter(m=>running(m)&&m.cycle!==null);
+  let free=BigInt(row.credits)-BigInt(row.reserved_credits);
+  let cycle=Number(row.next_storage), debtIndex=0;
+  for(;;) {
+    const debt=obligations[debtIndex];
+    const next=Math.min(cycle,delivery?.at??Infinity,nextInvoice(meters),
+      debt?Number(debt.debt_due):Infinity,...auxiliary.map(m=>m.cycle));
+    if(next>result.until) return result;
+    if(delivery?.at===next) {
+      state.stored_data+=delivery.units;
+      reserved=0;
+      delivery=null;
+      if(state.stored_data>=capacity) result.fullAt??=next;
+    }
+    if(cycle===next) {
+      free+=BigInt(storageCycle(state,reserved).income);
+      if(state.stored_data+reserved>=capacity) result.fullAt??=next;
+      cycle+=hour;
+    }
+    for(const m of auxiliary) if(m.cycle===next) {
+      const local={stored_data:m.units,auto_sell:m.selling,mode:row.mode};
+      free+=BigInt(storageCycle(local,0).income);
+      m.units=local.stored_data;m.selling=local.auto_sell;m.cycle+=hour;
+    }
+    while(debtIndex<obligations.length && Number(obligations[debtIndex].debt_due)===next) {
+      const amount=BigInt(obligations[debtIndex++].assumed_debt);
+      if(free<amount) return {...result,disconnectAt:next,reason:'lot_debt'};
+      free-=amount;
+    }
+    for(const m of meters) if(m.due===next&&(running(m)||m.accrued>=hour)) {
+      const charge=BigInt(invoice(m,next));
+      if(free<charge) return {...result,disconnectAt:next,reason:'upkeep'};
+      free-=charge;
+    }
+  }
+}
+
 export function preview(row,actual,at,reserved,selectedSupport=null) {
   const state={...row}, meters=actual.map(m=>({...m}));
   const free=BigInt(row.credits)-BigInt(row.reserved_credits);

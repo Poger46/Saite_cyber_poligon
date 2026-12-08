@@ -52,6 +52,21 @@ function reset(s,phase,message) {
 export function nextTrainingTime(s) {
   return Math.min(s.due??Infinity,s.accessUntil??Infinity);
 }
+export async function projectedDelivery(c,row,s) {
+  if(s.phase!=='transferring'||!s.reserved) return null;
+  const at=Math.min(s.due,s.accessUntil??Infinity);
+  if(at===s.accessUntil || !(await policy(c,row.corporation_id,s.member)) ||
+     (s.owner && s.owner!==s.member && !(await policy(c,row.corporation_id,s.owner)))) return {at,units:0};
+  let stock;
+  if(s.target) {
+    const victim=await targetInventory(c,row.corporation_id,s.target,at,profile.pvp);
+    stock=victim&&!victim.protected?victim.stock:0;
+  } else {
+    const {rows:[target]}=await c.query('SELECT least(30,stock+5*greatest(0,$1::bigint-replenished_hour))::int AS units FROM wave1_training_target WHERE singleton',[Math.floor(at/hour)]);
+    stock=target.units;
+  }
+  return {at,units:Math.min(stock,s.reserved)};
+}
 export async function cancelProtectedTransfers(c,id,own) {
   // The world settlement lock serializes incoming and outgoing reservations.
   const inbound=(await c.query(`SELECT corporation_id,state FROM wave1_training

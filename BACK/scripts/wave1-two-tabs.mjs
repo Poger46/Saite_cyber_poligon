@@ -13,6 +13,13 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario}) {
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='storage-forecast') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const card=page.locator('#corporation [data-storage-forecast]');
+      await card.waitFor({state:'visible'});
+      return {message:await card.innerText()};
+    }
     if(scenario==='support') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
