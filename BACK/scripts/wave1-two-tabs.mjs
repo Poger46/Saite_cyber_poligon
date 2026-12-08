@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-export async function twoTabRetry({origin,token,lot,amount,change,scenario}) {
+export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}) {
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
   try {
@@ -13,6 +13,30 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario}) {
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='funded-lot-open'||scenario==='funded-lot-complete') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const card=page.locator('[data-storage-upgrade][data-node="'+node+'"]');
+      await card.getByText('Внесено 200 кр. и 10 данных. Осталось 280 кр. и 13 данных.').waitFor();
+      const button=card.getByRole('button',{name:'Внести в улучшение'});
+      if(scenario==='funded-lot-open') {
+        await card.getByText('Взносы приостановлены до закрытия лота.').waitFor();
+        assert.equal(await button.count(),0);
+        await page.locator('[data-auction-lot="'+lot+'"]').getByText(/внесено 200 кр. и 10 данных, осталось 280 кр. и 13 данных/).waitFor();
+        return {locked:true};
+      }
+      const defaults=[];
+      page.on('dialog',async dialog=>{
+        if(dialog.type()==='prompt') defaults.push(dialog.defaultValue());
+        await dialog.accept(dialog.type()==='prompt'?dialog.defaultValue():undefined);
+      });
+      const response=page.waitForResponse(r=>r.url().endsWith('/api/v1/wave1/storage-upgrade'));
+      await button.click();
+      const saved=await response;
+      assert.equal(saved.status(),200);assert.deepEqual(defaults,['280','13']);
+      await card.getByText('Улучшение хранилища L2 → L3').waitFor();
+      return {command:saved.request().postDataJSON(),result:await saved.json()};
+    }
     if(scenario==='storage-funding') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

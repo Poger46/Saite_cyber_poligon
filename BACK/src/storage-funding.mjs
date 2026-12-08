@@ -18,6 +18,7 @@ export async function fundStorage(c,row,meters,now,actor,cmd,fail,ledger) {
   if(!(await waveMember(c,id,actor))?.canSpend) fail(403,'ROLE_REQUIRED','Для взноса нужны полномочия на расход ресурсов компании');
   const meter=meters.find(m=>m.id===node&&m.kind==='storage');
   if(!meter||meter.level!==1) fail(409,'LEVEL_CHANGED','Обновите карточку хранилища: уровень или владелец изменился');
+  if(row.storage_frozen && row.auction_state==='open') fail(409,'ASSETS_LOCKED','Хранилище выставлено на торги. Взносы приостановлены до закрытия лота.');
   if(!row.online||row.storage_frozen||row.debt||row.storage_status!=='AVAILABLE') fail(409,'STORAGE_UNAVAILABLE','Для взноса нужно работающее хранилище компании без блокировки');
   const available=await c.query("SELECT id FROM nodes WHERE id=$1 AND corporation_id=$2 AND status='AVAILABLE' FOR UPDATE",[node,id]);
   if(!available.rowCount) fail(409,'STORAGE_UNAVAILABLE','Узел недоступен');

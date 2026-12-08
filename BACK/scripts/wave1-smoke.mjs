@@ -6,7 +6,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
-const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy'].some(arg=>process.argv.includes(arg));
+const recoveryCopy=['--recovery-copy','--bids-copy','--cascade-copy','--support-copy','--storage-copy','--upgrade-copy','--funding-copy','--funded-lot-copy'].some(arg=>process.argv.includes(arg));
 const url=new URL(process.env.WAVE1_TEST_PG_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 if(recoveryCopy) assert.match(url.pathname,/^\/qa_recovery_[0-9a-f]{12}$/);
@@ -82,6 +82,12 @@ async function company(name) {
   return group;
 }
 try {
+  if(process.argv.includes('--funded-lot-copy')) {
+    const {checkFundedLot}=await import('./wave1-funded-lot-cases.mjs');
+    const {browserRun,withTabs}=await import('./copy-browser.mjs');
+    await checkFundedLot({db,request,company,invite,origin,browserRun:withTabs?browserRun:null});
+    await db.end();process.exit(0);
+  }
   if(process.argv.includes('--funding-copy')) {
     const {checkStorageFunding}=await import('./wave1-storage-funding-cases.mjs');
     const {browserRun,withTabs}=await import('./copy-browser.mjs');

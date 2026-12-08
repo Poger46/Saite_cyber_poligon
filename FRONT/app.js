@@ -324,12 +324,13 @@ function storageUpgradeMarkup(upgrade,node,canFund) {
   const pending=node&&sessionStorage.getItem(fundingKey(node));
   const controls=pending||canFund&&current.level===1
     ? button(pending?'Проверить отправленный взнос':'Внести в улучшение','wave-fund',`data-id="${node}"`):'';
-  return `<div data-storage-upgrade><b>Улучшение хранилища L${current.level} → L${next.level}</b>
+  const paused=state.wave.auction?.state==='open'&&upgrade.paidCredits!==undefined;
+  return `<div data-storage-upgrade data-node="${node}"><b>Улучшение хранилища L${current.level} → L${next.level}</b>
     <p>Разовая цена — ${formatCredits(credits)} кр. и ${data} корпоративных данных</p>
     <p>Ёмкость — ${current.capacity} → ${next.capacity} данных<br>
     Выпуск при накоплении — ${current.production} → ${next.production} данных за игровой час<br>
     Содержание — ${current.upkeep} → ${next.upkeep} кр. за игровой час работы</p>
-    ${current.level===1?`<p>Внесено ${paidCredits} кр. и ${paidData} данных. Осталось ${credits-paidCredits} кр. и ${data-paidData} данных.</p>`:''}${controls}</div>`;
+    ${current.level===1?`<p>Внесено ${paidCredits} кр. и ${paidData} данных. Осталось ${credits-paidCredits} кр. и ${data-paidData} данных.</p>`:''}${paused?'<p>Взносы приостановлены до закрытия лота.</p>':''}${controls}</div>`;
 }
 
 function storageForecastMarkup(forecast) {
@@ -385,7 +386,7 @@ function render() {
           const minimum=l.leader?BigInt(l.price)+1n:BigInt(l.min_bid);
           const offer=canManage&&!unresolved.some(p=>p.lotId===l.id)&&l.corporation_id!==stock.corporationId&&minimum<=BigInt(l.max_bid)
             ?button('Сделать ставку от '+minimum+' кр.','wave-bid',`data-id="${l.id}"`):'';
-          return `<div><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)+(n.project?' (остаток '+(n.project.credits-n.project.paidCredits)+' кр. и '+(n.project.data-n.project.paidData)+' данных)':'')).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
+          return `<div data-auction-lot="${l.id}"><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)+(n.project?' (внесено '+n.project.paidCredits+' кр. и '+n.project.paidData+' данных, осталось '+(n.project.credits-n.project.paidCredits)+' кр. и '+(n.project.data-n.project.paidData)+' данных)':'')).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
             · потолок ${esc(l.max_bid)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>
             <p>${l.leader?'Лидер: '+esc(l.leader_name)+' · '+esc(l.price)+' кр.':'Ставок пока нет'}</p>${offer}</div>`;
         });
