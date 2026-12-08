@@ -138,6 +138,12 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     if(!row.debt) clearCase(row);
     else if(row.auction_state==='minimum' && units===needed) await publishLot(c,row,meters,at,null,'minimum_paid');
   }
+  async function gatewayTick() {
+    row.external_data=Math.min(profile.external.capacity,row.external_data+profile.external.production_hour);
+    await redeemGateway(bill);
+    await saveForKit(bill);
+    bill+=hour;
+  }
   for (;;) {
     const raidTime=deferDelivery && raid.phase==='transferring'?Infinity:nextTrainingTime(raid);
     const invoiceTime=row.auction_state==='open'?Infinity:nextInvoice(meters);
@@ -147,6 +153,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     const next=Math.min(bill,row.online?storage:Infinity,raidTime,invoiceTime,deadline,extraTime,debtTime);
     if(next>now) break;
     if(next===deadline) {
+      // The hour ending at the deadline still belongs to the previous repayment policy.
+      if(bill===deadline) await gatewayTick();
       await advanceCase(c,row,meters,next);
     } else if(next===raidTime) {
       await finishTraining(c,row,raid,raidTime);
@@ -180,7 +188,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
       if(paid) balance-=amount;
       else {
         row.debt+=Number(amount);
-        if(!row.auction_case) beginCase(row,now);
+        if(!row.auction_case) beginCase(row,next);
         stopMeters(meters,next);row.online=false;
         row.recovery_pending=row.protection_until===null;
       }
@@ -200,17 +208,18 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
         }
       }
       if(missed) {
-        if(!row.auction_case) beginCase(row,now);
+        if(!row.auction_case) beginCase(row,next);
         stopMeters(meters,next);
         row.online=false;
         row.recovery_pending=row.protection_until===null;
       }
     } else {
-      row.external_data=Math.min(profile.external.capacity,row.external_data+profile.external.production_hour);
-      await redeemGateway(bill);
-      await saveForKit(bill);
-      bill+=hour;
-      if(row.external_data===profile.external.capacity && bill<=now) bill+=hour*(1+Math.floor((now-bill)/hour));
+      await gatewayTick();
+      // A missed invoice or an auction deadline can make a full buffer spendable again.
+      const nextChange=Math.min(invoiceTime,debtTime,deadline);
+      const skipThrough=Math.min(now,nextChange-1);
+      if(row.external_data===profile.external.capacity && bill<=skipThrough)
+        bill+=hour*(1+Math.floor((skipThrough-bill)/hour));
     }
   }
   // Past gateway ticks use the plan in force then. A plan edit settles the current buffer after applying the command.

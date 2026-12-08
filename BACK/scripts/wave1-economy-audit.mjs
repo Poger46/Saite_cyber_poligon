@@ -44,16 +44,54 @@ async function auditLedger({db,request,company,invite}) {
         -coalesce(sum(amount) FILTER(WHERE type='NODE_UPKEEP'),0)::int AS upkeep
         FROM economy_transactions WHERE corporation_id=$1`,[id]);
       assert.equal(BigInt(stats.total),BigInt(r.credits),'ledger must reconcile: '+name);
-      const {rows:[w]}=await c.query('SELECT auction_state,auction_due,stored_data FROM wave1_companies WHERE corporation_id=$1',[id]);
+      const {rows:[w]}=await c.query('SELECT auction_state,auction_due,born_ms FROM wave1_companies WHERE corporation_id=$1',[id]);
       const {rows:[lots]}=await c.query("SELECT count(*)::int AS lots FROM wave1_auction_lots WHERE corporation_id=$1",[id]);
-      return {cash:Number(r.credits),stock:r.storedData,debt:r.debt,online:r.online,income:stats.income,
-        upkeep:stats.upkeep,state:w.auction_state,dueHour:w.auction_due==null?null:Math.round((Number(w.auction_due)-base)/hour),lots:lots.lots};
+      return {cash:Number(r.credits),stock:r.storedData,buffer:r.externalData,debt:r.debt,online:r.online,income:stats.income,
+        upkeep:stats.upkeep,state:w.auction_state,dueHour:w.auction_due==null?null:(Number(w.auction_due)-Number(w.born_ms))/hour,lots:lots.lots};
     }
-    for(const n of [250,251,419,420,444,445]) {
+    const checkpoints=new Map([
+      [250, [0,'none',null]], [251, [10,'awaiting',419]], [418, [10,'awaiting',419]],
+      [419, [10,'blocked',null]], [420, [0,'none',null]], [2160, [0,'none',null]]
+    ]);
+    async function timeline(name) {
+      const {rows}=await c.query(`SELECT e.type,e.amount::int AS amount,e.idempotency_key,w.born_ms
+        FROM economy_transactions e JOIN wave1_companies w USING(corporation_id)
+        WHERE e.corporation_id=$1 AND e.type IN ('GATEWAY_SALE','UPKEEP_REPAYMENT','UPKEEP_DEBT')
+        ORDER BY e.type,e.entity_id`,[orgs[name].id]);
+      return rows.map(({type,amount,idempotency_key,born_ms})=>{
+        const parts=idempotency_key.split(':');
+        const timestamp=parts[type==='UPKEEP_DEBT'?3:4];
+        return [type,amount,(Number(timestamp)-Number(born_ms))/hour];
+      });
+    }
+    const hourly=new Map();
+    for(let n=1;n<=2160;n++) {
       await jump(n);
-      const r=await read('manual');
-      console.log('OBS manual h='+n+' '+JSON.stringify(r));
+      if(!checkpoints.has(n)) {await settle(c,orgs.manual.id);continue;}
+      const result=await read('manual');
+      assert.deepEqual([result.debt,result.state,result.dueHour],checkpoints.get(n));
+      assert.equal(result.buffer,n===420?110:120);
+      hourly.set(n,result);
     }
+    for(const [n,expected] of hourly) {
+      // Rewind even the database writes so each late replay starts at company creation.
+      await c.query('SAVEPOINT before_catchup');
+      await jump(n);
+      const late=await read('late');
+      assert.deepEqual(late,expected);
+      if(n===2160) {
+        const events=[['GATEWAY_SALE',10,420],['UPKEEP_DEBT',0,251],['UPKEEP_DEBT',0,251],['UPKEEP_REPAYMENT',-10,420]];
+        for(const name of ['manual','late']) {
+          assert.deepEqual(await timeline(name),events);
+          await read(name);
+          assert.deepEqual(await timeline(name),events);
+        }
+      }
+      console.log('PASS catch-up h='+n+' hourly=single debt='+late.debt+' state='+late.state+' due='+late.dueHour);
+      await c.query('ROLLBACK TO SAVEPOINT before_catchup');
+      await c.query('RELEASE SAVEPOINT before_catchup');
+    }
+    console.log('PASS catch-up ledger: two missed invoices at h251, one gateway sale and one repayment of 10 at h420, no duplicate');
     await jump(2160);
     const outcomes={};
     for(const name of Object.keys(orgs)) {
@@ -75,9 +113,7 @@ async function auditLedger({db,request,company,invite}) {
       assert.equal(Number(carry.units),chargeUnits%hour);
       assert.equal(r.debt,0);
     }
-    if(outcomes.manual.state!==outcomes.late.state || outcomes.manual.debt!==outcomes.late.debt ||
-        outcomes.manual.lots!==outcomes.late.lots)
-      console.log('FINDING identical starting fleets diverge between timely settlement and a single 90-day catch-up');
+    assert.deepEqual(outcomes.manual,outcomes.late);
     console.log('PASS daily accounting: 2160 storage cycles, node invoices, ledger, data and repeated settlement');
   } finally {
     try {await c.query('ROLLBACK');} finally {c.release();}

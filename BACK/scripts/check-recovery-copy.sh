@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_49bd6a63a8f2
+  test "$base" = /opt/cyber-mvp/releases/recovery_7bc723c67fdd
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -39,6 +39,13 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+if [[ "$mode" == publish ]]; then
+  log="$state/bankruptcy-catchup.log"
+  ECONOMY_SUITE=ledger runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy >"$log" 2>&1 || { tail -30 "$log"; exit 1; }
+  grep '^PASS catch-up' "$log"
+  grep -q '^PASS catch-up ledger:' "$log"
+  echo "Evidence: $log"
+fi
 if [[ "$mode" == economy-audit ]]; then
   failed=0
   for suite in requests transfers payroll ledger; do
