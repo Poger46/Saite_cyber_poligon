@@ -35,7 +35,9 @@ const port=probe.address().port;
 await new Promise(r=>probe.close(r));
 Object.assign(process.env,{HOST:'127.0.0.1',PORT:String(port),CYBER_WAVE1:'1',DATABASE_URL:url.href,TOKEN_SECRET:randomUUID(),OPERATOR_TOKEN:randomUUID()});
 const origin='http://127.0.0.1:'+port;
-const kitRestart=process.argv.includes('--kit-restart-copy')?await import(process.env.KIT_RESTART_PHASE?.startsWith('decision-')?'./wave1-kit-decisions.mjs':'./wave1-kit-restart-cases.mjs'):null;
+const restartScenario=process.env.KIT_RESTART_PHASE?.split('-')[0];
+const restartModule={decision:'./wave1-kit-decisions.mjs',lower:'./wave1-kit-lower.mjs'}[restartScenario]??'./wave1-kit-restart-cases.mjs';
+const kitRestart=process.argv.includes('--kit-restart-copy')?await import(restartModule):null;
 if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
 await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {

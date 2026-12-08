@@ -13,7 +13,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
-    if(scenario==='kit-change-goal'||scenario==='kit-turn-off') {
+    if(['kit-change-goal','kit-turn-off','kit-lower-goal'].includes(scenario)) {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       const stop=page.locator('[data-action="wave-kit-stop"]');
@@ -31,6 +31,22 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
         await page.getByRole('button',{name:'Настроить накопление',exact:true}).waitFor();
         assert.deepEqual(commands,['kit-stop']);
         return {action:'kit-stop'};
+      }
+      if(scenario==='kit-lower-goal') {
+        const dialog=page.waitForEvent('dialog').then(async prompt=>{
+          assert.equal(prompt.defaultValue(),'1920');
+          await prompt.accept('1800');
+        });
+        const [response]=await Promise.all([receipt(),edit.click(),dialog]);
+        assert.equal(response.status(),200);
+        const command=response.request().postDataJSON();
+        assert.equal(command.amount,1800);
+        const notice=page.locator('#corporation [role="status"]').filter({hasText:/Цель 1\s?800 кр. достигнута/});
+        await notice.waitFor();
+        assert.equal(await notice.count(),1);
+        assert.equal(await stop.count(),0);
+        assert.deepEqual(commands,['kit-save']);
+        return {action:command.action,requestId:command.requestId};
       }
       const cancel=page.waitForEvent('dialog').then(async dialog=>{
         assert.equal(dialog.defaultValue(),'1800');

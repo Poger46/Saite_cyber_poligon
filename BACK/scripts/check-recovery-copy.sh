@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -39,9 +39,11 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
-if [[ "$mode" == kit-decisions || "$mode" == publish ]]; then
+if [[ "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == publish ]]; then
+  scenario=decision
+  if [[ "$mode" == kit-lower ]]; then scenario=lower; fi
   export WAVE1_TWO_TAB_BRIDGE=1
-  for phase in decision-prepare decision-resume; do
+  for phase in "$scenario-prepare" "$scenario-resume"; do
     log="$state/$phase.log"
     KIT_RESTART_PHASE="$phase" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --kit-restart-copy 2>>"$log" |
       while IFS= read -r line; do
@@ -52,10 +54,10 @@ if [[ "$mode" == kit-decisions || "$mode" == publish ]]; then
       done || { tail -25 "$log"; exit 1; }
     grep -q "^PASS $phase " "$log"
     grep -q '^SIGTERM: shutting down' "$log"
-    grep -E '^PASS|^SIGTERM' "$log"
+    grep -E '^PASS|^OBS|^SIGTERM' "$log"
   done
-  echo "Evidence: $state/decision-{prepare,resume}.log"
-  if [[ "$mode" == kit-decisions ]]; then exit 0; fi
+  echo "Evidence: $state/$scenario-{prepare,resume}.log"
+  if [[ "$mode" != publish ]]; then exit 0; fi
 fi
 if [[ "$mode" == kit-restart ]]; then
   for phase in prepare resume stopped; do

@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--kit-lower-only", action="store_true", help="Test lowering a covered savings goal on an isolated copy")
     mode.add_argument("--kit-decisions-only", action="store_true", help="Check changed and disabled targets across a restart on a copy")
     mode.add_argument("--kit-restart-only", action="store_true", help="Restart only the isolated copy and test persisted gateway saving")
     mode.add_argument("--cascade-only", action="store_true", help="Test simultaneous wins against the installed release on an isolated database copy")
@@ -72,7 +73,7 @@ def main():
     args = parser.parse_args()
     if args.two_tabs and (args.cascade_only or args.kit_restart_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
-    if (args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
+    if (args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
         parser.error("decision checks and publication require --two-tabs for the owner controls")
     back = Path(__file__).resolve().parents[1]
     files = ["scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs", "sql/018_kit_saving.sql", "scripts/wave1-kit-saving-cases.mjs", "src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
@@ -99,6 +100,10 @@ def main():
         operation = "kit-decisions"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-kit-saving-cases.mjs",
                                                   "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs")}
+    if args.kit_lower_only:
+        operation = "kit-lower"
+        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-kit-saving-cases.mjs",
+                                                  "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-lower.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():
