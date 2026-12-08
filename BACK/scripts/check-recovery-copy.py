@@ -76,7 +76,7 @@ def main():
     if (args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
         parser.error("decision checks and publication require --two-tabs for the owner controls")
     back = Path(__file__).resolve().parents[1]
-    files = ["scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs", "sql/018_kit_saving.sql", "scripts/wave1-kit-saving-cases.mjs", "src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
+    files = ["scripts/wave1-kit-lower.mjs", "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs", "sql/018_kit_saving.sql", "scripts/wave1-kit-saving-cases.mjs", "src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
              "scripts/wave1-two-tabs.mjs", "scripts/wave1-support-cases.mjs", "scripts/wave1-smoke.mjs", "scripts/copy-browser.mjs"]
     artifacts = {name: back / name for name in files}
     artifacts["scripts/wave1-funded-lot-cases.mjs"] = back / "scripts/wave1-funded-lot-cases.mjs"

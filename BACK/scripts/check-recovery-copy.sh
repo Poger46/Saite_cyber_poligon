@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_6779ff7a8fa1
+  test "$base" = /opt/cyber-mvp/releases/recovery_49bd6a63a8f2
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -40,10 +40,13 @@ live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
 if [[ "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == publish ]]; then
-  scenario=decision
-  if [[ "$mode" == kit-lower ]]; then scenario=lower; fi
+  case "$mode" in
+    kit-lower) phases=(lower-prepare lower-resume) ;;
+    kit-decisions) phases=(decision-prepare decision-resume) ;;
+    publish) phases=(lower-prepare lower-resume decision-prepare decision-resume) ;;
+  esac
   export WAVE1_TWO_TAB_BRIDGE=1
-  for phase in "$scenario-prepare" "$scenario-resume"; do
+  for phase in "${phases[@]}"; do
     log="$state/$phase.log"
     KIT_RESTART_PHASE="$phase" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --kit-restart-copy 2>>"$log" |
       while IFS= read -r line; do
@@ -55,8 +58,8 @@ if [[ "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == publish ]];
     grep -q "^PASS $phase " "$log"
     grep -q '^SIGTERM: shutting down' "$log"
     grep -E '^PASS|^OBS|^SIGTERM' "$log"
+    echo "Evidence: $log"
   done
-  echo "Evidence: $state/$scenario-{prepare,resume}.log"
   if [[ "$mode" != publish ]]; then exit 0; fi
 fi
 if [[ "$mode" == kit-restart ]]; then

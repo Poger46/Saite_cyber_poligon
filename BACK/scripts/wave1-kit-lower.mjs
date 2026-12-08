@@ -84,5 +84,9 @@ export async function checkPhase(ctx,phase) {
     assert.deepEqual([row.free_after,row.stock_after,row.sales_after-row.baseline_sales],[1850,row.stock_before,0],
       'Lowering an already covered goal must preserve cash, buffer and sale count');
   }
+  // The next acceptance suite creates its own probes on the same restored database.
+  await db.query(`DROP TRIGGER kit_restart_record_notice ON wave1_auction_lots;
+    DROP FUNCTION kit_restart_record_notice();
+    DROP TABLE kit_lower_observation,kit_restart_notice_write,kit_restart_probe`);
   console.log('PASS lower-resume no sale on edit, one notification and three offline gateway ticks without reactivation');
 }

@@ -213,7 +213,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
       if(row.external_data===profile.external.capacity && bill<=now) bill+=hour*(1+Math.floor((now-bill)/hour));
     }
   }
-  await saveForKit(now);
+  // Past gateway ticks use the plan in force then. A plan edit settles the current buffer after applying the command.
+  if(!['kit-save','kit-stop'].includes(recovery?.action)) await saveForKit(now);
   if(row.debt&&!row.auction_case) beginCase(row,now);
   if(newMode && row.auction_state==='open') fail(409,'ASSETS_LOCKED','Узлы выставлены на торги');
   if (newMode && row.mode!==newMode) {
