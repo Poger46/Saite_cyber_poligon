@@ -77,7 +77,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
     if [[ "$phase" == release-auto-50 ]]; then events=(combined); grep -q "^PASS gateway repeat 50:" "$log"; grep -q "^PASS gateway threshold recovery:" "$log"; fi
     if [[ "$phase" == release-auto-12 ]]; then events=(combined); grep -q "^PASS gateway repeat 12:" "$log"; fi
     if [[ "$phase" == release-auto-topup ]]; then events=(combined); grep -q "^PASS gateway late top-up:" "$log"; fi
-    if [[ "$phase" == release-auto-tie ]]; then events=(combined); grep -q "^PASS gateway exact tie:" "$log"; fi
+    if [[ "$phase" == release-auto-tie ]]; then events=(combined); grep -q "^PASS gateway exact tie:" "$log"; grep -q "^PASS gateway post-tie recovery:" "$log"; fi
     for event in "${events[@]}"; do grep -q "^PASS support $phase $event:" "$log"; done
     grep '^PASS ' "$log"
     echo "Evidence: $log"

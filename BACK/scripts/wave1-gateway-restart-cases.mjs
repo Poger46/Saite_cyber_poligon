@@ -98,13 +98,14 @@ async function sellAtSupportDeadline({db,id,baseline,forecast,support,snapshot,j
   assert.deepEqual([unpaid[0].balance,gateway[0].balance],[1,2]);
   assert.equal(rows.filter(r=>r.type==='STORAGE_INCOME').length,0);
   console.log(`PASS gateway exact tie: forecast=actual=${at}; same transaction: support bill 2 with 1 free -> debt 2/off, gateway sale +1 -> cash 2; planned sale ${forecast.saleAt} (+${forecast.saleAt-at} ms), income=0, stock 60, three off`);
+  return end;
 }
 
-async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne=false,initialStock=45,lateTopUp=false,exactTie=false}) {
+async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne=false,initialStock=45,lateTopUp=false,exactTie=false,afterTie=false}) {
   const atThreshold=initialStock===60;
   const hoursToSale=atThreshold?1:4;
   assert.deepEqual([start.mode,start.credits,start.debt,start.storedData,start.online,start.autoSell],
-    ['auto',atThreshold?'1':'2',atThreshold?2:6,initialStock,false,atThreshold]);
+    ['auto',atThreshold&&!afterTie?'1':'2',atThreshold?2:6,initialStock,false,atThreshold]);
   assert.ok(start.recovery.nodes.every(n=>!n.on));
   const baseline=(await db.query('SELECT id FROM economy_transactions WHERE corporation_id=$1',[id])).rows.map(r=>r.id);
   assert.equal(start.recovery.saleAt-start.recovery.now,hoursToSale*hour);
@@ -115,8 +116,13 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   const total=debtUnits+reserve-(shortByOne||lateTopUp||exactTie?1:0);
   const available=total-debtUnits;
   assert.ok(start.externalData>=total);
+  if(afterTie) {
+    await recover('pay');
+    const cleared=await snapshot();
+    assert.deepEqual([cleared.credits,cleared.debt,cleared.auction.state,cleared.online,cleared.storedData],['0',0,'none',false,60]);
+  }
   await recover('sell',{amount:total});
-  await recover('pay');
+  if(!afterTie) await recover('pay');
   const paid=await snapshot();
   assert.deepEqual([Number(paid.credits),paid.debt,paid.storedData,paid.online,paid.auction.state],
     [available,0,initialStock,false,'none']);
@@ -130,8 +136,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
   if(exactTie) {
     assert.deepEqual([total,available,reserve,forecast.required,forecast.missing],[12,11,12,12,'1']);
-    await sellAtSupportDeadline({db,id,baseline,forecast,support,snapshot,jump,recover});
-    return;
+    return sellAtSupportDeadline({db,id,baseline,forecast,support,snapshot,jump,recover});
   }
   if(shortByOne) {
     assert.equal(total,atThreshold?12:50);
@@ -223,7 +228,8 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
     console.log(`PASS gateway late top-up: sold=12+1, missing=1->0 cash=${before}->${after} confirmed ${remainingMs} ms before bill, support paid=2 at ${at}, balance after bill=0; sale forecast=actual=${forecast.saleAt}, ${forecast.saleAt-at} ms after bill; upkeep=${actual} income=45 end cash=${end.credits} stock=55 debt=0; all three on`);
     return;
   }
-  console.log(`PASS gateway ${atThreshold?'threshold recovery':'repeat recovery'}: gateway=${start.externalData}, sold=${total}, debt top-up=${debtUnits}, forecast reserve=actual upkeep=${actual} (${costs}), planned and actual sale at ${forecast.saleAt} (+${hoursToSale}h), income=45, free at receipt=45, end cash=${end.credits}, stock=55, debt=0; all three on`);
+  const scenario=afterTie?'post-tie recovery':atThreshold?'threshold recovery':'repeat recovery';
+  console.log(`PASS gateway ${scenario}: gateway=${start.externalData}, sold=${total}, debt top-up=${debtUnits}, forecast reserve=actual upkeep=${actual} (${costs}), planned and actual sale at ${forecast.saleAt} (+${hoursToSale}h), income=45, free at receipt=45, end cash=${end.credits}, stock=55, debt=0; all three on`);
 }
 
 export async function checkGatewayRestart({db,view,jump,request,owner,id,start,fees,route}) {
@@ -275,7 +281,11 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     if(route==='auto-shortfall'||repeatStop) {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
       const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:repeatStop});
-      if(repeatStop) await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,shortByOne:route==='auto-12',lateTopUp:route==='auto-topup',exactTie:route==='auto-tie'});
+      if(repeatStop) {
+        const tieState=await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,
+          shortByOne:route==='auto-12',lateTopUp:route==='auto-topup',exactTie:route==='auto-tie'});
+        if(route==='auto-tie') await restartWithStoredData({db,id,start:tieState,fees,snapshot,jump,recover,initialStock:60,afterTie:true});
+      }
       return;
     }
     await recover('sell',{amount:second});
