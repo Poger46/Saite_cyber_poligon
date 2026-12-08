@@ -115,8 +115,8 @@ def main():
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-economy-audit.mjs",
                                                   "scripts/wave1-company-data.mjs", "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     if args.publish_if_passed:
-        # Apply only the billing fix to the installed release. All other additions are QA scripts.
-        artifacts = {name: back / name for name in ("src/wave1.mjs", "scripts/wave1-smoke.mjs",
+        # Apply only the game reward change to the installed release. All other additions are QA scripts.
+        artifacts = {name: back / name for name in ("src/wave1-training.mjs", "scripts/wave1-smoke.mjs",
                      "scripts/wave1-economy-audit.mjs", "scripts/wave1-company-data.mjs",
                      "scripts/wave1-mixed.mjs", "scripts/wave1-test-actions.mjs")}
     archive = io.BytesIO()

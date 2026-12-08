@@ -16,9 +16,11 @@ export function waveActions(db,request) {
       await jump(await due(corp));
     }
     await cmd(token,'play');
-    for (const node of ['A1','D1','G1','EXIT']) await cmd(token,'move',{node});
+    for (const node of ['A1','D1','G1']) await cmd(token,'move',{node});
+    const winningMove=await cmd(token,'move',{node:'EXIT'});
     await cmd(token,'decode');
     await jump(await due(corp));
+    return winningMove;
   }
   async function deliver(corp,token,amount) {
     await cmd(token,'transfer',{amount});

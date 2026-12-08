@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_7bc723c67fdd
+  test "$base" = /opt/cyber-mvp/releases/recovery_80fb590b273f
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -40,6 +40,12 @@ live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
 if [[ "$mode" == publish ]]; then
+  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -At -d "$qa" -c "SELECT count(*),coalesce(sum(amount-personal),0) FROM wave1_training_events WHERE kind='WIN' AND amount>personal" > "$state/prior-corporate-rewards.log"
+  echo "Prior wins with a corporate share (count|credits): $(cat "$state/prior-corporate-rewards.log")"
+  log="$state/reward-ledger.log"
+  ECONOMY_SUITE=payroll runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy >"$log" 2>&1 || { tail -30 "$log"; exit 1; }
+  grep '^PASS reward ledger:' "$log"
+  echo "Evidence: $log"
   log="$state/bankruptcy-catchup.log"
   ECONOMY_SUITE=ledger runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy >"$log" 2>&1 || { tail -30 "$log"; exit 1; }
   grep '^PASS catch-up' "$log"

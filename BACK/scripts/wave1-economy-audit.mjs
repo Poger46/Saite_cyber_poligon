@@ -134,11 +134,27 @@ async function auditPayroll({db,request,company,invite}) {
     return [Number(s.wave.credits),Number(s.player.personalCredits)];
   };
   const initial=await funds();
-  await access(org,owner);
+  const winningMove=await access(org,owner);
   const won=await funds();
   assert.deepEqual(won,[initial[0]+450,initial[1]+150]);
-  const journal=await one('SELECT sum(amount)::text AS total FROM economy_transactions WHERE corporation_id=$1',[org.id]);
-  console.log('OBS reward reconciliation: treasury='+won[0]+' economic ledger='+journal.total+' gap='+(won[0]-Number(journal.total)));
+  async function checkReward() {
+    const snapshot=await me(owner);
+    const entries=snapshot.corporation.transactions.filter(entry=>entry.type==='INCIDENT_REWARD');
+    assert.equal(entries.length,1);
+    const [entry]=entries;
+    assert.equal(entry.actor_player_id,member.id);
+    assert.deepEqual([Number(entry.amount),Number(entry.balance_after)],[450,won[0]]);
+    const journal=await one('SELECT sum(amount)::text AS total FROM economy_transactions WHERE corporation_id=$1',[org.id]);
+    assert.equal(BigInt(journal.total),BigInt(snapshot.wave.credits));
+    const wins=await one("SELECT count(*)::int AS wins,sum(amount)::int AS total,sum(personal)::int AS personal FROM wave1_training_events WHERE corporation_id=$1 AND kind='WIN'",[org.id]);
+    assert.deepEqual(wins,{wins:1,total:600,personal:150});
+    return entry.id;
+  }
+  const posted=await checkReward();
+  await Promise.all([request('/wave1/training',winningMove,owner),request('/wave1/training',winningMove,owner)]);
+  assert.deepEqual(await funds(),won);
+  assert.equal(await checkReward(),posted);
+  console.log('PASS reward ledger: total 600, personal +150, treasury +450, balance '+won[0]+', same posting after two concurrent retries');
   const support={requestId:randomUUID()};
   await request('/wave1/support',support,owner);
   await request('/wave1/support',support,owner);

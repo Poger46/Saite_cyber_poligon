@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {memoryApprovals,memoryDataCost} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
 import {uuid} from './uuid.mjs';
@@ -218,7 +219,14 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
       const pay=await policy(c,id,s.member);
       const award=pay.credits===null?base:splitHackCredits(base,pay.credits);
       await c.query('UPDATE players SET personal_credits=personal_credits+$2 WHERE id=$1',[player,award.personalCredits]);
-      await c.query('UPDATE corporations SET credits=credits+$2 WHERE id=$1',[id,award.credits]);
+      if(award.credits>0) {
+        const key=`wave1:win:${id}:${cmd.version}`;
+        await c.query(`WITH credited AS (
+          UPDATE corporations SET credits=credits+$2 WHERE id=$1 RETURNING id,credits
+        ) INSERT INTO economy_transactions(id,corporation_id,actor_player_id,type,amount,balance_after,idempotency_key)
+          SELECT $3,id,$4,'INCIDENT_REWARD',$2,credits,$5 FROM credited`,
+          [id,award.credits,randomUUID(),player,key]);
+      }
       await event(c,id,player,'WIN',now,award.credits+award.personalCredits,award.personalCredits);
       Object.assign(s,{phase:'access',owner:member.id,game:null,due:null,accessUntil:now+30*60000,message:`Шлюз открыт. Лично: ${award.personalCredits} кредитов, компании: ${award.credits}.`});
     }
