@@ -13,6 +13,28 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='kit-change-goal'||scenario==='kit-turn-off') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const stop=page.locator('[data-action="wave-kit-stop"]');
+      const configure=page.locator('[data-action="wave-kit-save"]');
+      const receipt=()=>page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/api/v1/wave1/recovery'));
+      await stop.waitFor();
+      if(scenario==='kit-turn-off'||await configure.count()===0) {
+        const [response]=await Promise.all([receipt(),stop.click()]);
+        assert.equal(response.status(),200);
+        assert.equal(response.request().postDataJSON().action,'kit-stop');
+        await configure.waitFor();
+        if(scenario==='kit-turn-off') return {action:'kit-stop'};
+      }
+      page.once('dialog',dialog=>dialog.accept('120'));
+      const [response]=await Promise.all([receipt(),configure.click()]);
+      assert.equal(response.status(),200);
+      const cmd=response.request().postDataJSON();
+      assert.equal(cmd.action,'kit-save');assert.equal(cmd.amount,1920);
+      await stop.waitFor();
+      return {action:cmd.action};
+    }
     if(scenario==='kit-notice') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

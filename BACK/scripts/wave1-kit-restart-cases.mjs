@@ -3,16 +3,24 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {kitAuctionFixture} from './wave1-kit-saving-cases.mjs';
 
 const hour=3600000;
-const advance=(db,ms)=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[ms]);
-async function rows(db) {
-  return (await db.query(`SELECT t.goal,t.first_bill,t.last_pid,t.baseline_sales,
+export const advance=(db,ms)=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-$1::bigint*interval '1 millisecond'",[ms]);
+export async function rows(db) {
+  return (await db.query(`SELECT t.lot,t.goal,t.first_bill,t.last_pid,t.baseline_sales,
       (c.credits-w.reserved_credits)::int AS free,w.external_data,w.next_bill,w.reserved_credits,
       l.kit_goal,l.kit_saving,l.kit_reached_ms,l.kit_used,
       (SELECT count(*)::int FROM wave1_meter WHERE corporation_id=c.id) AS nodes,
       (SELECT count(*)::int FROM economy_transactions WHERE corporation_id=c.id AND type='GATEWAY_SALE') AS sales,
       (SELECT count(*)::int FROM kit_restart_notice_write WHERE lot=l.id) AS notices
     FROM kit_restart_probe t JOIN wave1_auction_lots l ON l.id=t.lot
-    JOIN corporations c ON c.id=l.corporation_id JOIN wave1_companies w ON w.corporation_id=c.id ORDER BY t.goal`)).rows;
+    JOIN corporations c ON c.id=l.corporation_id JOIN wave1_companies w ON w.corporation_id=c.id ORDER BY t.goal,t.lot`)).rows;
+}
+export async function createProbe(db) {
+  await db.query(`CREATE TABLE kit_restart_probe (lot uuid PRIMARY KEY,goal int,first_bill bigint,last_pid int,baseline_sales int);
+      CREATE TABLE kit_restart_notice_write (lot uuid,at_ms bigint);
+      CREATE FUNCTION kit_restart_record_notice() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN INSERT INTO kit_restart_notice_write VALUES(NEW.id,NEW.kit_reached_ms); RETURN NEW; END $$;
+      CREATE TRIGGER kit_restart_record_notice AFTER UPDATE OF kit_reached_ms ON wave1_auction_lots
+      FOR EACH ROW WHEN (NEW.kit_reached_ms IS NOT NULL) EXECUTE FUNCTION kit_restart_record_notice()`);
 }
 function verify(row,missing,stock,sales,notices,ticks) {
   assert.deepEqual([row.free,row.external_data,row.sales-row.baseline_sales,row.notices,row.kit_saving,
@@ -37,7 +45,7 @@ export async function beforeStart(db,phase) {
   assert.deepEqual(await rows(db),saved,'clock advance alone must not settle the copy');
 }
 
-async function waitForTick(db,ticks) {
+export async function waitForTick(db,ticks) {
   const end=Date.now()+30000;
   do {
     const current=await rows(db);
@@ -56,12 +64,7 @@ export async function checkPhase(ctx,phase) {
       const seller=await participant();
       lots.push({seller,goal,lot:await sellAll(seller)});
     }
-    await db.query(`CREATE TABLE kit_restart_probe (lot uuid PRIMARY KEY,goal int,first_bill bigint,last_pid int,baseline_sales int);
-      CREATE TABLE kit_restart_notice_write (lot uuid,at_ms bigint);
-      CREATE FUNCTION kit_restart_record_notice() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN INSERT INTO kit_restart_notice_write VALUES(NEW.id,NEW.kit_reached_ms); RETURN NEW; END $$;
-      CREATE TRIGGER kit_restart_record_notice AFTER UPDATE OF kit_reached_ms ON wave1_auction_lots
-      FOR EACH ROW WHEN (NEW.kit_reached_ms IS NOT NULL) EXECUTE FUNCTION kit_restart_record_notice()`);
+    await createProbe(db);
     const first=Number((await one('SELECT floor(extract(epoch FROM(clock_timestamp()-epoch))*1000) AS ms FROM wave1_clock')).ms)+hour;
     for(const {seller,goal,lot} of lots) {
       await db.query('UPDATE corporations SET credits=$2 WHERE id=$1',[seller.id,goal-18+20]);
