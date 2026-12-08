@@ -301,7 +301,8 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
   const phase=process.env.SUPPORT_TEST_PHASE??'requote';
   const shortage=phase!=='requote';
-  const scenarios=phase==='release-auto'?{combined:combinedShortage}:phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
+  const autoRecovery=phase==='release-auto'||phase==='release-auto-shortfall';
+  const scenarios=autoRecovery?{combined:combinedShortage}:phase==='release'?{...shortages,combined:combinedShortage}:shortage?shortages:cases;
   for(const [event,e] of Object.entries(scenarios)) {
     const includesTheft=event==='theft'||event==='combined';
     const org=await company('Requote '+event+' '+randomUUID());
@@ -388,7 +389,7 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
         assert.deepEqual([end.credits,end.storedData,end.supportCount,end.training.actions],
           [String(Number(funded.credits)-500),funded.storedData-10,1,funded.training.actions-1]);
         console.log(`PASS support release restocked: funded ${funded.credits} credits / ${funded.storedData} data, free after ${purchase.freeAfter}, upkeep/day ${purchase.dayCost}, budget ${JSON.stringify(purchase.budget)}, final ${end.credits}/${end.storedData}, one node, charge, action and receipt across three confirmations`);
-        await checkRestockedDay({db,view,jump,owner,id:org.id,purchase,request,route:phase==='release-auto'?'auto':'manual'});
+        await checkRestockedDay({db,view,jump,owner,id:org.id,purchase,request,route:autoRecovery?phase.slice('release-'.length):'manual'});
       }
       continue;
     }

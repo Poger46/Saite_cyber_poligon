@@ -16,8 +16,45 @@ function reserveUntil(meters,saleAt,fees) {
   return total;
 }
 
+async function skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees}) {
+  const forecast=checkpoint.recovery;
+  assert.equal(forecast.missing,'39');
+  assert.equal(forecast.saleAt,planned);
+  const {at,node}=forecast.problem;
+  assert.equal(forecast.storageForecast.disconnectAt,at);
+  const meter=forecast.nodes.find(n=>n.id===node);
+  assert.ok(meter.on&&at<planned);
+  await jump(at-10000);
+  const before=await snapshot();
+  assert.ok(before.recovery.now<at&&before.online&&before.recovery.nodes.every(n=>n.on));
+  assert.equal(Number(before.debt),0);
+  await jump(at);
+  const stopped=await snapshot();
+  assert.ok(!stopped.online&&stopped.recovery.nodes.every(n=>!n.on));
+  assert.equal(Number(stopped.auction.due)-7*24*hour,at);
+  assert.equal(stopped.auction.state,'awaiting');
+  assert.equal(Number(stopped.debt),fees[meter.kind]);
+  assert.ok(Number(stopped.credits)<fees[meter.kind]);
+  await jump(planned+100);
+  const end=await snapshot();
+  assert.ok(!end.online&&end.recovery.nodes.every(n=>!n.on));
+  assert.equal(end.storedData,stopped.storedData);
+  assert.ok(end.storedData<60);
+  const {rows}=await db.query(`SELECT type,amount::int AS amount,balance_after::int AS balance,idempotency_key
+    FROM economy_transactions WHERE corporation_id=$1 AND NOT(id=ANY($2::uuid[]))`,[id,baseline]);
+  assert.deepEqual(rows.filter(r=>r.type==='GATEWAY_SALE').map(r=>r.amount).sort((a,b)=>a-b),[5,115]);
+  assert.equal(rows.filter(r=>r.type==='STORAGE_INCOME').length,0);
+  assert.deepEqual(rows.filter(r=>r.type==='UPKEEP_REPAYMENT').map(r=>r.amount),[-6]);
+  const missed=rows.filter(r=>r.type==='UPKEEP_DEBT').sort((a,b)=>Number(a.idempotency_key.split(':').at(-1))-Number(b.idempotency_key.split(':').at(-1)));
+  assert.equal(missed[0].idempotency_key,`wave1:${node}:UPKEEP_DEBT:${at}`);
+  assert.equal(missed[0].balance,Number(stopped.credits));
+  assert.equal(1+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
+  console.log(`PASS gateway restart auto-shortfall: fifth-hour cash=${checkpoint.credits} stock=${checkpoint.storedData} buffer=${checkpoint.externalData} missing=39; forecast=actual=${at} elapsedMs=${at-launched} kind=${meter.kind} invoice=${fees[meter.kind]} cash=${stopped.credits} initialDebt=${stopped.debt} stock=${stopped.storedData}; h13 cash=${end.credits} debt=${end.debt} stock=${end.storedData} income=0 missedBills=${missed.length}, all three off`);
+}
+
 export async function checkGatewayRestart({db,view,jump,request,owner,id,start,fees,route}) {
   const recover=(action,fields={})=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},owner);
+  const auto=route==='auto'||route==='auto-shortfall';
   const mode=value=>request('/wave1/storage-mode',{mode:value},owner);
   const snapshot=()=>view(owner);
   assert.deepEqual([start.credits,start.debt,start.storedData,start.online,start.mode],['1',6,0,false,'monetize']);
@@ -32,7 +69,7 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
   await recover('pay');
   const paid=await snapshot();
   assert.deepEqual([paid.credits,paid.debt,paid.auction.state,paid.online],['0',0,'none',false]);
-  await mode(route==='auto'?'auto':'accumulate');
+  await mode(auto?'auto':'accumulate');
   for(const kind of ['gpu','storage','support']) await recover('start',{node:start.recovery.nodes.find(n=>n.kind===kind).id});
   const running=await snapshot();
   assert.deepEqual([running.credits,running.debt,running.online],['0',0,true]);
@@ -42,9 +79,9 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
   const firstCycle=Number(corp.next_storage), launched=firstCycle-hour;
   // Manual sale is scheduled after one production cycle and the owner's mode change.
   const switchAt=firstCycle+30000;
-  const planned=route==='auto'?firstCycle+12*hour:switchAt+hour;
+  const planned=auto?firstCycle+12*hour:switchAt+hour;
   const reserve=reserveUntil(meters,planned,fees);
-  if(route==='auto') {
+  if(auto) {
     assert.equal(running.recovery.saleAt,planned);
     assert.equal(running.recovery.required,reserve);
     assert.equal(Number(running.recovery.missing),reserve);
@@ -54,12 +91,16 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
   let checkpoint=await snapshot();
   assert.equal(Number(checkpoint.credits),first);
   let requiredAtSwitch=null, predicted;
-  if(route==='auto') {
+  if(auto) {
     assert.ok(second>0);
     await jump(firstCycle+4*hour+100);
     checkpoint=await snapshot();
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
+    if(route==='auto-shortfall') {
+      await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
+      return;
+    }
     await recover('sell',{amount:second});
     predicted=(await snapshot()).recovery;
   } else {
@@ -74,13 +115,13 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     assert.equal(requiredAtSwitch,Number(checkpoint.credits));
   }
   assert.equal(predicted.missing,'0');
-  if(route==='auto') assert.equal(predicted.saleAt,planned);
+  if(auto) assert.equal(predicted.saleAt,planned);
   await jump(predicted.saleAt-10000);
   const before=await snapshot();
   assert.ok(before.recovery.now<predicted.saleAt);
   assert.equal(before.recovery.saleAt,predicted.saleAt);
   assert.equal(before.debt,0);
-  assert.equal(before.storedData,route==='auto'?60:5);
+  assert.equal(before.storedData,auto?60:5);
   await jump(predicted.saleAt);
   const end=await snapshot();
   assert.ok(end.online&&end.recovery.nodes.every(n=>n.on));
