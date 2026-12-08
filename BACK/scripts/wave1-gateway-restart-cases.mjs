@@ -277,14 +277,19 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     checkpoint=await snapshot();
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
-    const repeatStop=route==='auto-50'||route==='auto-12'||route==='auto-topup'||route==='auto-tie';
+    const exactTie=route==='auto-tie'||route==='auto-matrix';
+    const repeatStop=route==='auto-50'||route==='auto-12'||route==='auto-topup'||exactTie;
     if(route==='auto-shortfall'||repeatStop) {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
       const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:repeatStop});
       if(repeatStop) {
         const tieState=await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,
-          shortByOne:route==='auto-12',lateTopUp:route==='auto-topup',exactTie:route==='auto-tie'});
-        if(route==='auto-tie') await restartWithStoredData({db,id,start:tieState,fees,snapshot,jump,recover,initialStock:60,afterTie:true});
+          shortByOne:route==='auto-12',lateTopUp:route==='auto-topup',exactTie});
+        if(route==='auto-matrix') {
+          const {checkRecoveryMatrix}=await import('./wave1-recovery-matrix.mjs');
+          await checkRecoveryMatrix(db,id,tieState,fees);
+        }
+        if(exactTie) await restartWithStoredData({db,id,start:tieState,fees,snapshot,jump,recover,initialStock:60,afterTie:true});
       }
       return;
     }

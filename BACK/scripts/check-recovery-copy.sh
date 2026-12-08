@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -52,12 +52,13 @@ if [[ "$mode" == publish ]]; then
   grep -q '^PASS catch-up ledger:' "$log"
   echo "Evidence: $log"
 fi
-if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == publish ]]; then
+if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == publish ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   phases=(requote)
   if [[ "$mode" == support-shortage ]]; then phases=(installed candidate); fi
-  if [[ "$mode" == publish || "$mode" == published-shortage || "$mode" == gateway-tie ]]; then phases=(release-auto-tie release-auto-topup release release-auto release-auto-shortfall release-auto-50 release-auto-12); fi
+  if [[ "$mode" == publish || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix ]]; then phases=(release-auto-tie release-auto-topup release release-auto release-auto-shortfall release-auto-50 release-auto-12); fi
   if [[ "$mode" == gateway-tie ]]; then phases=(release-auto-tie release-auto-topup); fi
+  if [[ "$mode" == gateway-matrix ]]; then phases=(release-auto-matrix); fi
   for phase in "${phases[@]}"; do
     log="$state/$mode-$phase.log"
     if [[ "$phase" == requote ]]; then log="$state/support-requote.log"; fi
@@ -78,6 +79,7 @@ if [[ "$mode" == support-requote || "$mode" == support-shortage || "$mode" == pu
     if [[ "$phase" == release-auto-12 ]]; then events=(combined); grep -q "^PASS gateway repeat 12:" "$log"; fi
     if [[ "$phase" == release-auto-topup ]]; then events=(combined); grep -q "^PASS gateway late top-up:" "$log"; fi
     if [[ "$phase" == release-auto-tie ]]; then events=(combined); grep -q "^PASS gateway exact tie:" "$log"; grep -q "^PASS gateway post-tie recovery:" "$log"; fi
+    if [[ "$phase" == release-auto-matrix ]]; then events=(combined); grep -q "^PASS recovery matrix complete:" "$log"; fi
     for event in "${events[@]}"; do grep -q "^PASS support $phase $event:" "$log"; done
     grep '^PASS ' "$log"
     echo "Evidence: $log"
