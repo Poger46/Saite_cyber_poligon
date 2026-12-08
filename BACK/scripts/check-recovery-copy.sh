@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -52,19 +52,25 @@ if [[ "$mode" == publish ]]; then
   grep -q '^PASS catch-up ledger:' "$log"
   echo "Evidence: $log"
 fi
-if [[ "$mode" == support-requote ]]; then
+if [[ "$mode" == support-requote || "$mode" == support-shortage ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
-  log="$state/support-requote.log"
-  runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --support-requote-copy 2>>"$log" |
-    while IFS= read -r line; do
-      case "$line" in
-        'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
-        *) printf '%s\n' "$line" >>"$log" ;;
-      esac
-    done || { tail -25 "$log"; exit 1; }
-  for event in theft upkeep; do grep -q "^PASS support requote $event:" "$log"; done
-  grep '^PASS ' "$log"
-  echo "Evidence: $log"
+  phases=(requote)
+  if [[ "$mode" == support-shortage ]]; then phases=(installed candidate); fi
+  for phase in "${phases[@]}"; do
+    log="$state/$mode-$phase.log"
+    if [[ "$phase" == requote ]]; then log="$state/support-requote.log"; fi
+    if [[ "$phase" == candidate ]]; then install -m 640 -g cyber-mvp qa-wave1-candidate.mjs "$sandbox/src/wave1.mjs"; fi
+    SUPPORT_TEST_PHASE="$phase" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --support-requote-copy 2>>"$log" |
+      while IFS= read -r line; do
+        case "$line" in
+          'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
+          *) printf '%s\n' "$line" >>"$log" ;;
+        esac
+      done || { tail -25 "$log"; exit 1; }
+    for event in theft upkeep; do grep -q "^PASS support $phase $event:" "$log"; done
+    grep '^PASS ' "$log"
+    echo "Evidence: $log"
+  done
   exit 0
 fi
 if [[ "$mode" == economy-audit ]]; then

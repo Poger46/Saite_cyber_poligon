@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}) {
+export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,phase}) {
   const {chromium}=createRequire(import.meta.url)(process.env.WAVE1_BROWSER_DRIVER);
   const browser=await chromium.launch({executablePath:process.env.WAVE1_BROWSER_EXE,headless:true});
   try {
@@ -123,9 +123,9 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node}
       await card.waitFor({state:'visible'});
       return {message:await card.innerText()};
     }
-    if(scenario==='support-theft'||scenario==='support-upkeep') {
+    if(['support-theft','support-upkeep','support-short-theft','support-short-upkeep'].includes(scenario)) {
       const {confirmAfterChange}=await import('./wave1-support-requote.mjs');
-      return await confirmAfterChange(context,origin,token,scenario.slice('support-'.length));
+      return await confirmAfterChange(context,origin,token,scenario.slice('support-'.length),phase);
     }
     if(scenario==='support') {
       const page=await context.newPage();

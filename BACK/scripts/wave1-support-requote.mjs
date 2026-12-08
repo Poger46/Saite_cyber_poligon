@@ -9,9 +9,44 @@ const cases={
   upkeep:{supports:1,beforeCash:1990,afterCash:1988,beforeStock:35,afterStock:35,old:904,revised:902,price:750,data:15}
 };
 
+const shortages={
+  theft:{...cases.theft,beforeCash:2675,afterCash:2675,beforeStock:15,afterStock:5,old:1932,
+    code:'CORPORATE_DATA_REQUIRED',original:'Недостаточно доступных корпоративных данных',
+    message:'Не хватает 5 ед. данных (нужно 10, доступно 5).'},
+  upkeep:{...cases.upkeep,beforeCash:751,afterCash:749,old:1,
+    code:'NOT_ENOUGH_CREDITS',original:'Недостаточно кредитов в казне',
+    message:'Не хватает 1 кр. (нужно 750, свободно 749).'}
+};
+
+async function checkRefusal({context,page,url,headers,first,firstResponse,changed,me,click,expected,phase}) {
+  const confirm=page.waitForResponse(r=>r.url()===url&&r.request().method()==='POST');
+  await first.accept();
+  const rejected=await confirm;
+  const command=rejected.request().postDataJSON();
+  const preview=await (await firstResponse).json();
+  assert.equal(command.action,'confirm');
+  assert.equal(command.quote,preview.quote);
+  const message=phase==='candidate'?expected.message:expected.original;
+  const before=[changed.credits,changed.storedData,changed.training.actions,changed.supportCount,changed.reservedCredits];
+  const check=async r=>{
+    assert.equal(r.status(),409);
+    const {error}=await r.json();
+    assert.deepEqual([error.code,error.message],[expected.code,message]);
+  };
+  await check(rejected);
+  await click;
+  await page.locator('#notice[role="alert"]').getByText(message,{exact:true}).waitFor();
+  await Promise.all([1,2].map(async()=>check(await context.request.post(url,{headers,data:command}))));
+  await check(await context.request.post(url,{headers,data:command}));
+  const after=await me();
+  assert.deepEqual([after.credits,after.storedData,after.training.actions,after.supportCount,after.reservedCredits],before);
+  return {requestId:command.requestId,actions:after.training.actions,message};
+}
+
 // The browser keeps the first confirmation open while the copy processes a scheduled game event.
-export async function confirmAfterChange(context,origin,token,event) {
-  const expected=cases[event];
+export async function confirmAfterChange(context,origin,token,event,phase) {
+  const shortage=event.startsWith('short-');
+  const expected=shortage?shortages[event.slice(6)]:cases[event];
   const page=await context.newPage();
   const url=origin+'/api/v1/wave1/support';
   const headers={authorization:'Bearer '+token};
@@ -31,7 +66,8 @@ export async function confirmAfterChange(context,origin,token,event) {
   const click=page.locator('[data-action="wave-support"]').click({timeout:75000});
   click.catch(()=>{}); // The page can be closed by test cleanup while a dialog is open.
   const first=await firstDialog;
-  balanceInDialog(first,expected.old);
+  if(shortage) assert.ok(first.message().includes('свободной казне: '+(expected.beforeCash-expected.price)+' кр.'));
+  else balanceInDialog(first,expected.old);
   const before=await me();
   assert.deepEqual([Number(before.credits),before.storedData,before.supportCount],
     [expected.beforeCash,expected.beforeStock,expected.supports]);
@@ -43,6 +79,7 @@ export async function confirmAfterChange(context,origin,token,event) {
     if(Number(changed.credits)===expected.afterCash && changed.storedData===expected.afterStock) break;
   } while(Date.now()<deadline);
   assert.deepEqual([Number(changed.credits),changed.storedData],[expected.afterCash,expected.afterStock]);
+  if(shortage) return checkRefusal({context,page,url,headers,first,firstResponse,changed,me,click,expected,phase});
   const nextDialog=dialog(),nextResponse=response();
   await first.accept();
   const second=await nextDialog;
@@ -79,7 +116,9 @@ export async function confirmAfterChange(context,origin,token,event) {
 
 export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
   const {view,one,jump,due,cmd,access}=waveActions(db,request);
-  for(const [event,e] of Object.entries(cases)) {
+  const phase=process.env.SUPPORT_TEST_PHASE??'requote';
+  const shortage=phase!=='requote';
+  for(const [event,e] of Object.entries(shortage?shortages:cases)) {
     const org=await company('Requote '+event+' '+randomUUID());
     const owner=await invite(org,'q'+randomUUID().replaceAll('-','').slice(0,20),'OWNER');
     let at;
@@ -88,6 +127,11 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
       const runner=await invite(other,'r'+randomUUID().replaceAll('-','').slice(0,20),'OWNER',true);
       await db.query('UPDATE wave1_companies SET born_ms=born_ms-$2 WHERE corporation_id=ANY($1::uuid[])',[[org.id,other.id],8*24*hour]);
       await request('/wave1/storage-mode',{mode:'monetize'},owner);
+      if(shortage) {
+        const {next_storage}=await one('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+        await jump(Number(next_storage)+4*hour+100);
+        await view(owner); // Five normal sales leave 15 units before the theft.
+      }
       const {gateway_id}=await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[org.id]);
       await request('/incidents',{targetNodeId:gateway_id,version:(await view(runner)).training.version},runner);
       await jump(await due(other));await access(other,runner);
@@ -97,13 +141,36 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
       const {next_bill}=await one('SELECT next_bill FROM wave1_companies WHERE corporation_id=$1',[org.id]);
       await jump(Number(next_bill)-3*hour/4);
       const support=await request('/wave1/support',{requestId:randomUUID()},owner);
+      if(shortage) await db.query('UPDATE corporations SET credits=761 WHERE id=$1',[org.id]); // Starting fixture for the two upcoming bills.
       at=Number((await one('SELECT next_bill FROM wave1_support WHERE node_id=$1',[support.node_id])).next_bill);
     }
     await jump(at-30000);
     const start=await view(owner);
     assert.deepEqual([Number(start.credits),start.storedData,start.supportCount],[e.beforeCash,e.beforeStock,e.supports]);
-    const receipt=await browserRun({scenario:'support-'+event,origin,token:owner});
+    const receipt=await browserRun({scenario:(shortage?'support-short-':'support-')+event,phase,origin,token:owner});
     const result=await view(owner);
+    if(event==='theft') {
+      const loss=await one("SELECT count(*)::int AS n,sum(amount)::int AS units FROM wave1_training_events WHERE source_id=$1 AND kind='TRANSFER' AND game_ms=$2",[org.id,at]);
+      assert.deepEqual(loss,{n:1,units:10});
+    } else {
+      const bill=await one(`SELECT count(*)::int AS n,sum(amount)::int AS fee FROM economy_transactions
+        WHERE corporation_id=$1 AND type='NODE_UPKEEP' AND idempotency_key LIKE $2`,[org.id,'%:'+at]);
+      assert.deepEqual(bill,{n:1,fee:-2});
+    }
+    if(shortage) {
+      assert.deepEqual([Number(result.credits),result.storedData,result.training.actions,result.supportCount],
+        [e.afterCash,e.afterStock,receipt.actions,e.supports]);
+      const audit=await one(`SELECT
+        (SELECT count(*)::int FROM wave1_support WHERE corporation_id=$1 AND request_id=$2) AS nodes,
+        (SELECT count(*)::int FROM nodes WHERE corporation_id=$1) AS fleet,
+        (SELECT count(*)::int FROM economy_transactions WHERE corporation_id=$1 AND type='SERVER_PURCHASE') AS purchases,
+        (SELECT count(*)::int FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2) AS receipts,
+        (SELECT coalesce(sum(corporate_remaining),0)::int FROM wave1_training_events WHERE corporation_id=$1) AS inventory`,
+        [org.id,receipt.requestId]);
+      assert.deepEqual(audit,{nodes:0,fleet:3+e.supports,purchases:e.supports,receipts:0,inventory:e.afterStock});
+      console.log(`PASS support ${phase} ${event}: available ${result.credits} credits / ${result.storedData} data, price ${e.price}/${e.data}, four refusals, no new node, charge, action or receipt. UI: ${receipt.message}`);
+      continue;
+    }
     assert.deepEqual([Number(result.credits),result.storedData,result.supportCount,result.training.actions],
       [e.afterCash-e.price,e.afterStock-e.data,e.supports+1,receipt.actions-1]);
     const counts=await one(`SELECT
@@ -113,14 +180,6 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
       (SELECT count(*)::int FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2) AS receipts`,
       [org.id,receipt.requestId,receipt.node]);
     assert.deepEqual(counts,{nodes:1,purchases:e.supports+1,amount:-e.price,receipts:1});
-    if(event==='theft') {
-      const loss=await one("SELECT count(*)::int AS n,sum(amount)::int AS units FROM wave1_training_events WHERE source_id=$1 AND kind='TRANSFER' AND game_ms=$2",[org.id,at]);
-      assert.deepEqual(loss,{n:1,units:10});
-    } else {
-      const bill=await one(`SELECT count(*)::int AS n,sum(amount)::int AS fee FROM economy_transactions
-        WHERE corporation_id=$1 AND type='NODE_UPKEEP' AND idempotency_key LIKE $2`,[org.id,'%:'+at]);
-      assert.deepEqual(bill,{n:1,fee:-2});
-    }
     const firstBill=await one('SELECT next_bill FROM wave1_support WHERE node_id=$1',[receipt.node]);
     await jump(Number(firstBill.next_bill)+23*hour+100);
     const end=await view(owner);

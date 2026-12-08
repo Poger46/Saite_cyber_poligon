@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--support-shortage-only", action="store_true", help="Compare installed and candidate insufficient-resource messages on a restore")
     mode.add_argument("--support-requote-only", action="store_true", help="Verify changed support forecasts in the browser on the installed release")
     mode.add_argument("--economy-audit-only", action="store_true", help="Audit corporate budgets, transfers and 90 days of server billing on a copy")
     mode.add_argument("--kit-boundaries-only", action="store_true", help="Check gateway balance boundaries and command retries across a restart")
@@ -76,7 +77,7 @@ def main():
     args = parser.parse_args()
     if args.two_tabs and (args.cascade_only or args.kit_restart_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
-    if (args.support_requote_only or args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
+    if (args.support_shortage_only or args.support_requote_only or args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
         parser.error("decision checks and publication require --two-tabs for the owner controls")
     back = Path(__file__).resolve().parents[1]
     files = ["scripts/wave1-kit-lower.mjs", "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs", "sql/018_kit_saving.sql", "scripts/wave1-kit-saving-cases.mjs", "src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
@@ -111,9 +112,11 @@ def main():
         operation = "kit-boundaries"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-kit-saving-cases.mjs",
                                                   "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-boundaries.mjs")}
-    if args.support_requote_only:
-        operation = "support-requote"
+    if args.support_requote_only or args.support_shortage_only:
+        operation = "support-shortage" if args.support_shortage_only else "support-requote"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-support-requote.mjs")}
+        if args.support_shortage_only:
+            artifacts["qa-wave1-candidate.mjs"] = back / "src/wave1.mjs"
     if args.economy_audit_only:
         operation = "economy-audit"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-economy-audit.mjs",

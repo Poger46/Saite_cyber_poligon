@@ -372,15 +372,21 @@ async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail,r
   const count=meters.filter(m=>m.kind==='support').length, factor=1+profile.formula.a*count;
   const data=Math.ceil(profile.servers.support.purchase_data_base*factor), price=Math.ceil(profile.servers.support.P*factor);
   if(row.storage_frozen) fail(409,'ASSETS_LOCKED','Узлы выставлены на торги');
-  if(!row.online || row.stored_data<data) fail(409,'CORPORATE_DATA_REQUIRED','Недостаточно доступных корпоративных данных');
+  if(!row.online) fail(409,'CORPORATE_DATA_REQUIRED','Корпоративное хранилище отключено');
   const free=BigInt(row.credits)-BigInt(row.reserved_credits);
-  if(free<BigInt(price)) fail(409,'NOT_ENOUGH_CREDITS','Недостаточно кредитов в казне');
-  const limit=(await c.query('SELECT server_slot_limit,(SELECT count(*) FROM nodes WHERE corporation_id=$1) AS nodes FROM corporations WHERE id=$1',[id])).rows[0];
-  if(Number(limit.nodes)>=limit.server_slot_limit) fail(409,'SERVER_LIMIT','Нет места для нового сервера');
   const {managed,member}=await activePayroll(c,id,actor);
   const workPay=managed?member.purchase_pay:0;
-  const after=free-BigInt(price)-BigInt(workPay);
-  if(after<0n) fail(409,'PAYROLL_FUNDS','В казне недостаточно кредитов для оплаты работы');
+  const required=BigInt(price)+BigInt(workPay);
+  const after=free-required;
+  if(row.stored_data<data || after<0n) {
+    const missing=[];
+    if(row.stored_data<data) missing.push(`Не хватает ${data-row.stored_data} ед. данных (нужно ${data}, доступно ${row.stored_data}).`);
+    if(after<0n) missing.push(`Не хватает ${-after} кр. (нужно ${required}, свободно ${free}).`);
+    const code=row.stored_data<data?'CORPORATE_DATA_REQUIRED':free<BigInt(price)?'NOT_ENOUGH_CREDITS':'PAYROLL_FUNDS';
+    fail(409,code,missing.join(' '));
+  }
+  const limit=(await c.query('SELECT server_slot_limit,(SELECT count(*) FROM nodes WHERE corporation_id=$1) AS nodes FROM corporations WHERE id=$1',[id])).rows[0];
+  if(Number(limit.nodes)>=limit.server_slot_limit) fail(409,'SERVER_LIMIT','Нет места для нового сервера');
   if(action) {
     const fleet=[{kind:'support',level:1,since:now,due:now+hour,accrued:0,cycle:null},...meters];
     const dayCost=upkeepForNextDay(fleet,now);
