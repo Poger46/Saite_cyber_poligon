@@ -65,7 +65,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   const reserve=support.withSupport.required;
   assert.ok(Number.isInteger(reserve)&&reserve>=0);
   const debtUnits=start.debt-Number(start.credits);
-  const total=shortByOne?50:debtUnits+reserve;
+  const total=debtUnits+reserve-(shortByOne?1:0);
   const available=total-debtUnits;
   assert.ok(start.externalData>=total);
   await recover('sell',{amount:total});
@@ -82,7 +82,8 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   assert.equal(forecast.saleAt,launched+hoursToSale*hour);
   assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
   if(shortByOne) {
-    assert.deepEqual([available,reserve,forecast.required,forecast.missing],[46,47,47,'1']);
+    assert.equal(total,atThreshold?12:50);
+    assert.deepEqual([available,forecast.required,forecast.missing],[reserve-1,reserve,'1']);
     const {at,node}=forecast.problem;
     assert.equal(forecast.storageForecast.disconnectAt,at);
     assert.ok(at<forecast.saleAt);
@@ -105,15 +106,15 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
     const {rows}=await db.query(`SELECT type,amount::int AS amount,balance_after::int AS balance,idempotency_key
       FROM economy_transactions WHERE corporation_id=$1 AND NOT(id=ANY($2::uuid[]))`,[id,baseline]);
     const amounts=type=>rows.filter(r=>r.type===type).map(r=>r.amount);
-    assert.deepEqual(amounts('GATEWAY_SALE'),[50]);
-    assert.deepEqual(amounts('UPKEEP_REPAYMENT'),[-6]);
+    assert.deepEqual(amounts('GATEWAY_SALE'),[total]);
+    assert.deepEqual(amounts('UPKEEP_REPAYMENT'),[-start.debt]);
     assert.deepEqual(amounts('STORAGE_INCOME'),[]);
     const firstMissed=rows.filter(r=>r.type==='UPKEEP_DEBT').sort((a,b)=>
       Number(a.idempotency_key.split(':').at(-1))-Number(b.idempotency_key.split(':').at(-1)))[0];
     assert.equal(firstMissed.idempotency_key,`wave1:${node}:UPKEEP_DEBT:${at}`);
     assert.equal(firstMissed.balance,Number(stopped.credits));
     assert.equal(Number(start.credits)+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
-    console.log(`PASS gateway repeat 50: reserve=${forecast.required} cash=${available} missing=${forecast.missing}; forecast=actual=${at} elapsedMs=${at-launched} beforeSaleMs=${forecast.saleAt-at} kind=${meter.kind} invoice=${stopped.debt} cashAtBill=${firstMissed.balance} stored=${stopped.storedData}; h4 cash=${end.credits} stock=${end.storedData} debt=${end.debt} income=0, all three off`);
+    console.log(`PASS gateway repeat ${total}: reserve=${forecast.required} cash=${available} missing=${forecast.missing}; forecast=actual=${at} elapsedMs=${at-launched} beforeSaleMs=${forecast.saleAt-at} kind=${meter.kind} invoice=${stopped.debt} cashAtBill=${firstMissed.balance} stored=${stopped.storedData}; h${hoursToSale} cash=${end.credits} stock=${end.storedData} debt=${end.debt} income=0, all three off`);
     return end;
   }
   assert.deepEqual([forecast.required,forecast.missing],[reserve,'0']);
@@ -188,10 +189,11 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     checkpoint=await snapshot();
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
-    if(route==='auto-shortfall'||route==='auto-50') {
+    const repeatStop=route==='auto-50'||route==='auto-12';
+    if(route==='auto-shortfall'||repeatStop) {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
-      const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:route==='auto-50'});
-      if(route==='auto-50') await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60});
+      const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:repeatStop});
+      if(repeatStop) await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,shortByOne:route==='auto-12'});
       return;
     }
     await recover('sell',{amount:second});
