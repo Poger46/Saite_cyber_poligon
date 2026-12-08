@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import pg from 'pg';
 
 const hour=3600000;
 
@@ -53,7 +54,53 @@ async function skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,
   return end;
 }
 
-async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne=false,initialStock=45,lateTopUp=false}) {
+async function sellAtSupportDeadline({db,id,baseline,forecast,support,snapshot,jump,recover}) {
+  const {at,node}=forecast.problem;
+  assert.equal(node,support.id);
+  assert.equal(forecast.storageForecast.disconnectAt,at);
+  assert.ok(at<forecast.saleAt);
+  await jump(at-30000);
+  const before=await snapshot();
+  assert.ok(before.recovery.now<at&&before.online&&before.recovery.nodes.every(n=>n.on));
+  assert.equal(before.recovery.missing,'1');
+  // The HTTP server runs in this test process. Pin only its game-clock read
+  // during the sale, so network latency cannot turn an exact tie into a late sale.
+  const clockRead='SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
+  const original=pg.Client.prototype.query;
+  let clockReads=0, sale;
+  try {
+    pg.Client.prototype.query=function(sql,...args) {
+      if(sql===clockRead) {
+        clockReads++;
+        return original.call(this,'SELECT $1::bigint AS ms',[at]);
+      }
+      return original.call(this,sql,...args);
+    };
+    sale=await recover('sell',{amount:1});
+  } finally {
+    pg.Client.prototype.query=original;
+  }
+  assert.ok(clockReads>0);
+  assert.deepEqual([sale.action,sale.credits,sale.debt,sale.online,sale.auctionState],['sell','2',2,false,'awaiting']);
+  await jump(forecast.saleAt+100);
+  const end=await snapshot();
+  assert.equal(Number(end.auction.due)-7*24*hour,at);
+  assert.deepEqual([end.online,end.recovery.nodes.every(n=>!n.on),end.credits,end.debt,end.storedData],
+    [false,true,'2',2,60]);
+  const {rows}=await db.query(`SELECT type,amount::int AS amount,balance_after::int AS balance,idempotency_key,xmin::text AS tx
+    FROM economy_transactions WHERE corporation_id=$1 AND NOT(id=ANY($2::uuid[]))`,[id,baseline]);
+  const gateway=rows.filter(r=>r.type==='GATEWAY_SALE').sort((a,b)=>a.amount-b.amount);
+  assert.deepEqual(gateway.map(r=>r.amount),[1,12]);
+  const unpaid=rows.filter(r=>r.type==='UPKEEP_DEBT');
+  assert.equal(unpaid.length,1);
+  assert.equal(unpaid[0].idempotency_key,`wave1:${node}:UPKEEP_DEBT:${at}`);
+  assert.equal(unpaid[0].tx,gateway[0].tx);
+  assert.deepEqual([unpaid[0].balance,gateway[0].balance],[1,2]);
+  assert.equal(rows.filter(r=>r.type==='STORAGE_INCOME').length,0);
+  console.log(`PASS gateway exact tie: forecast=actual=${at}; same transaction: support bill 2 with 1 free -> debt 2/off, gateway sale +1 -> cash 2; planned sale ${forecast.saleAt} (+${forecast.saleAt-at} ms), income=0, stock 60, three off`);
+}
+
+async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne=false,initialStock=45,lateTopUp=false,exactTie=false}) {
   const atThreshold=initialStock===60;
   const hoursToSale=atThreshold?1:4;
   assert.deepEqual([start.mode,start.credits,start.debt,start.storedData,start.online,start.autoSell],
@@ -65,7 +112,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   const reserve=support.withSupport.required;
   assert.ok(Number.isInteger(reserve)&&reserve>=0);
   const debtUnits=start.debt-Number(start.credits);
-  const total=debtUnits+reserve-(shortByOne||lateTopUp?1:0);
+  const total=debtUnits+reserve-(shortByOne||lateTopUp||exactTie?1:0);
   const available=total-debtUnits;
   assert.ok(start.externalData>=total);
   await recover('sell',{amount:total});
@@ -81,6 +128,11 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   const {rows:meters}=await db.query('SELECT kind,due_ms,running_since,accrued FROM wave1_meter WHERE corporation_id=$1',[id]);
   assert.equal(forecast.saleAt,launched+hoursToSale*hour);
   assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
+  if(exactTie) {
+    assert.deepEqual([total,available,reserve,forecast.required,forecast.missing],[12,11,12,12,'1']);
+    await sellAtSupportDeadline({db,id,baseline,forecast,support,snapshot,jump,recover});
+    return;
+  }
   if(shortByOne) {
     assert.equal(total,atThreshold?12:50);
     assert.deepEqual([available,forecast.required,forecast.missing],[reserve-1,reserve,'1']);
@@ -219,11 +271,11 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     checkpoint=await snapshot();
     assert.ok(checkpoint.online&&checkpoint.externalData>=second);
     assert.equal(checkpoint.recovery.missing,String(second));
-    const repeatStop=route==='auto-50'||route==='auto-12'||route==='auto-topup';
+    const repeatStop=route==='auto-50'||route==='auto-12'||route==='auto-topup'||route==='auto-tie';
     if(route==='auto-shortfall'||repeatStop) {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
       const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:repeatStop});
-      if(repeatStop) await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,shortByOne:route==='auto-12',lateTopUp:route==='auto-topup'});
+      if(repeatStop) await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60,shortByOne:route==='auto-12',lateTopUp:route==='auto-topup',exactTie:route==='auto-tie'});
       return;
     }
     await recover('sell',{amount:second});
