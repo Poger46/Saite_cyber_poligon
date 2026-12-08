@@ -53,14 +53,17 @@ async function skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,
   return end;
 }
 
-async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne}) {
+async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,shortByOne=false,initialStock=45}) {
+  const atThreshold=initialStock===60;
+  const hoursToSale=atThreshold?1:4;
   assert.deepEqual([start.mode,start.credits,start.debt,start.storedData,start.online,start.autoSell],
-    ['auto','2',6,45,false,false]);
+    ['auto',atThreshold?'1':'2',atThreshold?2:6,initialStock,false,atThreshold]);
   assert.ok(start.recovery.nodes.every(n=>!n.on));
   const baseline=(await db.query('SELECT id FROM economy_transactions WHERE corporation_id=$1',[id])).rows.map(r=>r.id);
+  assert.equal(start.recovery.saleAt-start.recovery.now,hoursToSale*hour);
   const support=start.recovery.nodes.find(n=>n.kind==='support');
   const reserve=support.withSupport.required;
-  assert.ok(Number.isInteger(reserve)&&reserve>0);
+  assert.ok(Number.isInteger(reserve)&&reserve>=0);
   const debtUnits=start.debt-Number(start.credits);
   const total=shortByOne?50:debtUnits+reserve;
   const available=total-debtUnits;
@@ -69,14 +72,14 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   await recover('pay');
   const paid=await snapshot();
   assert.deepEqual([Number(paid.credits),paid.debt,paid.storedData,paid.online,paid.auction.state],
-    [available,0,45,false,'none']);
+    [available,0,initialStock,false,'none']);
   for(const kind of ['gpu','storage','support']) await recover('start',{node:start.recovery.nodes.find(n=>n.kind===kind).id});
   const running=await snapshot();
   const forecast=running.recovery;
   const {rows:[corp]}=await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[id]);
   const launched=Number(corp.next_storage)-hour;
   const {rows:meters}=await db.query('SELECT kind,due_ms,running_since,accrued FROM wave1_meter WHERE corporation_id=$1',[id]);
-  assert.equal(forecast.saleAt,launched+4*hour);
+  assert.equal(forecast.saleAt,launched+hoursToSale*hour);
   assert.equal(forecast.required,reserveUntil(meters,forecast.saleAt,fees));
   if(shortByOne) {
     assert.deepEqual([available,reserve,forecast.required,forecast.missing],[46,47,47,'1']);
@@ -111,14 +114,14 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
     assert.equal(firstMissed.balance,Number(stopped.credits));
     assert.equal(Number(start.credits)+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
     console.log(`PASS gateway repeat 50: reserve=${forecast.required} cash=${available} missing=${forecast.missing}; forecast=actual=${at} elapsedMs=${at-launched} beforeSaleMs=${forecast.saleAt-at} kind=${meter.kind} invoice=${stopped.debt} cashAtBill=${firstMissed.balance} stored=${stopped.storedData}; h4 cash=${end.credits} stock=${end.storedData} debt=${end.debt} income=0, all three off`);
-    return;
+    return end;
   }
   assert.deepEqual([forecast.required,forecast.missing],[reserve,'0']);
-  for(let h=1;h<=4;h++) {
+  for(let h=1;h<=hoursToSale;h++) {
     await jump(launched+h*hour);
     const state=await snapshot();
     assert.deepEqual([state.debt,state.online,state.recovery.nodes.every(n=>n.on),state.storedData],
-      [0,true,true,h===4?55:45+h*5]);
+      [0,true,true,h===hoursToSale?55:initialStock+h*5]);
   }
   const end=await snapshot();
   const {rows}=await db.query(`SELECT t.type,t.amount::int AS amount,t.balance_after::int AS balance,t.idempotency_key,m.kind
@@ -127,7 +130,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   assert.ok(rows.every(r=>['GATEWAY_SALE','UPKEEP_REPAYMENT','NODE_UPKEEP','STORAGE_INCOME'].includes(r.type)));
   const byType=type=>rows.filter(r=>r.type===type);
   assert.deepEqual(byType('GATEWAY_SALE').map(r=>r.amount),[total]);
-  assert.deepEqual(byType('UPKEEP_REPAYMENT').map(r=>r.amount),[-6]);
+  assert.deepEqual(byType('UPKEEP_REPAYMENT').map(r=>r.amount),[-start.debt]);
   const sales=byType('STORAGE_INCOME');
   assert.equal(sales.length,1);
   assert.ok(sales[0].idempotency_key.endsWith(':'+forecast.saleAt));
@@ -137,7 +140,7 @@ async function restartWithStoredData({db,id,start,fees,snapshot,jump,recover,sho
   assert.equal(actual,reserve);
   assert.equal(Number(start.credits)+rows.reduce((sum,r)=>sum+r.amount,0),Number(end.credits));
   const costs=meters.map(m=>m.kind+'='+(-bills.filter(r=>r.kind===m.kind).reduce((sum,r)=>sum+r.amount,0))).join(' ');
-  console.log(`PASS gateway repeat recovery: gateway=${start.externalData}, sold=${total}, debt top-up=${debtUnits}, forecast reserve=actual upkeep=${actual} (${costs}), planned and actual sale at ${forecast.saleAt} (+4h), income=45, free at receipt=45, end cash=${end.credits}, stock=55, debt=0; all three on`);
+  console.log(`PASS gateway ${atThreshold?'threshold recovery':'repeat recovery'}: gateway=${start.externalData}, sold=${total}, debt top-up=${debtUnits}, forecast reserve=actual upkeep=${actual} (${costs}), planned and actual sale at ${forecast.saleAt} (+${hoursToSale}h), income=45, free at receipt=45, end cash=${end.credits}, stock=55, debt=0; all three on`);
 }
 
 export async function checkGatewayRestart({db,view,jump,request,owner,id,start,fees,route}) {
@@ -187,7 +190,8 @@ export async function checkGatewayRestart({db,view,jump,request,owner,id,start,f
     assert.equal(checkpoint.recovery.missing,String(second));
     if(route==='auto-shortfall'||route==='auto-50') {
       const stopped=await skipGatewaySale({db,id,checkpoint,snapshot,jump,launched,planned,baseline,fees});
-      await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:route==='auto-50'});
+      const repeatedStop=await restartWithStoredData({db,id,start:stopped,fees,snapshot,jump,recover,shortByOne:route==='auto-50'});
+      if(route==='auto-50') await restartWithStoredData({db,id,start:repeatedStop,fees,snapshot,jump,recover,initialStock:60});
       return;
     }
     await recover('sell',{amount:second});
