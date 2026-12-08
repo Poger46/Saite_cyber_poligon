@@ -180,6 +180,76 @@ export async function confirmRestocked(context,origin,token,{command,storageKey}
   return {budget,freeAfter,dayCost,node:a.node_id};
 }
 
+async function checkSecondDay({db,view,jump,owner,id,dayStart,start,fees}) {
+  const forecast=start.recovery.storageForecast;
+  assert.deepEqual([start.credits,start.reservedCredits,start.storedData,start.online,Number(start.debt)],['54','0',0,true,0]);
+  assert.equal(forecast.reason,'upkeep');
+  const nodes=start.recovery.nodes;
+  const schedule=[];
+  for(const node of nodes) {
+    assert.equal(node.on,true);
+    for(let i=0;i<24;i++) schedule.push({id:node.id,kind:node.kind,at:node.due+i*hour,fee:fees[node.kind]});
+  }
+  schedule.sort((a,b)=>a.at-b.at);
+  let cash=54;
+  const missed=schedule.find(bill=>{
+    if(cash<bill.fee) return true;
+    cash-=bill.fee;
+    return false;
+  });
+  assert.ok(missed);
+  assert.equal(forecast.disconnectAt,missed.at);
+  const {rows:baseline}=await db.query('SELECT id FROM economy_transactions WHERE corporation_id=$1',[id]);
+  const entries=async()=>(await db.query(`SELECT t.type,t.amount::int AS amount,t.balance_after::int AS balance,
+    m.kind,t.idempotency_key FROM economy_transactions t LEFT JOIN wave1_meter m ON m.node_id=t.entity_id
+    WHERE t.corporation_id=$1 AND NOT (t.id=ANY($2::uuid[])) ORDER BY t.created_at`,[id,baseline.map(r=>r.id)])).rows;
+  await jump(missed.at-10000);
+  const before=await view(owner);
+  assert.ok(before.online&&before.recovery.nodes.every(n=>n.on));
+  assert.equal(Number(before.debt),0);
+  assert.ok(before.recovery.storageForecast.now<missed.at);
+  await jump(missed.at);
+  const off=await view(owner);
+  assert.ok(!off.online&&off.recovery.nodes.every(n=>!n.on));
+  assert.equal(Number(off.debt),missed.fee);
+  assert.equal(Number(off.credits),cash);
+  const caseId=off.auction.caseId;
+  assert.equal(off.auction.state,'awaiting');
+  assert.equal(Number(off.auction.due)-7*24*hour,missed.at);
+  const first=(await entries()).filter(e=>e.type==='UPKEEP_DEBT');
+  assert.deepEqual(first.map(e=>e.idempotency_key),[`wave1:${missed.id}:UPKEEP_DEBT:${missed.at}`]);
+  // Once stopped each node still owes whole credits earned since its last bill.
+  const finalBills=[];
+  for(const node of nodes) {
+    const nextDue=schedule.find(b=>b.id===node.id&&b.at>missed.at).at;
+    const earned=Math.floor((missed.at-(nextDue-hour))*fees[node.kind]/hour);
+    if(earned) finalBills.push({id:node.id,kind:node.kind,at:nextDue,fee:earned});
+  }
+  const bills=schedule.filter(b=>b.at<=missed.at).concat(finalBills.sort((a,b)=>a.at-b.at));
+  let remaining=54,debt=0;
+  const expected=new Map();
+  for(const b of bills) {
+    const paid=remaining>=b.fee;
+    if(paid) remaining-=b.fee; else debt+=b.fee;
+    const type=paid?'NODE_UPKEEP':'UPKEEP_DEBT';
+    expected.set(`wave1:${b.id}:${type}:${b.at}`,{amount:paid?-b.fee:0,balance:remaining});
+  }
+  await jump(dayStart+24*hour);
+  const end=await view(owner);
+  assert.ok(!end.online&&end.recovery.nodes.length===3&&end.recovery.nodes.every(n=>!n.on));
+  assert.equal(end.auction.caseId,caseId);
+  assert.equal(end.auction.state,'awaiting');
+  assert.deepEqual([Number(end.credits),Number(end.debt),end.storedData],[remaining,debt,0]);
+  const ledger=await entries();
+  assert.equal(ledger.length,expected.size);
+  for(const {idempotency_key,amount,balance} of ledger) {
+    assert.deepEqual({amount,balance},expected.get(idempotency_key),idempotency_key);
+    expected.delete(idempotency_key);
+  }
+  assert.equal(expected.size,0);
+  console.log(`PASS support release day48: t+ms=${missed.at-dayStart}, forecast=${forecast.disconnectAt}, actual=${Number(off.auction.due)-7*24*hour}, first=${missed.kind} fee=${missed.fee} cash=${cash} initialDebt=${off.debt}; closing bills=${JSON.stringify(finalBills.map(b=>({kind:b.kind,fee:b.fee,offset:b.at-dayStart})))}, paid=${54-remaining}, end cash=${remaining}, debt=${debt}; all three offline, unpaid entries=${ledger.filter(e=>e.type==='UPKEEP_DEBT').length}`);
+}
+
 async function checkRestockedDay({db,view,jump,owner,id,purchase}) {
   const {budget}=purchase;
   assert.deepEqual([purchase.freeAfter,budget.revenue,budget.paidUpkeep,budget.freeAtEnd,budget.unpaid],['27',315,288,'54','0']);
@@ -221,6 +291,7 @@ async function checkRestockedDay({db,view,jump,owner,id,purchase}) {
   const end=await view(owner);
   assert.deepEqual([revenue,upkeep,end.credits,end.reservedCredits],[budget.revenue,budget.paidUpkeep,budget.freeAtEnd,'0']);
   console.log(`PASS support release day24: 24 hourly checks online, three running meters, seven sales +${revenue}; 72 paid bills -${upkeep} (GPU 144, storage 96, support 48); debt 0, end free ${end.credits}, stored ${end.storedData}`);
+  await checkSecondDay({db,view,jump,owner,id,dayStart:boughtAt+24*hour,start:end,fees});
 }
 
 export async function checkSupportRequote({db,request,company,invite,origin,browserRun}) {
