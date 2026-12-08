@@ -6,9 +6,10 @@ import {browserRun} from './copy-browser.mjs';
 
 const hour=3600000;
 async function observations(db) {
-  const fixtures=(await db.query('SELECT * FROM kit_lower_observation ORDER BY stock_before')).rows;
+  const fixtures=(await db.query('SELECT * FROM kit_lower_observation ORDER BY free_before,stock_before')).rows;
   const live=await rows(db);
-  assert.equal(live.length,2);
+  assert.equal(live.length,3);
+  assert.equal(fixtures.length,live.length);
   return fixtures.map(f=>({...f,...live.find(r=>r.lot===f.lot)}));
 }
 function checkStopped(row,ticks) {
@@ -35,24 +36,28 @@ export async function checkPhase(ctx,phase) {
   if(phase==='lower-prepare') {
     const {participant,sellAll,act,one}=await kitAuctionFixture(ctx);
     const cases=[];
-    for(const stock of [0,30]) {
+    for(const [free,stock,sold] of [[1850,0,0],[1850,30,0],[1790,30,10]]) {
       const owner=await participant();
-      cases.push({owner,lot:await sellAll(owner),stock});
+      cases.push({owner,lot:await sellAll(owner),free,stock,sold});
     }
     await createProbe(db);
-    await db.query(`CREATE TABLE kit_lower_observation(lot uuid PRIMARY KEY, stock_before int,
+    await db.query(`CREATE TABLE kit_lower_observation(lot uuid PRIMARY KEY, free_before int, stock_before int,
       free_after int,stock_after int,sales_after int,reached bigint)`);
     const first=Number((await one('SELECT floor(extract(epoch FROM(clock_timestamp()-epoch))*1000) AS ms FROM wave1_clock')).ms)+hour;
-    for(const {owner,lot,stock} of cases) {
-      await db.query('UPDATE corporations SET credits=1867 WHERE id=$1',[owner.id]);
+    for(const {owner,lot,free,stock,sold} of cases) {
+      // Enabling the old goal sells the 3 initial units. Keep 20 credits reserved.
+      await db.query('UPDATE corporations SET credits=$2 WHERE id=$1',[owner.id,free+20-3]);
       await db.query('UPDATE wave1_companies SET reserved_credits=20,external_data=3,next_bill=$2 WHERE corporation_id=$1',[owner.id,first]);
       await act(owner.token,'kit-save',{node:lot,amount:1920});
-      // Put stock in the second gateway immediately before the POST, without a state read that settles the company.
+      // Set the gateway stock immediately before the POST, without a state read that settles the company.
       await db.query('UPDATE wave1_companies SET external_data=$2 WHERE corporation_id=$1',[owner.id,stock]);
       await db.query(`INSERT INTO kit_restart_probe SELECT $1,1800,$2,$3,count(*)::int FROM economy_transactions
         WHERE corporation_id=$4 AND type='GATEWAY_SALE'`,[lot,first,process.pid,owner.id]);
       const prior=(await rows(db)).find(r=>r.lot===lot);
-      assert.deepEqual([prior.free,Number(prior.kit_goal),prior.kit_saving,prior.notices,prior.external_data],[1850,1920,true,0,stock]);
+      assert.deepEqual([prior.free,Number(prior.kit_goal),prior.kit_saving,prior.notices,prior.external_data],[free,1920,true,0,stock]);
+      const saleRevenue=async()=>Number((await one(`SELECT coalesce(sum(amount),0) AS credits FROM economy_transactions
+        WHERE corporation_id=$1 AND type='GATEWAY_SALE'`,[owner.id])).credits);
+      const revenueBefore=await saleRevenue();
       const command={node:lot,amount:1800,requestId:randomUUID()};
       if(stock===0) {
         const receipt=await browserRun({origin:ctx.origin,token:owner.token,scenario:'kit-lower-goal'});
@@ -60,15 +65,17 @@ export async function checkPhase(ctx,phase) {
       } else await act(owner.token,'kit-save',command);
       const after=(await rows(db)).find(r=>r.lot===lot);
       assert.deepEqual([after.kit_saving,Number(after.kit_goal),after.notices],[false,1800,1]);
+      assert.deepEqual([after.free,after.external_data,after.sales-prior.sales,(await saleRevenue())-revenueBefore],
+        [free+sold,stock-sold,sold>0?1:0,sold]);
       assert.ok(after.kit_reached_ms!==null && Number(after.kit_reached_ms)<first);
       await act(owner.token,'kit-save',command); // Lost response: replay the same operation.
       await act(owner.token,'kit-save',{node:lot,amount:1800}); // Fresh request for an already reached goal.
       assert.deepEqual((await rows(db)).find(r=>r.lot===lot),after);
-      await db.query('INSERT INTO kit_lower_observation VALUES($1,$2,$3,$4,$5,$6)',
-        [lot,stock,after.free,after.external_data,after.sales,after.kit_reached_ms]);
-      console.log(`OBS lower stockBefore=${stock} freeAfter=${after.free} stockAfter=${after.external_data} newSales=${after.sales-prior.sales} notices=${after.notices} reached=${after.kit_reached_ms}`);
+      await db.query('INSERT INTO kit_lower_observation VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lot,free,stock,after.free,after.external_data,after.sales,after.kit_reached_ms]);
+      console.log(`OBS lower freeBefore=${free} stockBefore=${stock} sold=${sold} freeAfter=${after.free} stockAfter=${after.external_data} newSales=${after.sales-prior.sales} notices=${after.notices} reached=${after.kit_reached_ms}`);
     }
-    console.log(`PASS lower-prepare pid=${process.pid} immediate notice and idempotent repeats; sale invariant checked after restart`);
+    console.log(`PASS lower-prepare pid=${process.pid} exact sales, immediate notice and idempotent repeats`);
     return;
   }
   for(const ticks of [2,3]) {
@@ -80,13 +87,9 @@ export async function checkPhase(ctx,phase) {
       console.log(`OBS lower restart pid=${process.pid} ticks=${ticks} stockBefore=${r.stock_before} free=${r.free} stock=${r.external_data} salesSinceCommand=${r.sales-r.baseline_sales} notices=${r.notices} reached=${r.kit_reached_ms}`);
     }
   }
-  for(const row of await observations(db)) {
-    assert.deepEqual([row.free_after,row.stock_after,row.sales_after-row.baseline_sales],[1850,row.stock_before,0],
-      'Lowering an already covered goal must preserve cash, buffer and sale count');
-  }
   // The next acceptance suite creates its own probes on the same restored database.
   await db.query(`DROP TRIGGER kit_restart_record_notice ON wave1_auction_lots;
     DROP FUNCTION kit_restart_record_notice();
     DROP TABLE kit_lower_observation,kit_restart_notice_write,kit_restart_probe`);
-  console.log('PASS lower-resume no sale on edit, one notification and three offline gateway ticks without reactivation');
+  console.log('PASS lower-resume exact deficit sold on edit, one notification and three offline gateway ticks without reactivation');
 }
