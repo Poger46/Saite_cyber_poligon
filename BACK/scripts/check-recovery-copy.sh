@@ -13,7 +13,7 @@ base=$(readlink -f /opt/cyber-mvp/current)
 test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
-  test "$base" = /opt/cyber-mvp/releases/recovery_af03d0d590bc
+  test "$base" = /opt/cyber-mvp/releases/recovery_35c71b12e363
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -48,12 +48,13 @@ if [[ "$mode" == cascade ]]; then
   echo "Evidence: $state/cascade.log"
   exit 0
 fi
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" <sql/017_storage_funding.sql >"$state/migration-copy.log"
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --recovery-copy >"$state/acceptance.log" 2>&1 || {
   grep -E '^PASS|AssertionError|Expected|actual:|expected:|^Error:|^error:' "$state/acceptance.log" | tail -15
   exit 1
 }
 if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
-for suite in upgrade storage support bids; do
+for suite in funding upgrade storage support bids; do
 runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "--${suite}-copy" 2>>"$state/acceptance.log" |
   while IFS= read -r line; do
     case "$line" in
@@ -92,6 +93,9 @@ if [[ "$mode" == publish ]]; then
     grep -q "^PASS upgrade card fleet $count:" "$state/acceptance.log"
   done
   grep -q '^PASS upgrade hourly comparison:' "$state/acceptance.log"
+  grep -q '^PASS storage funding partial:' "$state/acceptance.log"
+  grep -q '^PASS storage funding browser:' "$state/acceptance.log"
+  grep -q '^PASS storage funding complete:' "$state/acceptance.log"
   grep -q '^PASS repriced tabs keep amount:' "$state/acceptance.log"
   grep -q '^PASS repriced tabs replace amount:' "$state/acceptance.log"
   grep -q '^PASS two browser tabs:' "$state/acceptance.log"
@@ -121,6 +125,7 @@ if [[ "$mode" == publish ]]; then
   systemctl stop cyber-mvp
   runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
   pg_restore -l "$state/pre-switch.dump" > /dev/null
+  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$db" <sql/017_storage_funding.sql >"$state/migration-live.log"
   ln -s "$release" "$root/$tag.next"
   mv -fT "$root/$tag.next" "$root/current"
   systemctl start cyber-mvp

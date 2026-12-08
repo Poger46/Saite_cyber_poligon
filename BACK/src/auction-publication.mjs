@@ -13,11 +13,11 @@ export function clearCase(row) {
 }
 export async function lotTerms(c,row,meters) {
   const ids=meters.map(m=>m.id);
-  const assets=(await c.query(`SELECT n.id,n.name,n.difficulty AS level,
-    (CASE WHEN m.acquired_ms IS NOT NULL THEN m.bought_basis ELSE coalesce(-sum(e.amount) FILTER(WHERE e.amount<0),0) END)::text AS invested
+  const assets=(await c.query(`SELECT n.id,n.name,coalesce(m.equipment_level,1) AS level,m.upgrade_project AS project,
+    (coalesce(m.upgrade_basis,0)+CASE WHEN m.acquired_ms IS NOT NULL THEN m.bought_basis ELSE coalesce(-sum(e.amount) FILTER(WHERE e.amount<0),0) END)::text AS invested
     FROM nodes n LEFT JOIN wave1_meter m ON m.node_id=n.id LEFT JOIN economy_transactions e ON e.entity_id=n.id
       AND e.corporation_id=n.corporation_id AND e.type IN ('SERVER_PURCHASE','SERVER_UPGRADE')
-    WHERE n.id=ANY($1::uuid[]) AND n.corporation_id=$2 GROUP BY n.id,m.acquired_ms,m.bought_basis ORDER BY n.id`,[ids,row.corporation_id])).rows;
+    WHERE n.id=ANY($1::uuid[]) AND n.corporation_id=$2 GROUP BY n.id,m.node_id ORDER BY n.id`,[ids,row.corporation_id])).rows;
   if(assets.length!==ids.length) throw Error('Auction asset ownership changed');
   const invested=assets.reduce((sum,n)=>sum+BigInt(n.invested),0n);
   const carry=Math.ceil(meters.reduce((sum,m)=>sum+m.accrued,0)/hour);

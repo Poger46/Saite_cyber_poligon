@@ -140,7 +140,7 @@ export async function trainingView(c,row,player,now,s) {
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
     allowance:victim?victim.allowance:Math.max(0,30-await dailyTaken(c,id,now)-s.reserved)};
 }
-export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
+export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capacity) {
   const id=row.corporation_id;
   const member=await waveMember(c,id,player);
   if (!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется активное членство');
@@ -231,7 +231,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied) {
     const victim=s.target?await targetInventory(c,id,s.target,now,profile.pvp):null;
     if(victim?.protected) fail(409,'PVP_PROTECTED','Перенос временно закрыт защитой одной из компаний');
     const quota=victim?victim.allowance:30-await dailyTaken(c,id,now);
-    const n=Math.min(requested,quota,100-occupied,s.target?victim?.stock??0:await targetStock(c,now));
+    const n=Math.min(requested,quota,capacity-occupied,s.target?victim?.stock??0:await targetStock(c,now));
     if(n<=0) fail(409,'TRANSFER_UNAVAILABLE','Нет места, доступных данных или суточной квоты');
     cost=1;
     Object.assign(s,{phase:'transferring',member:member.id,requested,reserved:n,due:now+120000,message:`Зарезервировано ${n} мест. Запрошено ${requested}.`});

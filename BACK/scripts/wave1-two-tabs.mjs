@@ -13,10 +13,23 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario}) {
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='storage-funding') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const card=page.locator('.item:has(> [data-storage-forecast]) > [data-storage-upgrade]');
+      await card.getByText('Внесено 200 кр. и 10 данных.',{exact:false}).waitFor();
+      const replies=['280','0',''];
+      page.on('dialog',dialog=>dialog.accept(replies.shift()));
+      const response=page.waitForResponse(r=>r.url().endsWith('/api/v1/wave1/storage-upgrade'));
+      await card.getByRole('button',{name:'Внести в улучшение'}).click();
+      assert.equal((await response).status(),200);
+      await card.getByText('Осталось 0 кр. и 13 данных.',{exact:false}).waitFor();
+      return {paid:true};
+    }
     if(scenario==='storage-forecast'||scenario==='storage-upgrade') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});
-      const card=page.locator('#corporation [data-'+scenario+']');
+      const card=page.locator('#corporation .item:has(> [data-storage-forecast]) > [data-'+scenario+']');
       await card.waitFor({state:'visible'});
       return {message:await card.innerText()};
     }

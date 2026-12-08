@@ -20,3 +20,5 @@
 [ADR-012. Прогноз хранилища и отключения](012-storage-forecast.md).
 
 [ADR-013. Предпросмотр улучшения основного хранилища](013-storage-upgrade-preview.md).
+
+[ADR-014. Взносы на улучшение хранилища](014-storage-installments.md).

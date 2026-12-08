@@ -4,7 +4,7 @@ export const hour=3600000;
 const rate=(kind,level=1)=>profile.servers[kind].M*level;
 const running=m=>m.since!==null;
 
-function storageTerms(level) {
+export function storageTerms(level=1) {
   return {level,capacity:profile.servers.storage.K*level,production:profile.data.production_hour,
     upkeep:rate('storage',level)};
 }
@@ -13,12 +13,12 @@ export function storageUpgradePreview(storageId,meters) {
   const fleet=meters.filter(m=>m.kind==='storage');
   const primary=fleet.find(m=>m.id===storageId);
   if(!primary) return null;
-  // The installed equipment in this release is L1. Difficulty is a separate game mechanic.
   const level=primary.level??1;
   const extraLevels=fleet.reduce((sum,m)=>sum+(m.level??1)-1,0);
   const {a,b,p,q}=profile.formula;
   const factorPercent=100+Math.round(100*a)*fleet.length+Math.round(100*b)*extraLevels;
   const price=base=>Math.ceil(base*factorPercent/100);
+  if(primary.project) return {current:storageTerms(level),next:storageTerms(level+1),...primary.project};
   return {current:storageTerms(level),next:storageTerms(level+1),
     credits:price(profile.servers.storage.A*level**p),data:price(profile.servers.storage.B*level**q)};
 }
@@ -34,7 +34,8 @@ export async function loadMeters(c,row) {
     WHERE m.corporation_id=$1 AND NOT EXISTS(SELECT 1 FROM legacy l WHERE l.node_id=m.node_id)
   ) SELECT l.node_id AS id,l.kind,coalesce(m.due_ms,l.due) AS due,
     CASE WHEN m.node_id IS NULL AND $2 THEN l.due-3600000 ELSE m.running_since END AS since,
-    coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh,coalesce(m.units,0) AS units,m.cycle_ms,coalesce(m.selling,false) AS selling
+    coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh,coalesce(m.units,0) AS units,m.cycle_ms,coalesce(m.selling,false) AS selling,
+    coalesce(m.equipment_level,1) AS level,m.upgrade_project AS project
     FROM fleet l LEFT JOIN wave1_meter m USING(node_id)
     ORDER BY CASE l.kind WHEN 'support' THEN 0 WHEN 'gpu' THEN 1 ELSE 2 END,l.node_id`,[row.corporation_id,row.online]);
   return rows.map(m=>({...m,due:Number(m.due),cycle:m.cycle_ms===null?null:Number(m.cycle_ms),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
@@ -50,6 +51,11 @@ export async function saveMeters(c,id,meters) {
 }
 function accrue(m,at) {
   if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind,m.level);m.since=at;}
+}
+export function finishStorageUpgrade(m,at) {
+  accrue(m,at);
+  m.level++;
+  m.dirty=true;
 }
 export function stopMeters(meters,at) {
   for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.cycle=null;m.dirty=true;}
@@ -96,7 +102,8 @@ export function storageCycle(state,reserved,level=1) {
 
 // Project known events on copies of the live counters. A sale precedes a bill at the same instant.
 export function storageForecast(row,actual,now,reserved,delivery,obligations) {
-  const capacity=profile.servers.storage.K;
+  const level=actual.find(m=>m.id===row.storage_id)?.level??1;
+  const capacity=storageTerms(level).capacity;
   const result={now,until:now+24*hour,fullAt:null,disconnectAt:null,reason:null,offline:null};
   if(row.storage_id && row.stored_data+reserved>=capacity) result.fullAt=now;
   if(!row.storage_id) result.offline='storage_absent';
@@ -120,13 +127,13 @@ export function storageForecast(row,actual,now,reserved,delivery,obligations) {
       if(state.stored_data>=capacity) result.fullAt??=next;
     }
     if(cycle===next) {
-      free+=BigInt(storageCycle(state,reserved).income);
+      free+=BigInt(storageCycle(state,reserved,level).income);
       if(state.stored_data+reserved>=capacity) result.fullAt??=next;
       cycle+=hour;
     }
     for(const m of auxiliary) if(m.cycle===next) {
       const local={stored_data:m.units,auto_sell:m.selling,mode:row.mode};
-      free+=BigInt(storageCycle(local,0).income);
+      free+=BigInt(storageCycle(local,0,m.level).income);
       m.units=local.stored_data;m.selling=local.auto_sell;m.cycle+=hour;
     }
     while(debtIndex<obligations.length && Number(obligations[debtIndex].debt_due)===next) {
@@ -152,7 +159,7 @@ export function preview(row,actual,at,reserved,selectedSupport=null) {
   if(row.storage_frozen||row.storage_status!=='AVAILABLE'){result.reason='Хранилище недоступно';return result;}
   for(const m of meters) if((m.id===row.gpu_id||m.id===row.storage_id||m.id===selectedSupport)&&!running(m)) startMeter(m,at);
   let cycle=row.online?Number(row.next_storage):at+hour;
-  result.dayCost=meters.filter(running).reduce((sum,m)=>sum+24*rate(m.kind),0);
+  result.dayCost=meters.filter(running).reduce((sum,m)=>sum+24*rate(m.kind,m.level),0);
   let cost=0;
   // Stop when a storage state repeats without a sale (full/manual, reserved or empty).
   const seen=new Set();
@@ -162,7 +169,7 @@ export function preview(row,actual,at,reserved,selectedSupport=null) {
       const key=[state.stored_data,state.auto_sell].join('/');
       if(seen.has(key)){result.reason='В текущем режиме выручка не ожидается';return result;}
       seen.add(key);
-      if(storageCycle(state,reserved).income) {
+      if(storageCycle(state,reserved,meters.find(m=>m.id===row.storage_id)?.level).income) {
         result.saleAt=next;result.required=cost;
         result.missing=(BigInt(cost)>afterDebt?BigInt(cost)-afterDebt:0n).toString();
         return result;

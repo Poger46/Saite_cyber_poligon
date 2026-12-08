@@ -313,14 +313,23 @@ window.addEventListener('storage',event=>{
      event.key?.startsWith('auction-bid:'+state.player.id+':'+state.wave.corporationId+':')) render();
 });
 
-function storageUpgradeMarkup(upgrade) {
+function fundingKey(node) {
+  return 'storage-funding:'+state.player.id+':'+state.wave.corporationId+':'+node;
+}
+
+function storageUpgradeMarkup(upgrade,node,canFund) {
   if(!upgrade) return "";
   const {current,next,credits,data}=upgrade;
+  const paidCredits=upgrade.paidCredits??0,paidData=upgrade.paidData??0;
+  const pending=node&&sessionStorage.getItem(fundingKey(node));
+  const controls=pending||canFund&&current.level===1
+    ? button(pending?'Проверить отправленный взнос':'Внести в улучшение','wave-fund',`data-id="${node}"`):'';
   return `<div data-storage-upgrade><b>Улучшение хранилища L${current.level} → L${next.level}</b>
     <p>Разовая цена — ${formatCredits(credits)} кр. и ${data} корпоративных данных</p>
     <p>Ёмкость — ${current.capacity} → ${next.capacity} данных<br>
     Выпуск при накоплении — ${current.production} → ${next.production} данных за игровой час<br>
-    Содержание — ${current.upkeep} → ${next.upkeep} кр. за игровой час работы</p></div>`;
+    Содержание — ${current.upkeep} → ${next.upkeep} кр. за игровой час работы</p>
+    ${current.level===1?`<p>Внесено ${paidCredits} кр. и ${paidData} данных. Осталось ${credits-paidCredits} кр. и ${data-paidData} данных.</p>`:''}${controls}</div>`;
 }
 
 function storageForecastMarkup(forecast) {
@@ -353,7 +362,7 @@ function render() {
     const mode=stock.mode==="auto" ? (stock.autoSell?"Авто · монетизация":"Авто · накопление") : stock.mode === "monetize" ? "Монетизация" : "Накопление";
     const canManage=stock.training?.canSpend;
     const unresolved=bidOutbox(localStorage,state.player.id,stock.corporationId).pending();
-    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище L1</b><p>Занято: ${stock.occupied}/100 · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${storageUpgradeMarkup(stock.recovery?.storageUpgrade)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
+    $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище${stock.recovery?.storageUpgrade?" L"+stock.recovery.storageUpgrade.current.level:""}</b><p>Занято: ${stock.occupied}/${stock.recovery?.storageUpgrade?.current.capacity??0} · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${storageUpgradeMarkup(stock.recovery?.storageUpgrade,stock.recovery?.nodes.find(n=>n.primary)?.id,canManage&&stock.online&&!stock.debt)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${500+250*stock.supportCount} кр., ${10+5*stock.supportCount} данных`,"wave-support")) : ""}</div>`);
     const forecast=stock.recovery;
     if(forecast) {
       const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));
@@ -376,7 +385,7 @@ function render() {
           const minimum=l.leader?BigInt(l.price)+1n:BigInt(l.min_bid);
           const offer=canManage&&!unresolved.some(p=>p.lotId===l.id)&&l.corporation_id!==stock.corporationId&&minimum<=BigInt(l.max_bid)
             ?button('Сделать ставку от '+minimum+' кр.','wave-bid',`data-id="${l.id}"`):'';
-          return `<div><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
+          return `<div><b>${esc(l.name)}</b><p>${l.assets.map(n=>esc(n.name)+(n.project?' (остаток '+(n.project.credits-n.project.paidCredits)+' кр. и '+(n.project.data-n.project.paidData)+' данных)':'')).join(', ')} · ${l.assets.reduce((sum,n)=>sum+n.stored,0)} данных · долг ${esc(l.assumed_debt)} кр.
             · потолок ${esc(l.max_bid)} кр. · до закрытия ${remaining(Number(l.closes_ms))} игровых мин.</p>
             <p>${l.leader?'Лидер: '+esc(l.leader_name)+' · '+esc(l.price)+' кр.':'Ставок пока нет'}</p>${offer}</div>`;
         });
@@ -392,7 +401,7 @@ function render() {
       if(auction?.kit&&canManage) $("#corporation").insertAdjacentHTML("afterbegin",button('Аварийный комплект · 1 800 кр.','wave-kit',`data-id="${auction.kit}"`));
       for(const node of forecast.nodes.filter(n=>n.kind==='storage'&&!n.primary)) {
         const move=canManage&&node.on&&stock.online&&node.units?button('Перенести на основной склад','wave-unload',`data-id="${node.id}"`):'';
-        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Купленное хранилище</b><p>${node.units}/100 · ${node.on?'Работает':'Выключено'}</p>${move}</div>`);
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Купленное хранилище</b><p>${node.units}/${node.upgrade.current.capacity} · ${node.on?'Работает':'Выключено'}</p>${move}${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt)}</div>`);
       }
       const controls=canManage?`<div class="actions"><label>Внешние данные для продажи <input id="gatewaySale" type="number" min="1" max="${stock.externalData}" value="${stock.externalData}"></label>
         ${button('Продать через шлюз · 1 действие','wave-sell')}
@@ -440,7 +449,7 @@ function renderTraining() {
       control(node, "move", `data-node="${esc(node)}"`)).join("");
     if (t.phase === "access") controls = control("Расшифровать хранилище · 1 действие", "decode");
     if (t.phase === "decoded") {
-      const amount = Math.min(10, t.allowance, 100-wave.occupied-wave.reserved,t.availableStock);
+      const amount = Math.min(10, t.allowance, (wave.recovery?.storageUpgrade?.current.capacity??0)-wave.occupied-wave.reserved,t.availableStock);
       if (amount > 0) {
         const options=Array.from({length:10},(_,i)=>`<option value="${i+1}"${trainingRequest===i+1?" selected":""}>${i+1}</option>`).join("");
         controls=`<label>Запрос <select id="trainingRequest">${options}</select></label>` +
@@ -597,6 +606,35 @@ async function action(name, element) {
       await api('/wave1/recovery',{method:'POST',body:JSON.stringify(command)});
     }
     if (name === "wave-auto") await api("/wave1/storage-mode",{method:"POST",body:JSON.stringify({mode:"auto"})});
+    if(name==="wave-fund") {
+      const key=fundingKey(id);
+      let cmd=JSON.parse(sessionStorage.getItem(key)||'null');
+      if(!cmd) {
+        const node=state.wave.recovery.nodes.find(n=>n.id===id);
+        const q=node.primary?state.wave.recovery.storageUpgrade:node.upgrade;
+        const previousCredits=q.paidCredits??0,previousData=q.paidData??0;
+        const credits=window.prompt('Взнос из свободной казны, кр.',String(q.credits-previousCredits));
+        if(credits===null) return;
+        const data=window.prompt('Взнос из корпоративного запаса, данных',String(q.data-previousData));
+        if(data===null) return;
+        if(![credits,data].every(s=>/^\d+$/.test(s.trim())&&Number.isSafeInteger(Number(s)))||(!Number(credits)&&!Number(data)))
+          throw new Error('Введите ненулевой взнос целыми кредитами или данными');
+        const leftCredits=q.credits-previousCredits-Number(credits),leftData=q.data-previousData-Number(data);
+        if(leftCredits<0||leftData<0) throw new Error('Взнос превышает остаток проекта');
+        const outcome=leftCredits||leftData?`После взноса останется ${leftCredits} кр. и ${leftData} данных.`:'Будет установлен L2. Завершение расходует 1 действие.';
+        if(!window.confirm(`Внести ${credits} кр. и ${data} корпоративных данных? ${outcome}`)) return;
+        cmd={requestId:clientUUID(),node:id,credits:Number(credits),data:Number(data),priceCredits:q.credits,priceData:q.data,previousCredits,previousData};
+        sessionStorage.setItem(key,JSON.stringify(cmd));
+      }
+      let receipt;
+      try {receipt=await api('/wave1/storage-upgrade',{method:'POST',body:JSON.stringify(cmd)});}
+      catch(error) {
+        if(error.status>=400&&error.status<500) sessionStorage.removeItem(key);
+        await refresh();throw error;
+      }
+      sessionStorage.removeItem(key);
+      await refresh();notice(receipt.complete?'Хранилище улучшено до L2':'Взнос принят');return;
+    }
     if (name === "wave-support") {
       const storageKey='wave-support:'+state.wave.corporationId+':'+state.player.id;
       const requestId=sessionStorage.getItem(storageKey)||clientUUID();

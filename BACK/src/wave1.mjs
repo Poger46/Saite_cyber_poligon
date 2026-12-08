@@ -1,6 +1,7 @@
 import {waveMember} from './wave1-authority.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {activePayroll} from './payroll.mjs';
+import {fundStorage} from './storage-funding.mjs';
 import {readFileSync} from 'node:fs';
 
 export const waveEnabled = process.env.CYBER_WAVE1 === '1';
@@ -9,7 +10,7 @@ const profile = waveEnabled
   : null;
 import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
-import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,storageUpgradePreview} from './recovery.mjs';
+import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,storageUpgradePreview,storageTerms} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
@@ -76,7 +77,7 @@ export async function settle(c,id,options={}) {
   return settleCompany(c,id,now,options);
 }
 
-async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,fail,deferDelivery=false}={}) {
+async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,funding,fail,deferDelivery=false}={}) {
   const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status,EXISTS(SELECT 1 FROM wave1_auction_lots l WHERE l.corporation_id=w.corporation_id AND l.status='open' AND l.leader IS NOT NULL) AS has_winner FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id LEFT JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
@@ -87,6 +88,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   let bill=Number(row.next_bill), storage=Number(row.next_storage), balance=BigInt(row.credits);
   const meters=await loadMeters(c,row);
   const supports=meters.filter(m=>m.kind==='support');
+  const storageLevel=meters.find(m=>m.id===row.storage_id)?.level??1;
+  const capacity=storageTerms(storageLevel).capacity;
   const raid=await trainingState(c,id);
   const obligations=(await c.query("SELECT id,debt_due,assumed_debt FROM wave1_auction_lots WHERE leader=$1 AND debt_status='pending' ORDER BY debt_due,id",[id])).rows;
   const before=JSON.stringify(row);
@@ -124,7 +127,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     } else if(next===raidTime) {
       await finishTraining(c,row,raid,raidTime);
     } else if (row.online && next===storage) {
-      const {units,income}=storageCycle(row,raid.reserved);
+      const {units,income}=storageCycle(row,raid.reserved,storageLevel);
       if(units>0) await depositCorporate(c,id,units,storage,'PRODUCTION');
       if(units<0) {
         await withdraw(c,id,-units);
@@ -140,7 +143,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     } else if(next===extraTime) {
       for(const m of meters.filter(m=>m.cycle===next&&m.since!==null)) {
         const state={stored_data:m.units,mode:row.mode,auto_sell:m.selling};
-        const {income}=storageCycle(state,0);
+        const {income}=storageCycle(state,0,m.level);
         m.units=state.stored_data;m.selling=state.auto_sell;m.cycle+=hour;m.dirty=true;
         if(income) {
           balance+=BigInt(income);
@@ -248,7 +251,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
         row.online=true;row.mode=payload.auto?'auto':'accumulate';row.auto_sell=false;storage=now+hour;
       } else if(action==='unload') {
         const source=meters.find(m=>m.id===node&&m.kind==='storage'&&m.id!==row.storage_id);
-        if(!source||source.since===null||!row.online||row.storage_frozen||!Number.isInteger(amount)||amount<=0||amount>source.units||amount+row.stored_data+raid.reserved>100)
+        if(!source||source.since===null||!row.online||row.storage_frozen||!Number.isInteger(amount)||amount<=0||amount>source.units||amount+row.stored_data+raid.reserved>capacity)
           fail(409,'STORAGE_TRANSFER','Проверьте доступность хранилищ, количество и свободное место');
         await spendAction(c,actorId,now,fail);source.units-=amount;source.dirty=true;
         row.stored_data+=amount;await depositCorporate(c,id,amount,now,'LOT_UNLOAD');
@@ -279,18 +282,20 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
   if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail);
+  if(funding) return fundStorage(c,row,meters,now,actorId,funding,fail,ledger);
   if(offer) {
     const member=await waveMember(c,id,actorId);
     return bid(c,row,meters,now,actorId,offer,fail,member?.canSpend);
   }
   if(receipt) return receipt;
   if(command) {
-    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data);
+    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity);
     return {ok:true};
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
   if(recoveryView) recoveryView.storageUpgrade=storageUpgradePreview(row.storage_id,meters);
+  if(recoveryView) for(const n of recoveryView.nodes.filter(n=>n.kind==='storage'&&!n.primary)) n.upgrade=storageUpgradePreview(n.id,meters);
   if(recoveryView) recoveryView.storageForecast=storageForecast(row,meters,now,raid.reserved,
     await projectedDelivery(c,row,raid),obligations);
   if(recoveryView) for(const target of recoveryView.nodes.filter(n=>n.kind==='support'&&!n.on)) {

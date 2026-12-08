@@ -119,7 +119,7 @@ export async function awardLot(c,id,at) {
     weight+=BigInt(n.invested);
     const cumulative=weight*BigInt(l.price)/BigInt(l.invested);
     const moved=await c.query(`UPDATE wave1_meter SET corporation_id=$2,running_since=NULL,due_ms=$3,accrued=0,
-      acquired_ms=$3::bigint-3600000,bought_basis=$4,units=$5,cycle_ms=NULL,selling=false WHERE node_id=$1 AND corporation_id=$6`,
+      acquired_ms=$3::bigint-3600000,bought_basis=$4,upgrade_basis=0,units=$5,cycle_ms=NULL,selling=false WHERE node_id=$1 AND corporation_id=$6`,
       [n.id,buyer,at+hour,String(cumulative-allocated),n.id===primary?0:n.stored,seller]);
     if(!moved.rowCount) throw Error('Frozen meter missing');
     allocated=cumulative;

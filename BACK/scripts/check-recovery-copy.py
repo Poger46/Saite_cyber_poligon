@@ -74,6 +74,9 @@ def main():
     files = ["src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
              "scripts/wave1-two-tabs.mjs", "scripts/wave1-support-cases.mjs", "scripts/wave1-smoke.mjs", "scripts/copy-browser.mjs"]
     artifacts = {name: back / name for name in files}
+    for name in ("src/storage-funding.mjs", "src/auction-publication.mjs", "src/auction-bids.mjs",
+                 "sql/017_storage_funding.sql", "scripts/wave1-storage-funding-cases.mjs"):
+        artifacts[name] = back / name
     for name in ("scripts/wave1-storage-upgrade-cases.mjs", "test/storage-upgrade-preview.test.mjs"):
         artifacts[name] = back / name
     for name in ("src/wave1-training.mjs", "scripts/wave1-storage-forecast-cases.mjs", "test/storage-forecast.test.mjs"):
