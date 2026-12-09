@@ -10,18 +10,31 @@ export function storageTerms(level=1) {
     upkeep:rate('storage',level)};
 }
 
-export function storageUpgradePreview(storageId,meters) {
-  const fleet=meters.filter(m=>m.kind==='storage');
-  const primary=fleet.find(m=>m.id===storageId);
-  if(!primary) return null;
-  const level=primary.level??1;
+function fleetPercent(fleet) {
   const extraLevels=fleet.reduce((sum,m)=>sum+(m.level??1)-1,0);
-  const {a,b,p,q}=profile.formula;
-  const factorPercent=100+Math.round(100*a)*fleet.length+Math.round(100*b)*extraLevels;
+  const {a,b}=profile.formula;
+  return 100+Math.round(100*a)*fleet.length+Math.round(100*b)*extraLevels;
+}
+
+export function supportPrice(meters) {
+  const percent=fleetPercent(meters.filter(m=>m.kind==='support'));
+  const {P,purchase_data_base}=profile.servers.support;
+  return {price:Math.ceil(P*percent/100),data:Math.ceil(purchase_data_base*percent/100)};
+}
+
+export function equipmentUpgradePreview(nodeId,meters) {
+  const primary=meters.find(m=>m.id===nodeId);
+  if(!primary) return null;
+  const {kind}=primary;
+  const fleet=meters.filter(m=>m.kind===kind);
+  const terms=l=>kind==='storage'?storageTerms(l):{level:l,capacity:profile.servers[kind].K*l,upkeep:rate(kind,l)};
+  const level=primary.level??1;
+  const {p,q}=profile.formula;
+  const factorPercent=fleetPercent(fleet);
   const price=base=>Math.ceil(base*factorPercent/100);
-  if(primary.project) return {current:storageTerms(level),next:storageTerms(level+1),...primary.project};
-  return {current:storageTerms(level),next:storageTerms(level+1),
-    credits:price(profile.servers.storage.A*level**p),data:price(profile.servers.storage.B*level**q)};
+  if(primary.project) return {current:terms(level),next:terms(level+1),...primary.project};
+  return {current:terms(level),next:terms(level+1),
+    credits:price(profile.servers[kind].A*level**p),data:price(profile.servers[kind].B*level**q)};
 }
 
 // Older companies acquire meters at their existing billing anchors on first settlement.
@@ -53,7 +66,7 @@ export async function saveMeters(c,id,meters) {
 function accrue(m,at) {
   if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind,m.level);m.since=at;}
 }
-export function finishStorageUpgrade(m,at) {
+export function finishEquipmentUpgrade(m,at) {
   accrue(m,at);
   m.level++;
   m.dirty=true;

@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-raid ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -14,6 +14,9 @@ test ! -e "$state"
 install -d -m 700 "$state"
 if [[ "$mode" == publish ]]; then
   test "$base" = /opt/cyber-mvp/releases/recovery_04c0981ae46e
+fi
+if [[ "$mode" == equipment-publish ]]; then
+  test "$base" = /opt/cyber-mvp/releases/recovery_8f893e1cb7ae
 fi
 set -a
 source /etc/cyber-mvp/app.env
@@ -39,11 +42,49 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
-if [[ "$mode" == equipment-raid ]]; then
-  for suite in equipment raid; do
+publish_verified(){
+  root=/opt/cyber-mvp
+  release="$root/releases/$tag"
+  test ! -e "$release"
+  test "$(readlink -f "$root/current")" = "$base"
+  runuser -u cyber-mvp -- /usr/local/bin/node --test > "$state/unit.log"
+  tail -8 "$state/unit.log"
+  cp -a "$sandbox" "$release"
+  printf '%s\n' "$base" > "$state/previous-release"
+  export DATABASE_URL="$live_url"
+  unset WAVE1_TEST_PG_URL
+  rollback(){
+    ln -sfn "$base" "$root/$tag.rollback"
+    mv -fT "$root/$tag.rollback" "$root/current"
+    systemctl restart cyber-mvp
+    echo "Restored previous service release"
+  }
+  trap rollback ERR
+  systemctl stop cyber-mvp
+  runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
+  pg_restore -l "$state/pre-switch.dump" > /dev/null
+  ln -s "$release" "$root/$tag.next"
+  mv -fT "$root/$tag.next" "$root/current"
+  systemctl start cyber-mvp
+  curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/v1/ready
+  curl -fsS http://127.0.0.1:8080/api/v1/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["wave1"]'
+  curl -fsS http://127.0.0.1:8080/app.js -o "$state/served-app.js"
+  cmp "$state/served-app.js" "$release/public/app.js"
+  curl -fsS http://127.0.0.1:8080/bid-warning.mjs -o "$state/served-warning.mjs"
+  cmp "$state/served-warning.mjs" "$release/public/bid-warning.mjs"
+  systemctl is-active --quiet cyber-mvp
+  trap - ERR
+  printf '%s\n' "PUBLISHED: $release" "BACKUP: $state/pre-switch.dump"
+}
+if [[ "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]; then
+  suites=(equipment raid)
+  if [[ "$mode" != equipment-raid ]]; then suites+=(funding); fi
+  for suite in "${suites[@]}"; do
+    flag=--economy-audit-copy
+    if [[ "$suite" == funding ]]; then flag=--funding-copy; fi
     log="$state/$suite.log"
     if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
-    ECONOMY_SUITE="$suite" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy 2>>"$log" |
+    ECONOMY_SUITE="$suite" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "$flag" 2>>"$log" |
       while IFS= read -r line; do
         case "$line" in
           'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
@@ -53,6 +94,13 @@ if [[ "$mode" == equipment-raid ]]; then
     grep -E '^PASS|^GAP' "$log"
     echo "Evidence: $log"
   done
+  grep -q '^PASS gpu installments:' "$state/equipment.log"
+  grep -q '^PASS support installments:' "$state/equipment.log"
+  grep -q '^PASS system raid' "$state/raid.log"
+  if [[ "$mode" != equipment-raid ]]; then
+    grep -q '^PASS storage L3 installments:' "$state/funding.log"
+    if [[ "$mode" == equipment-publish ]]; then publish_verified; fi
+  fi
   exit 0
 fi
 if [[ "$mode" == publish ]]; then
@@ -229,36 +277,5 @@ if [[ "$mode" == publish ]]; then
   grep -q '^PASS AT-78 COMPLETE:' "$state/acceptance.log"
   grep -q '^PASS AT-78 simultaneous HTTP pay first; loser=CASE_CLOSED lots=0 payments=1' "$state/acceptance.log"
   grep -q '^PASS AT-78 simultaneous HTTP publish first; loser=ASSETS_LOCKED lots=1 payments=0' "$state/acceptance.log"
-  root=/opt/cyber-mvp
-  release="$root/releases/$tag"
-  test ! -e "$release"
-  test "$(readlink -f "$root/current")" = "$base"
-  runuser -u cyber-mvp -- /usr/local/bin/node --test > "$state/unit.log"
-  tail -8 "$state/unit.log"
-  cp -a "$sandbox" "$release"
-  printf '%s\n' "$base" > "$state/previous-release"
-  export DATABASE_URL="$live_url"
-  unset WAVE1_TEST_PG_URL
-  rollback(){
-    ln -sfn "$base" "$root/$tag.rollback"
-    mv -fT "$root/$tag.rollback" "$root/current"
-    systemctl restart cyber-mvp
-    echo "Restored previous service release"
-  }
-  trap rollback ERR
-  systemctl stop cyber-mvp
-  runuser -u postgres -- pg_dump -Fc "$db" > "$state/pre-switch.dump"
-  pg_restore -l "$state/pre-switch.dump" > /dev/null
-  ln -s "$release" "$root/$tag.next"
-  mv -fT "$root/$tag.next" "$root/current"
-  systemctl start cyber-mvp
-  curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/api/v1/ready
-  curl -fsS http://127.0.0.1:8080/api/v1/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["wave1"]'
-  curl -fsS http://127.0.0.1:8080/app.js -o "$state/served-app.js"
-  cmp "$state/served-app.js" "$release/public/app.js"
-  curl -fsS http://127.0.0.1:8080/bid-warning.mjs -o "$state/served-warning.mjs"
-  cmp "$state/served-warning.mjs" "$release/public/bid-warning.mjs"
-  systemctl is-active --quiet cyber-mvp
-  trap - ERR
-  printf '%s\n' "PUBLISHED: $release" "BACKUP: $state/pre-switch.dump"
+  publish_verified
 fi

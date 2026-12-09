@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-equipment", action="store_true", help="Test candidate equipment installments on a restore")
+    mode.add_argument("--publish-equipment-if-passed", action="store_true", help="Publish the equipment candidate after its restored-copy and browser checks")
     mode.add_argument("--equipment-raid-only", action="store_true", help="Audit equipment funding, upkeep and the training raid on the installed release")
     mode.add_argument("--gateway-matrix-only", action="store_true", help="Exercise recovery choices from the same restored post-invoice state")
     mode.add_argument("--gateway-tie-only", action="store_true", help="Compare a gateway sale just before and exactly at the support bill on a restored release")
@@ -81,7 +83,7 @@ def main():
     args = parser.parse_args()
     if args.two_tabs and (args.cascade_only or args.kit_restart_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
-    if (args.gateway_matrix_only or args.gateway_tie_only or args.published_shortage_only or args.support_shortage_only or args.support_requote_only or args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
+    if (args.verify_equipment or args.publish_equipment_if_passed or args.gateway_matrix_only or args.gateway_tie_only or args.published_shortage_only or args.support_shortage_only or args.support_requote_only or args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
         parser.error("decision checks and publication require --two-tabs for the owner controls")
     back = Path(__file__).resolve().parents[1]
     files = ["scripts/wave1-kit-lower.mjs", "scripts/wave1-kit-restart-cases.mjs", "scripts/wave1-kit-decisions.mjs", "sql/018_kit_saving.sql", "scripts/wave1-kit-saving-cases.mjs", "src/server.mjs", "src/wave1.mjs", "src/recovery.mjs", "scripts/wave1-bid-cases.mjs",
@@ -135,9 +137,16 @@ def main():
     if args.publish_if_passed:
         artifacts = {name: back / name for name in ("src/wave1.mjs", "scripts/wave1-smoke.mjs",
                                                     "scripts/wave1-support-requote.mjs", "scripts/wave1-gateway-restart-cases.mjs")}
-    if args.equipment_raid_only:
+    if args.equipment_raid_only or args.verify_equipment or args.publish_equipment_if_passed:
         operation = "equipment-raid"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-equipment-raid.mjs", "scripts/wave1-test-actions.mjs")}
+    if args.verify_equipment or args.publish_equipment_if_passed:
+        operation = "equipment-publish" if args.publish_equipment_if_passed else "equipment-verify"
+        for name in ("src/recovery.mjs", "src/wave1.mjs", "src/server.mjs", "src/storage-funding.mjs",
+                     "scripts/copy-browser.mjs", "scripts/wave1-two-tabs.mjs", "scripts/wave1-storage-funding-cases.mjs",
+                     "test/storage-upgrade-preview.test.mjs"):
+            artifacts[name] = back / name
+        artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

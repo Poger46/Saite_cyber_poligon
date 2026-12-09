@@ -1,7 +1,7 @@
 import {waveMember} from './wave1-authority.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {activePayroll} from './payroll.mjs';
-import {fundStorage} from './storage-funding.mjs';
+import {fundEquipment} from './storage-funding.mjs';
 import {readFileSync} from 'node:fs';
 
 export const waveEnabled = process.env.CYBER_WAVE1 === '1';
@@ -10,7 +10,7 @@ const profile = waveEnabled
   : null;
 import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
-import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,storageUpgradePreview,storageTerms} from './recovery.mjs';
+import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,supportPrice,equipmentUpgradePreview,storageTerms} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
@@ -333,7 +333,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
   if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail,raid,obligations);
-  if(funding) return fundStorage(c,row,meters,now,actorId,funding,fail,ledger);
+  if(funding) return fundEquipment(c,row,meters,now,actorId,funding,fail,ledger);
   if(offer) {
     const member=await waveMember(c,id,actorId);
     return bid(c,row,meters,now,actorId,offer,fail,member?.canSpend);
@@ -345,8 +345,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
-  if(recoveryView) recoveryView.storageUpgrade=storageUpgradePreview(row.storage_id,meters);
-  if(recoveryView) for(const n of recoveryView.nodes.filter(n=>n.kind==='storage'&&!n.primary)) n.upgrade=storageUpgradePreview(n.id,meters);
+  if(recoveryView) recoveryView.storageUpgrade=equipmentUpgradePreview(row.storage_id,meters);
+  if(recoveryView) for(const n of recoveryView.nodes.filter(n=>!n.primary)) n.upgrade=equipmentUpgradePreview(n.id,meters);
   if(recoveryView) recoveryView.storageForecast=storageForecast(row,meters,now,raid.reserved,
     await projectedDelivery(c,row,raid),obligations);
   if(recoveryView) for(const target of recoveryView.nodes.filter(n=>n.kind==='support'&&!n.on)) {
@@ -355,7 +355,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   const auction=actorId?{caseId:row.auction_case,state:row.auction_state,due:row.auction_due,kit:kit?.id??null,kitSaving:kit?{target:kit.kit_goal,active:kit.kit_saving,reachedAt:kit.kit_reached_ms}:null,lots:await publicLots(c,now),deals:(await c.query(`SELECT id,corporation_id,leader,price,assumed_debt,debt_due,debt_status,assets
     FROM wave1_auction_lots WHERE status='sold' AND (corporation_id=$1 OR leader=$1) ORDER BY transferred_ms DESC,id LIMIT 30`,[id])).rows}:null;
-  return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,online:row.online,debt:row.debt};
+  return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,supportPurchase:supportPrice(meters),online:row.online,debt:row.debt};
 }
 
 async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail,raid,obligations) {
@@ -369,8 +369,7 @@ async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail,r
   }
   const prior=(await c.query('SELECT node_id FROM wave1_support WHERE corporation_id=$1 AND request_id=$2',[id,requestId])).rows[0];
   if(prior) return {...prior,created:false};
-  const count=meters.filter(m=>m.kind==='support').length, factor=1+profile.formula.a*count;
-  const data=Math.ceil(profile.servers.support.purchase_data_base*factor), price=Math.ceil(profile.servers.support.P*factor);
+  const {price,data}=supportPrice(meters);
   if(row.storage_frozen) fail(409,'ASSETS_LOCKED','Узлы выставлены на торги');
   if(!row.online) fail(409,'CORPORATE_DATA_REQUIRED','Корпоративное хранилище отключено');
   const free=BigInt(row.credits)-BigInt(row.reserved_credits);

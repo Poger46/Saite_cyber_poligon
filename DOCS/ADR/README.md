@@ -24,3 +24,5 @@
 [ADR-014. Взносы на улучшение хранилища](014-storage-installments.md).
 
 [ADR-015. Автонакопление на аварийный комплект](015-kit-saving.md).
+
+[ADR-016. Поэтапное улучшение GPU и поддержки](016-equipment-installments.md).
