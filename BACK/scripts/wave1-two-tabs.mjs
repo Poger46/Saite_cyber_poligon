@@ -13,6 +13,24 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='equipment-double-confirm') {
+      if(attempt) await context.addInitScript(({key,cmd})=>sessionStorage.setItem(key,JSON.stringify(cmd)),attempt);
+      const pages=await Promise.all([context.newPage(),context.newPage()]);
+      const path='/api/v1/wave1/equipment-upgrade',pending=[];
+      await context.route('**'+path,async route=>{
+        pending.push(route);
+        if(pending.length===2) await Promise.all(pending.map(r=>r.continue()));
+      });
+      await Promise.all(pages.map(page=>page.goto(origin,{waitUntil:'domcontentloaded'})));
+      const replies=await Promise.all(pages.map(async page=>{
+        page.on('dialog',d=>d.accept(d.type()==='prompt'?d.defaultValue():undefined));
+        const button=page.locator('[data-node="'+node+'"]').getByRole('button',
+          {name:attempt?'Проверить отправленный взнос':'Внести в улучшение'});
+        const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith(path)),button.click()]);
+        return {status:response.status(),cmd:response.request().postDataJSON(),result:await response.json()};
+      }));
+      return {replies};
+    }
     if(scenario==='equipment-lot-open') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

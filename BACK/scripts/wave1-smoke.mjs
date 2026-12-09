@@ -94,10 +94,13 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
-    if(suite==='equipment-lot'||suite==='unsold-equipment') {
+    if(['equipment-lot','unsold-equipment','unsold-variations'].includes(suite)) {
       const {checkEquipmentLot}=await import('./wave1-equipment-lot.mjs');
       const {browserRun}=await import('./copy-browser.mjs');
-      await checkEquipmentLot({db,request,company,invite,origin,browserRun},suite==='unsold-equipment');
+      const ctx={db,request,company,invite,origin,browserRun};
+      if(suite==='unsold-variations') {
+        for(const variant of ['credits-data','data-credits','mixed']) await checkEquipmentLot(ctx,true,variant);
+      } else await checkEquipmentLot(ctx,suite==='unsold-equipment');
       await db.end();process.exit(0);
     }
     const {checkEconomy}=await import(['equipment','raid'].includes(suite)?'./wave1-equipment-raid.mjs':'./wave1-economy-audit.mjs');
