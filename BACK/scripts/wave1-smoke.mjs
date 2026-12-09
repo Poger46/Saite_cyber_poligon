@@ -94,13 +94,14 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
-    if(['equipment-lot','unsold-equipment','unsold-variations','equipment-relot'].includes(suite)) {
+    if(['equipment-lot','unsold-equipment','unsold-variations','equipment-relot','equipment-buyer-default'].includes(suite)) {
       const {checkEquipmentLot}=await import('./wave1-equipment-lot.mjs');
       const {browserRun}=await import('./copy-browser.mjs');
       const ctx={db,request,company,invite,origin,browserRun};
       if(suite==='unsold-variations') {
         for(const variant of ['credits-data','data-credits','mixed']) await checkEquipmentLot(ctx,true,variant);
-      } else if(suite==='equipment-relot') await checkEquipmentLot(ctx,true,'relot');
+      } else if(suite==='equipment-buyer-default') await checkEquipmentLot(ctx,true,'buyer-default');
+      else if(suite==='equipment-relot') await checkEquipmentLot(ctx,true,'relot');
       else await checkEquipmentLot(ctx,suite==='unsold-equipment');
       await db.end();process.exit(0);
     }

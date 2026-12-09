@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--equipment-buyer-default-only", action="store_true", help="Verify funded equipment resale after the winner defaults on inherited upkeep")
     mode.add_argument("--equipment-relot-only", action="store_true", help="Verify cumulative funding across an unsold lot and a later sale on a fresh restore")
     mode.add_argument("--unsold-variations-only", action="store_true", help="Check no-bid equipment lots, funding shortages and two-tab confirmations")
     mode.add_argument("--unsold-equipment-only", action="store_true", help="Verify owner recovery and funded L3 upgrades after a no-bid auction")
@@ -151,7 +152,7 @@ def main():
                      "test/storage-upgrade-preview.test.mjs"):
             artifacts[name] = back / name
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
-    if args.equipment_lot_only or args.unsold_equipment_only or args.unsold_variations_only or args.equipment_relot_only:
+    if args.equipment_lot_only or args.unsold_equipment_only or args.unsold_variations_only or args.equipment_relot_only or args.equipment_buyer_default_only:
         if not args.two_tabs:
             parser.error("Equipment lot checks require --two-tabs to verify player controls")
         operation = "unsold-equipment" if args.unsold_equipment_only else "equipment-lot"
@@ -160,6 +161,9 @@ def main():
         if args.equipment_relot_only:
             operation = "equipment-relot"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-equipment-lot.mjs")}
+        if args.equipment_buyer_default_only:
+            operation = "equipment-buyer-default"
+            artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

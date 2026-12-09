@@ -27,7 +27,8 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     }
     return who;
   }
-  const seller=await participant(),buyer=variant&&variant!=='relot'?null:await participant();
+  const resale=variant==='relot'||variant==='buyer-default';
+  const seller=await participant(),buyer=variant&&!resale?null:await participant();
   const start=await seller.view();
   const plans=[];
   const payments={
@@ -82,7 +83,7 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
   let projects=plans;
   if(unsold) {
     const recovered=await checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,seller,plans,lot,locked,variant});
-    if(variant!=='relot') return;
+    if(!resale) return;
     projects=await continueProjects({seller,plans,paid:recovered,fund,payment,request,jump});
     const second=await publish(projects);
     assert.notEqual(caseId,second.caseId);
@@ -98,6 +99,10 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
   const sold=await seller.view();
   assert.deepEqual(await one('SELECT status,leader,price::text FROM wave1_auction_lots WHERE id=$1',[lotId]),{status:'sold',leader:buyer.id,price:bid.amount});
   assert.equal(BigInt(sold.credits)-BigInt(locked.credits),BigInt(bid.amount));
+  if(variant==='buyer-default') {
+    const {checkFundedDefault}=await import('./wave1-funded-default.mjs');
+    return checkFundedDefault({db,one,jump,fund,payment,meter,request,origin,browserRun,participant,seller,buyer,projects,lot,original});
+  }
   for(const p of projects) {
     const inherited=won.recovery.nodes.find(n=>n.id===p.id);
     assert.deepEqual(await meter(p.id),{corporation_id:buyer.id,equipment_level:2,upgrade_project:p.project,basis:0});
@@ -225,7 +230,7 @@ async function checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,sel
   await checkProjects(paid);
   for(const p of plans) assert.equal((await fund(seller,p.left,409)).error.code,'STORAGE_UNAVAILABLE');
   console.log(`PASS unsold debt: gateway repaid ${closed.debt} once, treasury ${paid.credits}, nodes offline until manual start`);
-  if(variant==='relot') return paid;
+  if(variant==='relot'||variant==='buyer-default') return paid;
   if(variant) {
     // Keep scheduled bills away from the boundary while testing exact resource amounts.
     await jump(paid.recovery.now+60000);
