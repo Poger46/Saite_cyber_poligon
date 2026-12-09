@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--equipment-lot-only", action="store_true", help="Verify funded GPU and support handover on a restore of the running release")
     mode.add_argument("--verify-equipment", action="store_true", help="Test candidate equipment installments on a restore")
     mode.add_argument("--publish-equipment-if-passed", action="store_true", help="Publish the equipment candidate after its restored-copy and browser checks")
     mode.add_argument("--equipment-raid-only", action="store_true", help="Audit equipment funding, upkeep and the training raid on the installed release")
@@ -147,6 +148,11 @@ def main():
                      "test/storage-upgrade-preview.test.mjs"):
             artifacts[name] = back / name
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
+    if args.equipment_lot_only:
+        if not args.two_tabs:
+            parser.error("--equipment-lot-only requires --two-tabs for seller and winner controls")
+        operation = "equipment-lot"
+        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-equipment-lot.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

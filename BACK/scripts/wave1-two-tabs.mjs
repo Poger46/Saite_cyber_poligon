@@ -13,6 +13,19 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='equipment-lot-open') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const lotCard=page.locator('[data-auction-lot="'+lot+'"]');
+      await lotCard.waitFor();
+      for(const asset of node) {
+        const card=page.locator('[data-equipment-upgrade][data-node="'+asset.id+'"]');
+        await card.getByText('Взносы приостановлены до закрытия лота.').waitFor();
+        assert.equal(await card.getByRole('button',{name:'Внести в улучшение'}).count(),0);
+        assert.ok((await lotCard.innerText()).includes(asset.summary));
+      }
+      return {locked:node.length};
+    }
     if(scenario==='equipment-finish-l3') {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

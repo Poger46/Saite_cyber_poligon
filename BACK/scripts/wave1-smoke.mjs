@@ -94,6 +94,12 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
+    if(suite==='equipment-lot') {
+      const {checkEquipmentLot}=await import('./wave1-equipment-lot.mjs');
+      const {browserRun}=await import('./copy-browser.mjs');
+      await checkEquipmentLot({db,request,company,invite,origin,browserRun});
+      await db.end();process.exit(0);
+    }
     const {checkEconomy}=await import(['equipment','raid'].includes(suite)?'./wave1-equipment-raid.mjs':'./wave1-economy-audit.mjs');
     const suffix=randomBytes(4).toString('hex');
     await checkEconomy({db,request,company:name=>company(name+' '+suffix),
