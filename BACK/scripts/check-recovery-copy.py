@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--equipment-relot-only", action="store_true", help="Verify cumulative funding across an unsold lot and a later sale on a fresh restore")
     mode.add_argument("--unsold-variations-only", action="store_true", help="Check no-bid equipment lots, funding shortages and two-tab confirmations")
     mode.add_argument("--unsold-equipment-only", action="store_true", help="Verify owner recovery and funded L3 upgrades after a no-bid auction")
     mode.add_argument("--equipment-lot-only", action="store_true", help="Verify funded GPU and support handover on a restore of the running release")
@@ -150,12 +151,14 @@ def main():
                      "test/storage-upgrade-preview.test.mjs"):
             artifacts[name] = back / name
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
-    if args.equipment_lot_only or args.unsold_equipment_only or args.unsold_variations_only:
+    if args.equipment_lot_only or args.unsold_equipment_only or args.unsold_variations_only or args.equipment_relot_only:
         if not args.two_tabs:
             parser.error("Equipment lot checks require --two-tabs to verify player controls")
         operation = "unsold-equipment" if args.unsold_equipment_only else "equipment-lot"
         if args.unsold_variations_only:
             operation = "unsold-variations"
+        if args.equipment_relot_only:
+            operation = "equipment-relot"
         artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-equipment-lot.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:

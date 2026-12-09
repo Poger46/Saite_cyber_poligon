@@ -27,7 +27,7 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     }
     return who;
   }
-  const seller=await participant(),buyer=variant?null:await participant();
+  const seller=await participant(),buyer=variant&&variant!=='relot'?null:await participant();
   const start=await seller.view();
   const plans=[];
   const payments={
@@ -49,31 +49,47 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     plans.push({kind,id:n.id,project,first,receipt,left:payment(n.id,project,credits-paidCredits,data-paidData)});
   }
   await db.query('UPDATE corporations SET credits=0 WHERE id=$1',[seller.id]);
-  const {due}=await one('SELECT max(due_ms) AS due FROM wave1_meter WHERE corporation_id=$1',[seller.id]);
-  await jump(Number(due)+100);
-  const insolvent=await seller.view();
-  assert.ok(insolvent.debt>0&&!insolvent.online);
-  const {lotId}=await request('/wave1/recovery',{action:'publish',caseId:insolvent.auction.caseId,requestId:randomUUID()},seller.token);
-  const bidView=await (buyer??seller).view();
-  const lot=bidView.auction.lots.find(l=>l.id===lotId);
-  assert.equal(lot.invested,'1400'); // Support purchase and both installed L2 levels.
-  const frozen=await seller.view();
-  const cardChecks=[];
-  for(const p of plans) {
-    const asset=lot.assets.find(n=>n.id===p.id);
-    assert.deepEqual([asset.kind,asset.level,asset.project],[p.kind,2,p.project]);
-    assert.equal((await fund(seller,p.left,409)).error.code,'ASSETS_LOCKED');
-    if(buyer) assert.equal((await fund(buyer,p.left,409)).error.code,'LEVEL_CHANGED');
-    assert.deepEqual(await fund(seller,p.first),p.receipt);
-    assert.deepEqual((await meter(p.id)).upgrade_project,p.project);
-    const {paidCredits,paidData}=p.project;
-    cardChecks.push({id:p.id,summary:asset.name+' (внесено '+paidCredits+' кр. и '+paidData+' данных, осталось '+p.left.credits+' кр. и '+p.left.data+' данных)'});
+  async function publish(projects) {
+    const {due}=await one('SELECT max(due_ms) AS due FROM wave1_meter WHERE corporation_id=$1',[seller.id]);
+    await jump(Number(due)+100);
+    const insolvent=await seller.view();
+    assert.ok(insolvent.debt>0&&!insolvent.online);
+    const {lotId}=await request('/wave1/recovery',{action:'publish',caseId:insolvent.auction.caseId,requestId:randomUUID()},seller.token);
+    const bidView=await (buyer??seller).view();
+    const lot=bidView.auction.lots.find(l=>l.id===lotId);
+    assert.equal(lot.invested,'1400'); // Support purchase and both installed L2 levels.
+    const frozen=await seller.view();
+    const cardChecks=[];
+    for(const p of projects) {
+      const asset=lot.assets.find(n=>n.id===p.id);
+      assert.deepEqual([asset.kind,asset.level,asset.project],[p.kind,2,p.project]);
+      assert.equal((await fund(seller,p.left,409)).error.code,'ASSETS_LOCKED');
+      if(buyer) assert.equal((await fund(buyer,p.left,409)).error.code,'LEVEL_CHANGED');
+      assert.deepEqual(await fund(seller,p.first),p.receipt);
+      if(p.second) assert.deepEqual(await fund(seller,p.second),p.secondReceipt);
+      assert.deepEqual((await meter(p.id)).upgrade_project,p.project);
+      const {paidCredits,paidData}=p.project;
+      cardChecks.push({id:p.id,summary:asset.name+' (внесено '+paidCredits+' кр. и '+paidData+' данных, осталось '+p.left.credits+' кр. и '+p.left.data+' данных)'});
+    }
+    const locked=await seller.view();
+    assert.deepEqual([locked.credits,locked.storedData],[frozen.credits,frozen.storedData]);
+    assert.deepEqual(await browserRun({scenario:'equipment-lot-open',origin,token:seller.token,lot:lotId,node:cardChecks}),{locked:2});
+    console.log('PASS equipment lot locked: both projects visible in lot and locked in UI and API, old receipts replayed, no new seller debits; lot basis 1400');
+    return {lot,locked,caseId:insolvent.auction.caseId};
   }
-  const locked=await seller.view();
-  assert.deepEqual([locked.credits,locked.storedData],[frozen.credits,frozen.storedData]);
-  assert.deepEqual(await browserRun({scenario:'equipment-lot-open',origin,token:seller.token,lot:lotId,node:cardChecks}),{locked:2});
-  console.log('PASS equipment lot locked: both projects visible in lot and locked in UI and API, old receipts replayed, no new seller debits; lot basis 1400');
-  if(unsold) return checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,seller,plans,lot,locked,variant});
+  let {lot,locked,caseId}=await publish(plans);
+  const original=lot;
+  let projects=plans;
+  if(unsold) {
+    const recovered=await checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,seller,plans,lot,locked,variant});
+    if(variant!=='relot') return;
+    projects=await continueProjects({seller,plans,paid:recovered,fund,payment,request,jump});
+    const second=await publish(projects);
+    assert.notEqual(caseId,second.caseId);
+    assert.notEqual(lot.id,second.lot.id);
+    ({lot,locked}=second);
+  }
+  const lotId=lot.id;
   const bid={requestId:randomUUID(),lotId,amount:lot.min_bid};
   const offer=await request('/wave1/bids',{...bid,action:'bid-preview'},buyer.token);
   assert.ok((await request('/wave1/bids',{...bid,action:'bid',forecastToken:offer.forecastToken},buyer.token)).accepted);
@@ -82,7 +98,7 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
   const sold=await seller.view();
   assert.deepEqual(await one('SELECT status,leader,price::text FROM wave1_auction_lots WHERE id=$1',[lotId]),{status:'sold',leader:buyer.id,price:bid.amount});
   assert.equal(BigInt(sold.credits)-BigInt(locked.credits),BigInt(bid.amount));
-  for(const p of plans) {
+  for(const p of projects) {
     const inherited=won.recovery.nodes.find(n=>n.id===p.id);
     assert.deepEqual(await meter(p.id),{corporation_id:buyer.id,equipment_level:2,upgrade_project:p.project,basis:0});
     assert.equal(inherited.on,false);
@@ -95,6 +111,10 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     assert.deepEqual([fresh.paidCredits??0,fresh.paidData??0],[0,0]);
     assert.ok(!sold.recovery.nodes.some(n=>n.id===p.id));
     assert.equal((await fund(seller,{...p.left,requestId:randomUUID()},409)).error.code,'LEVEL_CHANGED');
+    if(p.second) {
+      const stale={...p.second,requestId:randomUUID()};
+      assert.equal((await fund(buyer,stale,409)).error.code,'FUNDING_CHANGED');
+    }
     const {cmd}=await browserRun({scenario:'equipment-finish-l3',origin,token:buyer.token,node:p.id});
     assert.deepEqual({...cmd,requestId:p.left.requestId},p.left);
     const [a,b]=await Promise.all([fund(buyer,cmd),fund(buyer,cmd)]);
@@ -104,8 +124,8 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     assert.equal(entries.length,2);
     assert.deepEqual(entries.find(e=>e.corporation_id===buyer.id),{corporation_id:buyer.id,n:1,total:-p.left.credits});
     const initialL2=p.kind==='gpu'?600:300;
-    assert.deepEqual(entries.find(e=>e.corporation_id===seller.id),{corporation_id:seller.id,n:2,total:-initialL2-p.project.paidCredits});
-    console.log(`PASS equipment lot ${p.kind}: fixed ${p.project.credits}/${p.project.data}, seller ${p.first.credits}/${p.first.data}, fresh ${fresh.credits}/${fresh.data}, buyer ${cmd.credits}/${cmd.data} once, installed L3 on original node`);
+    assert.deepEqual(entries.find(e=>e.corporation_id===seller.id),{corporation_id:seller.id,n:p.second?3:2,total:-initialL2-p.project.paidCredits});
+    console.log(`PASS equipment lot ${p.kind}: fixed ${p.project.credits}/${p.project.data}, seller total ${p.project.paidCredits}/${p.project.paidData}, fresh ${fresh.credits}/${fresh.data}, buyer ${cmd.credits}/${cmd.data} once, installed L3 on original node`);
   }
   const done=await buyer.view();
   const spent=BigInt(won.credits)-BigInt(done.credits),used=won.storedData-done.storedData;
@@ -116,18 +136,54 @@ export async function checkEquipmentLot({db,request,company,invite,origin,browse
     AND substring(idempotency_key from '([0-9]+)$')::numeric <= $3`,interval)).rows;
   for(const bill of bills) {
     const oldNode=won.recovery.nodes.find(n=>n.id===bill.entity_id);
-    assert.ok(oldNode.on&&!plans.some(p=>p.id===bill.entity_id));
+    assert.ok(oldNode.on&&!projects.some(p=>p.id===bill.entity_id));
     assert.equal(bill.amount,-{storage:4,gpu:12,support:4}[oldNode.kind]);
   }
   const upkeep=bills.reduce((sum,b)=>sum-b.amount,0);
   const {produced}=await one(`SELECT coalesce(sum(amount),0)::int AS produced FROM wave1_training_events
     WHERE corporation_id=$1 AND kind='PRODUCTION' AND game_ms>$2 AND game_ms<=$3`,interval);
-  assert.equal(spent,1901n+BigInt(upkeep));assert.equal(used,91-produced);
-  for(const p of plans) {
+  const credits=projects.reduce((sum,p)=>sum+p.left.credits,0), data=projects.reduce((sum,p)=>sum+p.left.data,0);
+  assert.deepEqual([credits,data],variant==='relot'?[1811,86]:[1901,91]);
+  assert.equal(spent,BigInt(credits+upkeep));assert.equal(used,data-produced);
+  for(const p of projects) {
     const q=done.recovery.nodes.find(n=>n.id===p.id).upgrade;
     assert.deepEqual([q.current.level,q.current.capacity,q.current.upkeep,q.next.level],p.kind==='gpu'?[3,270,18,4]:[3,12,6,4]);
   }
-  console.log(`PASS equipment lot completion: bid ${bid.amount}; two browser completions, 1901 credits and 91 data in installments; separate upkeep ${upkeep} (${bills.map(b=>-b.amount).join('+')}), production ${produced}; net cash -${spent}, net stock -${used}; one buyer posting per node`);
+  console.log(`PASS equipment lot completion: bid ${bid.amount}; two browser completions, ${credits} credits and ${data} data in installments; separate upkeep ${upkeep} (${bills.map(b=>-b.amount).join('+')}), production ${produced}; net cash -${spent}, net stock -${used}; one buyer posting per node`);
+  if(variant==='relot') {
+    const first=await one("SELECT status,assets,leader FROM wave1_auction_lots WHERE id=$1",[original.id]);
+    assert.deepEqual([first.status,first.leader,first.assets],['unsold',null,original.assets]);
+    const deals=await one("SELECT count(*)::int AS n FROM wave1_auction_lots WHERE corporation_id=$1 AND status='sold'",[seller.id]);
+    assert.equal(deals.n,1);
+    console.log(`PASS relot completion: first lot still unsold with original snapshot; second lot sold at ${bid.amount}, assumed debt ${lot.assumed_debt}; buyer paid 1811/86 separately to finish both original nodes once`);
+  }
+}
+
+async function continueProjects({seller,plans,paid,fund,payment,request,jump}) {
+  const recover=(action,fields)=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},seller.token);
+  assert.equal(paid.credits,'0');assert.ok(paid.externalData>=90);
+  await jump(paid.recovery.now+60000);
+  await recover('sell',{amount:90});
+  for(const kind of ['gpu','storage','support']) await recover('start',{node:paid.recovery.nodes.find(n=>n.kind===kind).id});
+  const before=await seller.view();
+  assert.ok(before.online&&before.debt===0);
+  assert.equal(before.credits,'90');assert.ok(before.storedData>=5);
+  const projects=[];
+  for(const p of plans) {
+    const credits=p.kind==='gpu'?60:30, data=p.kind==='gpu'?3:2;
+    const second=payment(p.id,p.project,credits,data);
+    const secondReceipt=await fund(seller,second);
+    assert.deepEqual(await fund(seller,second),secondReceipt);
+    assert.equal(secondReceipt.complete,false);
+    const project={...p.project,paidCredits:p.project.paidCredits+credits,paidData:p.project.paidData+data};
+    assert.deepEqual([secondReceipt.level,secondReceipt.paidCredits,secondReceipt.paidData],[2,project.paidCredits,project.paidData]);
+    projects.push({...p,second,secondReceipt,project,left:payment(p.id,project,project.credits-project.paidCredits,project.data-project.paidData)});
+  }
+  const after=await seller.view();
+  assert.deepEqual([after.credits,after.storedData,after.debt,after.online],['0',before.storedData-5,0,true]);
+  // The next real invoice opens a new bankruptcy case with this zero treasury.
+  console.log('PASS relot contributions: gateway sale 90, GPU +60/3, support +30/2, both L2; replays left treasury 0 and stock reduced by 5');
+  return projects;
 }
 
 async function checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,seller,plans,lot,locked,variant}) {
@@ -169,6 +225,7 @@ async function checkUnsold({db,one,jump,fund,meter,request,origin,browserRun,sel
   await checkProjects(paid);
   for(const p of plans) assert.equal((await fund(seller,p.left,409)).error.code,'STORAGE_UNAVAILABLE');
   console.log(`PASS unsold debt: gateway repaid ${closed.debt} once, treasury ${paid.credits}, nodes offline until manual start`);
+  if(variant==='relot') return paid;
   if(variant) {
     // Keep scheduled bills away from the boundary while testing exact resource amounts.
     await jump(paid.recovery.now+60000);
