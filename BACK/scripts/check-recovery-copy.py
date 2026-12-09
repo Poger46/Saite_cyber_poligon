@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--equipment-raid-only", action="store_true", help="Audit equipment funding, upkeep and the training raid on the installed release")
     mode.add_argument("--gateway-matrix-only", action="store_true", help="Exercise recovery choices from the same restored post-invoice state")
     mode.add_argument("--gateway-tie-only", action="store_true", help="Compare a gateway sale just before and exactly at the support bill on a restored release")
     mode.add_argument("--published-shortage-only", action="store_true", help="Verify exact shortages on a restore of the running release without replacing application code")
@@ -134,6 +135,9 @@ def main():
     if args.publish_if_passed:
         artifacts = {name: back / name for name in ("src/wave1.mjs", "scripts/wave1-smoke.mjs",
                                                     "scripts/wave1-support-requote.mjs", "scripts/wave1-gateway-restart-cases.mjs")}
+    if args.equipment_raid_only:
+        operation = "equipment-raid"
+        artifacts = {name: back / name for name in ("scripts/wave1-smoke.mjs", "scripts/wave1-equipment-raid.mjs", "scripts/wave1-test-actions.mjs")}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

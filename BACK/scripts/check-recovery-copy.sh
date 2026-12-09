@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-raid ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -39,6 +39,22 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+if [[ "$mode" == equipment-raid ]]; then
+  for suite in equipment raid; do
+    log="$state/$suite.log"
+    if [[ ${3:-} == two-tabs ]]; then export WAVE1_TWO_TAB_BRIDGE=1; fi
+    ECONOMY_SUITE="$suite" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy 2>>"$log" |
+      while IFS= read -r line; do
+        case "$line" in
+          'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
+          *) printf '%s\n' "$line" >>"$log" ;;
+        esac
+      done || { tail -24 "$log"; exit 1; }
+    grep -E '^PASS|^GAP' "$log"
+    echo "Evidence: $log"
+  done
+  exit 0
+fi
 if [[ "$mode" == publish ]]; then
   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -At -d "$qa" -c "SELECT count(*),coalesce(sum(amount-personal),0) FROM wave1_training_events WHERE kind='WIN' AND amount>personal" > "$state/prior-corporate-rewards.log"
   echo "Prior wins with a corporate share (count|credits): $(cat "$state/prior-corporate-rewards.log")"

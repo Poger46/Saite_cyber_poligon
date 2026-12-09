@@ -13,6 +13,18 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='equipment-offers') {
+      const page=await context.newPage();
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const corp=page.locator('#corporation');
+      await corp.getByRole('button',{name:/Купить поддержку L1/}).waitFor();
+      const funding=corp.getByRole('button',{name:'Внести в улучшение'});
+      await funding.first().waitFor();
+      const fundable=await funding.evaluateAll(buttons=>buttons.map(b=>b.closest('[data-node]')?.dataset.node));
+      const other=corp.getByRole('button',{name:/улучш.*(GPU|поддержк)|(GPU|поддержк).*улучш/i});
+      assert.equal(await other.count(),0);
+      return {fundable};
+    }
     if(['kit-change-goal','kit-turn-off','kit-lower-goal'].includes(scenario)) {
       const page=await context.newPage();
       await page.goto(origin,{waitUntil:'domcontentloaded'});

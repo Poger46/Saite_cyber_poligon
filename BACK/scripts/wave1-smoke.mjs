@@ -93,7 +93,8 @@ try {
     await db.end();process.exit(0);
   }
   if(process.argv.includes('--economy-audit-copy')) {
-    const {checkEconomy}=await import('./wave1-economy-audit.mjs');
+    const suite=process.env.ECONOMY_SUITE;
+    const {checkEconomy}=await import(['equipment','raid'].includes(suite)?'./wave1-equipment-raid.mjs':'./wave1-economy-audit.mjs');
     const suffix=randomBytes(4).toString('hex');
     await checkEconomy({db,request,company:name=>company(name+' '+suffix),
       invite:(corp,name,...args)=>invite(corp,name.slice(0,20)+'_'+suffix,...args)},process.env.ECONOMY_SUITE);
