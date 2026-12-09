@@ -875,7 +875,7 @@ async function staticFile(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   try { if (url.pathname.startsWith("/api/")) await api(req, res, url); else if (!(await staticFile(req, res, url))) json(res, 404, { error: { code: "NOT_FOUND", message: "Страница не найдена" } }); }
-  catch (error) { console.error(new Date().toISOString(), error); if (!res.headersSent) { if(error.status===429 && Number.isSafeInteger(error.retryAfter)) res.setHeader('Retry-After',String(error.retryAfter)); json(res, error.status || 500, { error: { code: error.code || "INTERNAL_ERROR", message: error.status ? error.message : "Внутренняя ошибка сервера", ...(error.status===429 && error.retryAfter?{retryAfter:error.retryAfter}:{}) } }); } else res.end(); }
+  catch (error) { if (!error.status || error.status >= 500) console.error(new Date().toISOString(), error); if (!res.headersSent) { if(error.status===429 && Number.isSafeInteger(error.retryAfter)) res.setHeader('Retry-After',String(error.retryAfter)); json(res, error.status || 500, { error: { code: error.code || "INTERNAL_ERROR", message: error.status ? error.message : "Внутренняя ошибка сервера", ...(error.status===429 && error.retryAfter?{retryAfter:error.retryAfter}:{}) } }); } else res.end(); }
 });
 
 // Longer than Traefik's default 90-second idle upstream timeout.

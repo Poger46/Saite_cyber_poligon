@@ -757,10 +757,12 @@ $("#refresh").onclick = () => { return refresh(); }; $("#logout").onclick = logo
 $("#cliForm").onsubmit=(event)=>{event.preventDefault();const input=$("#cliInput");const value=input.value;input.value="";runCli(value);};
 $("#cliInput").onkeydown=(event)=>{if(event.key==="ArrowUp"){event.preventDefault();cliHistoryIndex=Math.max(0,cliHistoryIndex-1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="ArrowDown"){event.preventDefault();cliHistoryIndex=Math.min(cliHistory.length,cliHistoryIndex+1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="Tab"){event.preventDefault();const commands=["help","whoami","status","corporation","nodes","incidents","focus","ls","cd","pwd","cat","connect","respond","block","buy_server","upgrade","watchlist","clear","exit"];const match=commands.find((item)=>item.startsWith(event.target.value.toLowerCase()));if(match)event.target.value=match;}};
 function logout() { document.querySelector("#bidWarning")?.close(); $("#payrollDialog").close(); dirtyControls.clear(); mapSignature=""; mapSelected=null; mapQuery=""; mapKind="all"; $("#accountRecovery").hidden=true; $("#accountRecovery").replaceChildren(); if (token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}); token = ""; state = null; eventRevision++; localStorage.removeItem("hvdToken"); events?.close(); $("#app").hidden = true; $("#login").hidden = false; $("#connection").textContent = "Не подключено"; }
+let eventsRetryDelay = 3000;
 async function connectEvents() {
   events?.close();
   try {
     const { ticket } = await api("/events-ticket", { method: "POST", body: "{}" });
+    eventsRetryDelay = 3000;
     events = new EventSource(`/api/v1/events?ticket=${encodeURIComponent(ticket)}&compact=1`);
     const sessionToken = token;
     ["state.snapshot","incident","invitation","corporation","watchlist","reward","approval","game-session","emergency-stop"].forEach((name)=>events.addEventListener(name,event=>{
@@ -770,7 +772,11 @@ async function connectEvents() {
       void refresh();
     }));
     events.onerror = () => { events?.close(); setTimeout(() => { if (token) connectEvents(); }, 1500); };
-  } catch { setTimeout(() => { if (token) connectEvents(); }, 3000); }
+  } catch (error) {
+    if (error.status === 401) { logout(); return; }
+    setTimeout(() => { if (token) connectEvents(); }, eventsRetryDelay);
+    eventsRetryDelay = Math.min(eventsRetryDelay * 2, 60000);
+  }
 }
 async function acceptAuth(result) { events?.close(); state = null; eventRevision++; token = result.accessToken; localStorage.setItem("hvdToken", token); await refresh(); connectEvents(); if (result.recoveryCode) showRecovery("#accountRecovery", result.recoveryCode); }
 const inviteFromLink = new URLSearchParams(location.hash.slice(1)).get("invite");
