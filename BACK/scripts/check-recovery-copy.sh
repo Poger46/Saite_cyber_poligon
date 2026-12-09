@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
+[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -76,9 +76,9 @@ publish_verified(){
   trap - ERR
   printf '%s\n' "PUBLISHED: $release" "BACKUP: $state/pre-switch.dump"
 }
-if [[ "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]; then
+if [[ "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]; then
   suites=(equipment raid)
-  if [[ "$mode" == equipment-lot ]]; then suites=(equipment-lot); elif [[ "$mode" != equipment-raid ]]; then suites+=(funding); fi
+  if [[ "$mode" == unsold-equipment || "$mode" == equipment-lot ]]; then suites=("$mode"); elif [[ "$mode" != equipment-raid ]]; then suites+=(funding); fi
   for suite in "${suites[@]}"; do
     flag=--economy-audit-copy
     if [[ "$suite" == funding ]]; then flag=--funding-copy; fi
@@ -94,6 +94,10 @@ if [[ "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipm
     grep -E '^PASS|^GAP' "$log"
     echo "Evidence: $log"
   done
+  if [[ "$mode" == unsold-equipment ]]; then
+    grep -q '^PASS unsold completion:' "$state/unsold-equipment.log"
+    exit 0
+  fi
   if [[ "$mode" == equipment-lot ]]; then
     grep -q '^PASS equipment lot completion:' "$state/equipment-lot.log"
     exit 0
