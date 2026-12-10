@@ -753,32 +753,97 @@ document.addEventListener("change", event => {
   transfer.dataset.amount=String(trainingRequest);
   transfer.textContent=transferLabel(Math.min(trainingRequest,Number(transfer.dataset.limit)));
 });
-$("#refresh").onclick = () => { return refresh(); }; $("#logout").onclick = logout;
+$("#refresh").onclick = () => { return refresh(); }; $("#logout").onclick = () => logout();
 $("#cliForm").onsubmit=(event)=>{event.preventDefault();const input=$("#cliInput");const value=input.value;input.value="";runCli(value);};
 $("#cliInput").onkeydown=(event)=>{if(event.key==="ArrowUp"){event.preventDefault();cliHistoryIndex=Math.max(0,cliHistoryIndex-1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="ArrowDown"){event.preventDefault();cliHistoryIndex=Math.min(cliHistory.length,cliHistoryIndex+1);event.target.value=cliHistory[cliHistoryIndex]||"";}if(event.key==="Tab"){event.preventDefault();const commands=["help","whoami","status","corporation","nodes","incidents","focus","ls","cd","pwd","cat","connect","respond","block","buy_server","upgrade","watchlist","clear","exit"];const match=commands.find((item)=>item.startsWith(event.target.value.toLowerCase()));if(match)event.target.value=match;}};
-function logout() { document.querySelector("#bidWarning")?.close(); $("#payrollDialog").close(); dirtyControls.clear(); mapSignature=""; mapSelected=null; mapQuery=""; mapKind="all"; $("#accountRecovery").hidden=true; $("#accountRecovery").replaceChildren(); if (token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}); token = ""; state = null; eventRevision++; localStorage.removeItem("hvdToken"); events?.close(); $("#app").hidden = true; $("#login").hidden = false; $("#connection").textContent = "Не подключено"; }
-let eventsRetryDelay = 3000;
-async function connectEvents() {
+let eventReconnectTimer;
+let eventConnectionGeneration = 0;
+
+function stopEvents() {
+  eventConnectionGeneration++;
+  clearTimeout(eventReconnectTimer);
+  eventReconnectTimer = undefined;
   events?.close();
+  events = null;
+}
+
+function logout(revoke = true) {
+  stopEvents();
+  document.querySelector("#bidWarning")?.close();
+  $("#payrollDialog").close();
+  dirtyControls.clear();
+  mapSignature = "";
+  mapSelected = null;
+  mapQuery = "";
+  mapKind = "all";
+  $("#accountRecovery").hidden = true;
+  $("#accountRecovery").replaceChildren();
+  if (revoke && token) api("/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
+  if (localStorage.getItem("hvdToken") === token) localStorage.removeItem("hvdToken");
+  token = "";
+  state = null;
+  eventRevision++;
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  $("#connection").textContent = "Не подключено";
+}
+
+async function connectEvents(retryDelay = 3000) {
+  stopEvents();
+  const sessionToken = token;
+  if (!sessionToken) return;
+  const generation = eventConnectionGeneration;
+  const isCurrent = () => token === sessionToken && generation === eventConnectionGeneration;
+  function retry(delay) {
+    if (!isCurrent()) return;
+    clearTimeout(eventReconnectTimer);
+    eventReconnectTimer = setTimeout(() => {
+      if (isCurrent()) void connectEvents(Math.min(delay * 2, 60000));
+    }, delay);
+  }
   try {
     const { ticket } = await api("/events-ticket", { method: "POST", body: "{}" });
-    eventsRetryDelay = 3000;
-    events = new EventSource(`/api/v1/events?ticket=${encodeURIComponent(ticket)}&compact=1`);
-    const sessionToken = token;
-    ["state.snapshot","incident","invitation","corporation","watchlist","reward","approval","game-session","emergency-stop"].forEach((name)=>events.addEventListener(name,event=>{
-      if (token !== sessionToken) return;
+    if (!isCurrent()) return;
+    const stream = new EventSource(`/api/v1/events?ticket=${encodeURIComponent(ticket)}&compact=1`);
+    events = stream;
+    let opened = false;
+    stream.onopen = () => { opened = true; };
+    ["state.snapshot","incident","invitation","corporation","watchlist","reward","approval","game-session","emergency-stop"].forEach((name)=>stream.addEventListener(name,event=>{
+      if (!isCurrent() || events !== stream) return;
       if (name === "incident") { try { if (updateIncident(JSON.parse(event.data).payload)) return; } catch {} }
       else eventRevision++;
       void refresh();
     }));
-    events.onerror = () => { events?.close(); setTimeout(() => { if (token) connectEvents(); }, 1500); };
+    stream.onerror = () => {
+      if (!isCurrent() || events !== stream) return;
+      stream.close();
+      events = null;
+      retry(opened ? 1500 : retryDelay);
+    };
   } catch (error) {
-    if (error.status === 401) { logout(); return; }
-    setTimeout(() => { if (token) connectEvents(); }, eventsRetryDelay);
-    eventsRetryDelay = Math.min(eventsRetryDelay * 2, 60000);
+    if (!isCurrent()) return;
+    if (error.status === 401) {
+      logout(false);
+      $("#loginError").textContent = "Сессия истекла. Войдите снова.";
+      return;
+    }
+    if (error.status === 408 || error.status === 429 || error.status >= 500 || !error.status) retry(retryDelay);
+    else notice(error.message, true);
   }
 }
-async function acceptAuth(result) { events?.close(); state = null; eventRevision++; token = result.accessToken; localStorage.setItem("hvdToken", token); await refresh(); connectEvents(); if (result.recoveryCode) showRecovery("#accountRecovery", result.recoveryCode); }
+
+async function acceptAuth(result) {
+  stopEvents();
+  state = null;
+  eventRevision++;
+  const sessionToken = result.accessToken;
+  token = sessionToken;
+  localStorage.setItem("hvdToken", token);
+  await refresh();
+  if (token !== sessionToken) return;
+  void connectEvents();
+  if (result.recoveryCode) showRecovery("#accountRecovery", result.recoveryCode);
+}
 const inviteFromLink = new URLSearchParams(location.hash.slice(1)).get("invite");
 if (inviteFromLink) {
   $("#waveInvite").value = inviteFromLink;
@@ -808,7 +873,8 @@ for (const id of ["loginForm", "registerForm", "resetPasswordForm"]) {
     finally { delete form.dataset.busy; buttons.forEach(button => { button.disabled = false; button.removeAttribute("aria-busy"); }); }
   };
 }
-if (token) refresh().then(() => { if (token) connectEvents(); });
+const savedSessionToken = token;
+if (savedSessionToken) refresh().then(() => { if (token === savedSessionToken) void connectEvents(); });
 setInterval(() => { if (token && (state?.wave?.training || state?.incidents.some((incident) => !incident.finished_at && incident.expires_at))) refresh(); }, 5000);
 document.addEventListener("visibilitychange",()=>{if(token)api("/session/presence",{method:"POST",body:JSON.stringify({backgrounded:document.hidden})}).catch(()=>{});});
 
