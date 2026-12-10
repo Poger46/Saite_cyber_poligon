@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import socketserver
 import subprocess
 import threading
@@ -64,6 +65,9 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--transfer-regression", choices=("installed", "candidate"),
+                      help="Run the same equipment and auction suites on independent restores before or after refactoring node transfer")
+    parser.add_argument("--transfer-snapshot", help="Reuse the before.dump of a named transfer regression run")
     mode.add_argument("--equipment-buyer-default-only", action="store_true", help="Verify funded equipment resale after the winner defaults on inherited upkeep")
     mode.add_argument("--equipment-relot-only", action="store_true", help="Verify cumulative funding across an unsold lot and a later sale on a fresh restore")
     mode.add_argument("--unsold-variations-only", action="store_true", help="Check no-bid equipment lots, funding shortages and two-tab confirmations")
@@ -86,6 +90,8 @@ def main():
     mode.add_argument("--publish-if-passed", action="store_true", help="Switch the game service only after the restored-copy acceptance passes")
     parser.add_argument("--two-tabs", action="store_true", help="Drive the QA copy through SSH with two local Playwright tabs")
     args = parser.parse_args()
+    if args.transfer_snapshot and (not args.transfer_regression or not re.fullmatch(r"recovery_[0-9a-f]{12}", args.transfer_snapshot)):
+        parser.error("--transfer-snapshot requires a transfer regression and a recovery run ID")
     if args.two_tabs and (args.cascade_only or args.kit_restart_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
         parser.error("--two-tabs requires WAVE1_BROWSER_DRIVER and a regular acceptance run")
     if (args.verify_equipment or args.publish_equipment_if_passed or args.gateway_matrix_only or args.gateway_tie_only or args.published_shortage_only or args.support_shortage_only or args.support_requote_only or args.kit_lower_only or args.kit_decisions_only or args.publish_if_passed) and not args.two_tabs:
@@ -164,6 +170,14 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
+    if args.transfer_regression:
+        if not args.two_tabs:
+            parser.error("Transfer regression needs --two-tabs for browser confirmations")
+        operation = "transfer-regression"
+        artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
+        if args.transfer_regression == "candidate":
+            for name in ("src/auction-bids.mjs", "src/node-transfer.mjs"):
+                artifacts[name] = back / name
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():
@@ -189,6 +203,8 @@ def main():
                     uploaded.append(path)
                     checks.append("echo '" + hashlib.sha256(blob).hexdigest() + "  " + path + "' | sha256sum --quiet -c -")
                 command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag + " " + operation + (" two-tabs" if args.two_tabs else "")])
+                if args.transfer_snapshot:
+                    command += " " + args.transfer_snapshot
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()

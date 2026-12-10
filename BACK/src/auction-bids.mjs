@@ -3,6 +3,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {hour} from './recovery.mjs';
 import {forecastBidDebts} from './bid-forecast.mjs';
 import {withdraw,depositCorporate} from './storage-lots.mjs';
+import {transferNode} from './node-transfer.mjs';
 
 export async function auctionEntry(c,company,lot,kind,amount,balance,at) {
   await c.query(`INSERT INTO economy_transactions(id,corporation_id,type,amount,balance_after,entity_id,idempotency_key,details)
@@ -108,20 +109,15 @@ export async function awardLot(c,id,at) {
     WHERE corporation_id=$1`,[seller,ids,l.debt_at_open]);
   const primary=b.storage_id??l.assets.find(n=>n.kind==='storage')?.id;
   const gpu=b.gpu_id??l.assets.find(n=>n.kind==='gpu')?.id;
-  const nodes=await c.query(`UPDATE nodes SET corporation_id=$2,
-    parent_node_id=CASE WHEN parent_node_id=ANY($3) THEN parent_node_id ELSE $4 END
-    WHERE corporation_id=$1 AND id=ANY($3)`,[seller,buyer,ids,b.gateway_id]);
-  if(nodes.rowCount!==ids.length) throw Error('Frozen asset owner changed');
-  await c.query('UPDATE wave1_support SET corporation_id=$2,next_bill=$4,request_id=gen_random_uuid() WHERE corporation_id=$1 AND node_id=ANY($3)',[seller,buyer,ids,at+hour]);
   // Allocate the actual winning price once, in proportion to the recorded investment.
   let weight=0n,allocated=0n;
   for(const n of l.assets) {
     weight+=BigInt(n.invested);
     const cumulative=weight*BigInt(l.price)/BigInt(l.invested);
-    const moved=await c.query(`UPDATE wave1_meter SET corporation_id=$2,running_since=NULL,due_ms=$3,accrued=0,
-      acquired_ms=$3::bigint-3600000,bought_basis=$4,upgrade_basis=0,units=$5,cycle_ms=NULL,selling=false WHERE node_id=$1 AND corporation_id=$6`,
-      [n.id,buyer,at+hour,String(cumulative-allocated),n.id===primary?0:n.stored,seller]);
-    if(!moved.rowCount) throw Error('Frozen meter missing');
+    await transferNode(c, {
+      nodeId:n.id, sellerId:seller, buyerId:buyer, buyerGatewayId:b.gateway_id,
+      transferredIds:ids, at, purchaseBasis:cumulative-allocated, storedUnits:n.id===primary?0:n.stored,
+    });
     allocated=cumulative;
   }
   await c.query(`UPDATE wave1_training SET state=jsonb_build_object('phase','known','version',coalesce((state->>'version')::integer,0)+1,

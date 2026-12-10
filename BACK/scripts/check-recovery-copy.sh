@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
+[[ "$mode" == transfer-regression || "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -23,7 +23,12 @@ source /etc/cyber-mvp/app.env
 set +a
 db=${DATABASE_URL##*/}
 [[ "$db" == italon_* && "$db" != "$qa" ]]
-runuser -u postgres -- pg_dump -Fc "$db" > "$state/before.dump"
+if [[ "$mode" == transfer-regression && -n "${4:-}" ]]; then
+  [[ "$4" =~ ^recovery_[0-9a-f]{12}$ ]]
+  ln "/var/backups/cyber-mvp/$4/before.dump" "$state/before.dump"
+else
+  runuser -u postgres -- pg_dump -Fc "$db" > "$state/before.dump"
+fi
 pg_restore -l "$state/before.dump" >/dev/null
 runuser -u postgres -- createdb -O cyber_mvp "$qa"
 sandbox=$(mktemp -d /var/tmp/cyber-recovery-XXXXXXXX)
@@ -42,6 +47,41 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+if [[ "$mode" == transfer-regression ]]; then
+  export WAVE1_TWO_TAB_BRIDGE=1
+  for suite in equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery; do
+    if [[ "$suite" != equipment ]]; then
+      runuser -u postgres -- dropdb "$qa"
+      runuser -u postgres -- createdb -O cyber_mvp "$qa"
+      runuser -u postgres -- pg_restore --exit-on-error -d "$qa" < "$state/before.dump"
+    fi
+    flag=--economy-audit-copy
+    case "$suite" in
+      equipment) marker='PASS support installments:' ;;
+      raid) marker='PASS system raid' ;;
+      equipment-lot) marker='PASS equipment lot completion:' ;;
+      unsold-equipment) marker='PASS unsold completion:' ;;
+      unsold-variations) marker='PASS variant mixed complete' ;;
+      equipment-relot) marker='PASS relot completion:' ;;
+      equipment-buyer-default) marker='PASS funded default completion:' ;;
+      bids) marker='PASS AU sale and inherited debt:'; flag=--bids-copy ;;
+      recovery) marker='PASS AT-78 COMPLETE:'; flag=--recovery-copy ;;
+    esac
+    log="$state/$suite.log"
+    ECONOMY_SUITE="$suite" runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs "$flag" 2>>"$log" |
+      while IFS= read -r line; do
+        case "$line" in
+          'QA_TWO_TABS '*) printf '%s\n' "$line" ;;
+          *) printf '%s\n' "$line" >>"$log" ;;
+        esac
+      done || { tail -15 "$log"; exit 1; }
+    grep -Fq "$marker" "$log"
+    if grep -q '^GAP' "$log"; then grep '^GAP' "$log"; exit 1; fi
+    printf '%s: %s checks passed\n' "$suite" "$(grep -c '^PASS' "$log")"
+  done
+  echo "Evidence: $state"
+  exit 0
+fi
 publish_verified(){
   root=/opt/cyber-mvp
   release="$root/releases/$tag"
