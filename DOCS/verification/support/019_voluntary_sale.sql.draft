@@ -1,0 +1,32 @@
+-- DRAFT, NOT VERIFIED. Copy to BACK/sql/019_voluntary_sale.sql only after it has been
+-- applied on a QA copy and the regression baseline has been re-run (see HANDOFF-codex.md).
+-- ADR-017: voluntary node sale. A proposal fixes the system price at creation and is
+-- settled once by the buyer. Receipts make repeated confirmations return the same result.
+CREATE TABLE IF NOT EXISTS wave1_sale_proposals (
+  id uuid PRIMARY KEY,
+  node_id uuid NOT NULL REFERENCES nodes(id),
+  seller_corporation_id uuid NOT NULL REFERENCES corporations(id),
+  buyer_corporation_id uuid NOT NULL REFERENCES corporations(id),
+  invested bigint NOT NULL CHECK (invested >= 0),
+  price bigint NOT NULL CHECK (price >= 0),
+  status text NOT NULL CHECK (status IN ('OPEN','ACCEPTED','WITHDRAWN','EXPIRED')),
+  created_ms bigint NOT NULL,
+  expires_ms bigint NOT NULL,
+  created_by uuid NOT NULL,
+  settled_by uuid,
+  settled_ms bigint,
+  CHECK (seller_corporation_id <> buyer_corporation_id),
+  CHECK (expires_ms > created_ms)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS wave1_sale_one_open_per_node
+  ON wave1_sale_proposals(node_id) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS wave1_sale_by_buyer ON wave1_sale_proposals(buyer_corporation_id, status);
+
+CREATE TABLE IF NOT EXISTS wave1_sale_receipts (
+  buyer_corporation_id uuid NOT NULL REFERENCES corporations(id),
+  request_id uuid NOT NULL,
+  proposal_id uuid NOT NULL REFERENCES wave1_sale_proposals(id),
+  result jsonb NOT NULL,
+  created_ms bigint NOT NULL,
+  PRIMARY KEY (buyer_corporation_id, request_id)
+);
