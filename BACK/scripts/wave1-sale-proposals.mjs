@@ -50,6 +50,8 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
   console.log('PASS AT-63 acceptance: 7 offered, 6 unloaded via API, stale quote rejected; browser confirmed 1 unit and 10 debt for 600 credits, buyer primary remained 100/100, seller retained 6; concurrent retries and retry after payment returned one receipt, one transfer, one payment at +1h');
   // The six retained units are now on the seller's last warehouse.
   const last=(await view(owner)).recovery.nodes.find(n=>n.primary).id;
+  // Give the last node a recorded purchase basis so its actual sale finances the replacement.
+  await db.query('UPDATE wave1_meter SET bought_basis=1001,acquired_ms=0 WHERE node_id=$1',[last]);
   const gateway=async()=>(await db.query('SELECT gateway_id,external_data FROM wave1_companies WHERE corporation_id=$1',[seller.id])).rows[0];
   const gateBefore=await gateway();
   const lastQuote=(await view(owner)).sales.nodes.find(n=>n.node===last);
@@ -67,6 +69,49 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
   const target=(await db.query('SELECT corporation_id,units FROM wave1_meter WHERE node_id=$1',[last])).rows[0];
   assert.deepEqual(target,{corporation_id:buyer.id,units:6});
   console.log('PASS AT-63 last warehouse: two simultaneous first confirmations returned identical receipts; 6 retained units delivered on the node, seller primary removed, gateway and buffer preserved');
+  const replace=(cmd,status=200)=>request('/wave1/replacement-storage',cmd,owner,status);
+  const empty=await view(owner);
+  assert.equal(empty.recovery.replacement.sale,lastOffer.id);
+  const gpu=empty.recovery.nodes.find(n=>n.kind==='gpu');
+  const basePurchase={companyId:seller.id,sale:lastOffer.id,requestId:randomUUID()};
+  const off=await replace({...basePurchase,action:'preview'});
+  assert.equal(off.preview.online,false);
+  await request('/wave1/recovery',{action:'start',node:gpu.id,requestId:randomUUID()},owner);
+  const updatedPrice=await replace({...basePurchase,action:'confirm',quote:off.quote});
+  assert.equal(updatedPrice.preview.online,true);
+  const fundsBefore=await credits(seller.id), gateAtPurchase=await gateway();
+  const purchase=await browserRun({origin,token:owner,scenario:'replacement-storage',node:lastOffer.id});
+  const r=purchase.receipt;
+  assert.equal(r.price,800);assert.equal(r.workPay,0);assert.equal(r.data,0);assert.equal(r.capacity,100);
+  assert.equal(r.units,0);assert.equal(r.online,true);assert.notEqual(r.node,last);
+  assert.equal(r.firstCycle,r.at+3600000);assert.equal(r.firstBill,r.firstCycle);
+  const state=async()=>(await db.query(`SELECT w.storage_id,w.stored_data,w.gateway_id,w.external_data,
+    n.parent_node_id,m.equipment_level,m.due_ms,w.next_storage,w.mode FROM wave1_companies w
+    JOIN nodes n ON n.id=w.storage_id JOIN wave1_meter m ON m.node_id=n.id WHERE w.corporation_id=$1`,[seller.id])).rows[0];
+  const start=await state();
+  assert.equal(start.storage_id,r.node);assert.equal(start.parent_node_id,gateAtPurchase.gateway_id);
+  assert.equal(start.mode,'accumulate');assert.equal(start.equipment_level,1);assert.equal(start.stored_data,0);
+  assert.equal(Number(start.due_ms),r.firstBill);assert.equal(Number(start.next_storage),r.firstCycle);
+  assert.deepEqual(await gateway(),gateAtPurchase);assert.equal(await credits(seller.id),fundsBefore-800n);
+  assert.deepEqual(await replace(purchase.cmd),r);
+  assert.equal((await replace({...purchase.cmd,requestId:randomUUID()},409)).error.code,'REPLACEMENT_UNAVAILABLE');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM wave1_meter WHERE corporation_id=$1 AND kind='storage'",[seller.id])).rows[0].n,1);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM economy_transactions WHERE entity_id=$1 AND type='SERVER_PURCHASE' AND amount=-800",[r.node])).rows[0].n,1);
+  // Move close to the verified boundary, leaving room for real HTTP/browser latency.
+  await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[r.firstCycle-60000]);
+  assert.equal((await view(owner)).storedData,0);
+  const bills=async()=>(await db.query("SELECT amount,idempotency_key FROM economy_transactions WHERE entity_id=$1 AND type='NODE_UPKEEP'",[r.node])).rows;
+  assert.equal((await bills()).length,0);
+  await db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[r.firstCycle]);
+  const produced=await view(owner);assert.equal(produced.storedData,5);assert.equal(produced.online,true);
+  assert.equal(produced.recovery.storageUpgrade.current.capacity,100);assert.equal(produced.debt,0);
+  assert.deepEqual(await replace(purchase.cmd),r);
+  const events=(await db.query("SELECT amount,game_ms FROM wave1_training_events WHERE corporation_id=$1 AND kind='PRODUCTION' AND game_ms>=$2",[seller.id,r.at])).rows;
+  assert.equal(events.length,1);assert.equal(Number(events[0].game_ms),r.firstCycle);assert.equal(events[0].amount,5);
+  const invoices=await bills();assert.equal(invoices.length,1);assert.equal(Number(invoices[0].amount),-4);
+  assert.ok(invoices[0].idempotency_key.endsWith(':'+r.firstBill));
+  assert.deepEqual((await db.query('SELECT corporation_id,units FROM wave1_meter WHERE node_id=$1',[last])).rows[0],target);
+  console.log('PASS AT-63 replacement: browser purchase 800 credits, 0 data; two simultaneous confirmations and retries returned one receipt, one node and one debit; primary L1 0/100, unchanged gateway and buffer, sold stock 6 retained by buyer; at +59 min 0 units and 0 invoices, at +60 min 5 units and one invoice of 4');
 }
 
 export async function checkSaleProposals({db,request,company,invite,origin,browserRun}) {

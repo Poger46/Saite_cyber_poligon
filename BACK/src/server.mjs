@@ -480,7 +480,7 @@ async function api(req, res, url) {
     path === '/api/v1/corporations/invitations' || /^\/api\/v1\/corporations\/invitations\/[a-f0-9-]{36}\/(accept|decline|cancel)$/i.test(path))) ||
     (method === 'PATCH' && (/^\/api\/v1\/corporations\/members\/[a-f0-9-]{36}\/payroll$/i.test(path) ||
       /^\/api\/v1\/corporations\/me\/members\/[a-f0-9-]{36}$/i.test(path)));
-  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/sales','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
+  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/replacement-storage','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/sales','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
     fail(409,'WAVE1_DEMO','Эта операция появится на следующем этапе первой волны');
   if (path === "/api/v1/auth/register" && method === "POST") {
     await limit(req, "register", 5, 60 * 60 * 1000); const data = await body(req); const session = await currentGameSession(); if (session && !session.registration_open) fail(403, "REGISTRATION_CLOSED", "Регистрация закрыта организатором"); const login = username(data.username); const secret = data.password; const displayName = text(data.displayName, "displayName"); const credentials = await makePassword(secret); const recovery = makeRecoveryCode();
@@ -646,15 +646,24 @@ async function api(req, res, url) {
       return receipt;
     }));
   }
-  if(waveEnabled && path==='/api/v1/wave1/support' && method==='POST') {
+  if(waveEnabled && ['/api/v1/wave1/support','/api/v1/wave1/replacement-storage'].includes(path) && method==='POST') {
     const data=await body(req), key=uuid(data.requestId,'requestId');
     const member=await membership(pool,player.id);
     if(!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
     const result=await tx(async c=>{
       if(data.action!==undefined && !['preview','confirm'].includes(data.action)) fail(400,'INVALID_ACTION','Неизвестная операция покупки');
       const purchase={action:data.action,quote:data.quote,requestId:key};
+      const replacement=path.endsWith('/replacement-storage');
+      if(replacement) {
+        if(!purchase.action) fail(400,'INVALID_ACTION','Требуется предпросмотр или подтверждение');
+        if(uuid(data.companyId,'companyId')!==member.corporation_id) fail(409,'COMPANY_CHANGED','Изменилась компания');
+        purchase.kind='replacement';
+        purchase.sale=uuid(data.sale,'sale');
+        if(purchase.action==='confirm' && typeof data.quote!=='string') fail(400,'INVALID_QUOTE','Требуется подтверждение условий');
+      }
       const result=await settle(c,member.corporation_id,{actorId:player.id,purchase,fail});
-      if(result.created) await payServerWork(c,member.corporation_id,player.id,'purchase',result.node_id,key,fail,economyEntry);
+      if(result.created) await payServerWork(c,member.corporation_id,player.id,'purchase',replacement?result.receipt.node:result.node_id,key,fail,economyEntry);
+      if(replacement && result.receipt) return result.receipt;
       return result;
     });
     return json(res,200,result);

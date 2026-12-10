@@ -2,6 +2,7 @@ import {waveMember} from './wave1-authority.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {activePayroll} from './payroll.mjs';
 import {fundEquipment} from './storage-funding.mjs';
+import {replacementSale,buyReplacement} from './replacement-storage.mjs';
 import {readFileSync} from 'node:fs';
 
 export const waveEnabled = process.env.CYBER_WAVE1 === '1';
@@ -352,6 +353,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   await saveMeters(c,id,meters);
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
+  if(purchase?.kind==='replacement') return buyReplacement(c,row,meters,now,actorId,purchase,fail,ledger);
   if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail,raid,obligations);
   if(sale) return saleCommand(c,row,meters,actorId,sale,saleNow,fail);
   if(funding) return fundEquipment(c,row,meters,now,actorId,funding,fail,ledger);
@@ -366,6 +368,10 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
+  if(recoveryView && !row.storage_id) {
+    const sale=await replacementSale(c,row,meters);
+    if(sale) recoveryView.replacement={sale,price:profile.servers.storage.P};
+  }
   if(recoveryView) recoveryView.storageUpgrade=equipmentUpgradePreview(row.storage_id,meters);
   if(recoveryView) for(const n of recoveryView.nodes.filter(n=>!n.primary)) n.upgrade=equipmentUpgradePreview(n.id,meters);
   if(recoveryView) recoveryView.storageForecast=storageForecast(row,meters,now,raid.reserved,

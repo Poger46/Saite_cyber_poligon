@@ -13,6 +13,30 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='replacement-storage') {
+      const page=await context.newPage();
+      const copies=[];
+      let confirmation;
+      page.on('dialog',async dialog=>{confirmation=dialog.message();await dialog.accept();});
+      await page.route('**/wave1/replacement-storage',async route=>{
+        if(route.request().postDataJSON().action!=='confirm') return route.continue();
+        const responses=await Promise.all([route.fetch(),route.fetch()]);
+        for(const response of responses) {
+          assert.equal(response.status(),200);
+          copies.push(await response.json());
+        }
+        await route.fulfill({response:responses[0]});
+      });
+      await page.goto(origin);
+      const button=page.locator(`[data-action="wave-replacement"][data-id="${node}"]`);
+      const result=page.waitForResponse(r=>r.url().endsWith('/wave1/replacement-storage') && r.request().postDataJSON()?.action==='confirm');
+      await button.click();
+      const res=await result;
+      assert.equal(res.status(),200);assert.deepEqual(copies[0],copies[1]);
+      assert.match(confirmation,/800 кр/);assert.match(confirmation,/0\/100/);
+      await button.waitFor({state:'detached'});
+      return {cmd:res.request().postDataJSON(),receipt:await res.json()};
+    }
     if(scenario==='sale-accept') {
       const page=await context.newPage();
       await page.goto(origin);

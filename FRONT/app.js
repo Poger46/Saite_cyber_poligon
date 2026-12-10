@@ -383,6 +383,10 @@ function render() {
       if(cards.length) $("#corporation").insertAdjacentHTML("beforeend",`<h3>Продажа узлов</h3>${cards.join('')}`);
     }
     if(forecast) {
+      if(canManage && forecast.replacement) {
+        const r=forecast.replacement;
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Основное хранилище продано</b><p>Новый склад начнёт с пустым запасом. Буфер шлюза сохранится.</p>${button('Купить хранилище L1 · '+r.price+' кр.','wave-replacement',`data-id="${esc(r.sale)}"`)}</div>`);
+      }
       const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));
       const names={gpu:'GPU',storage:'Хранилище',support:'Поддержка'};
       const problem=forecast.nodes.find(n=>n.id===forecast.problem?.node);
@@ -576,6 +580,32 @@ async function action(name, element) {
   if (pendingActions.has(key)) return;
   pendingActions.add(key); syncPendingActions();
   try {
+    if(name==='wave-replacement') {
+      const companyId=state.wave.corporationId, key='replacement:'+companyId+':'+id;
+      const send=cmd=>api('/wave1/replacement-storage',{method:'POST',body:JSON.stringify(cmd)});
+      let cmd=JSON.parse(sessionStorage.getItem(key)||'null');
+      if(!cmd) cmd={action:'preview',companyId,sale:id,requestId:clientUUID()};
+      try {
+        let result=await send(cmd);
+        while(result.preview) {
+          const q=result.preview;
+          const when=q.online?'Работа начнётся сразу.':'Для запуска включите GPU и склад.';
+          const warning=q.missing!=='0'?` До суточного запаса на содержание не хватает ${q.missing} кр.`:'';
+          if(!window.confirm(`Купить основной склад L1 за ${q.price} кр., 0 данных и 1 действие? Оплата работы: ${q.workPay} кр. Останется ${q.freeAfter} свободных кредитов. Начальный запас 0/${q.capacity}. Выпуск ${q.production} ед./ч, содержание ${q.upkeep} кр./ч работы. ${when}${warning}`)) {
+            sessionStorage.removeItem(key);return;
+          }
+          cmd={...cmd,action:'confirm',quote:result.quote};
+          sessionStorage.setItem(key,JSON.stringify(cmd));
+          result=await send(cmd);
+        }
+        sessionStorage.removeItem(key);
+        notice('Основной склад L1 куплен. Квитанция '+result.requestId);
+      } catch(error) {
+        if(error.status>=400 && error.status<500) sessionStorage.removeItem(key);
+        throw error;
+      } finally { await refresh(); }
+      return;
+    }
     if(name==='wave-sale-accept') {
       const companyId=state.wave.corporationId, offer=state.wave.sales.offers.find(o=>o.id===id);
       const send=payload=>api('/wave1/sales',{method:'POST',body:JSON.stringify({companyId,proposalId:id,...payload})});
