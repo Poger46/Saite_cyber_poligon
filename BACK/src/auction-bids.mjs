@@ -57,7 +57,9 @@ export async function bid(c,row,meters,now,actor,cmd,fail,canSpend) {
     CASE WHEN l.id=$2 THEN 'proposed' WHEN l.debt_status='pending' THEN 'won' ELSE 'leading' END AS source
     FROM wave1_auction_lots l JOIN corporations c ON c.id=l.corporation_id
     WHERE l.id=$2 OR (l.leader=$1 AND (l.status='open' OR l.debt_status='pending'))
-    ORDER BY due,l.id`,[company,lotId])).rows;
+    UNION ALL SELECT d.proposal,c.name,d.amount,d.due_ms,'won' FROM wave1_due_sale_debts d
+      JOIN wave1_sale_proposals p ON p.id=d.proposal JOIN corporations c ON c.id=p.seller_corporation_id
+      WHERE d.buyer=$1 ORDER BY due,id`,[company,lotId])).rows;
   const forecast=forecastBidDebts(row,meters,now,free,liabilities);
   const result={lotId,amount,market,free:String(free),now,existingCase:row.auction_case,existingDebt:String(row.debt),forecast};
   // A moving one-hour checkpoint changes its timestamp on every request.
@@ -98,6 +100,7 @@ export async function awardLot(c,id,at) {
   const previousArrears=await c.query("SELECT id FROM wave1_auction_lots WHERE leader=$1 AND debt_status='overdue' AND debt_due<=$2",[seller,l.opened_ms]);
   for(const entry of previousArrears.rows) await c.query("UPDATE wave1_auction_lots SET debt_status='transferred' WHERE id=$1",[entry.id]);
   const soldPrimary=ids.includes(s.storage_id);
+  await c.query('DELETE FROM wave1_node_arrears WHERE company=$1 AND node_id=ANY($2::uuid[])',[seller,ids]);
   if(soldPrimary) {
     if(s.stored_data!==l.assets.find(n=>n.id===s.storage_id).stored) throw Error('Frozen stock changed');
     await withdraw(c,seller,s.stored_data);

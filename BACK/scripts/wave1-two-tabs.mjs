@@ -13,6 +13,18 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='sale-accept') {
+      const page=await context.newPage();
+      await page.goto(origin);
+      let message;
+      page.on('dialog',async d=>{message=d.message();await d.accept();});
+      const result=page.waitForResponse(r=>r.url().endsWith('/wave1/sales') && r.request().postDataJSON()?.action==='accept');
+      await page.locator(`[data-action="wave-sale-accept"][data-id="${node}"]`).click();
+      const res=await result;assert.equal(res.status(),200);
+      assert.match(message,/было 7 ед/);assert.match(message,/перейдёт 1 ед/);assert.match(message,/10 кр/);
+      await page.locator(`[data-sale-receipt="${node}"]`).waitFor();
+      return {cmd:res.request().postDataJSON(),receipt:await res.json()};
+    }
     if(scenario==='sale-create' || scenario==='sale-withdraw') {
       const page=await context.newPage();
       await page.goto(origin);

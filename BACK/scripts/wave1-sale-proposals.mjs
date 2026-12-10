@@ -1,8 +1,76 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { withdraw } from '../src/storage-lots.mjs';
+import { withdraw,depositCorporate } from '../src/storage-lots.mjs';
+
+async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
+  const suffix=randomUUID().slice(0,8),seller=await company('Склад '+suffix),buyer=await company('Приёмка '+suffix);
+  const owner=await invite(seller,'stock_'+suffix,'OWNER'),recipient=await invite(buyer,'take_'+suffix,'OWNER');
+  const view=async token=>(await request('/me',null,token)).wave;
+  const sale=(token,cmd,status=200)=>request('/wave1/sales',cmd,token,status);
+  const initial=await view(owner),full=await view(recipient),node=randomUUID();
+  await withdraw(db,seller.id,initial.storedData);
+  await db.query('UPDATE wave1_companies SET stored_data=0 WHERE corporation_id=$1',[seller.id]);
+  await depositCorporate(db,buyer.id,100-full.storedData,0,'OPENING');
+  await db.query('UPDATE wave1_companies SET stored_data=100 WHERE corporation_id=$1',[buyer.id]);
+  await db.query(`INSERT INTO nodes(id,corporation_id,owner_type,name,server_type,difficulty,parent_node_id,is_gateway,visibility)
+    SELECT $2,$1,'PLAYER','Склад AT-63','INFORMATION',1,gateway_id,false,'BEHIND_GATEWAY' FROM wave1_companies WHERE corporation_id=$1`,[seller.id,node]);
+  await db.query(`INSERT INTO wave1_meter(node_id,corporation_id,kind,due_ms,running_since,acquired_ms,bought_basis,units)
+    SELECT $2,$1,'storage',next_bill,next_bill-3600000,0,1001,7 FROM wave1_companies WHERE corporation_id=$1`,[seller.id,node]);
+  const offer=await sale(owner,{action:'create',companyId:seller.id,node,buyerName:buyer.name,requestId:randomUUID(),price:'600',units:7});
+  const base={companyId:buyer.id,proposalId:offer.id}, quote=()=>sale(recipient,{...base,action:'preview'});
+  const old=await quote();assert.equal(old.units,7);
+  await request('/wave1/recovery',{action:'unload',node,amount:6,requestId:randomUUID()},owner);
+  // An unpaid ten-credit invoice on this node is now due. Let the normal settlement post it.
+  await db.query('UPDATE corporations SET credits=0 WHERE id=$1',[seller.id]);
+  await db.query("UPDATE wave1_meter SET running_since=NULL,accrued=36000000,due_ms=next_bill-3600000 FROM wave1_companies w WHERE node_id=$1 AND w.corporation_id=wave1_meter.corporation_id",[node]);
+  const before=await view(owner);assert.equal(before.debt,10);assert.equal(before.storedData,6);
+  const credits=async id=>BigInt((await db.query('SELECT credits FROM corporations WHERE id=$1',[id])).rows[0].credits);
+  const who=async()=>(await db.query('SELECT corporation_id FROM nodes WHERE id=$1',[node])).rows[0].corporation_id;
+  const funds=await credits(buyer.id);
+  const reject=await sale(recipient,{...base,action:'accept',requestId:randomUUID(),price:old.price,units:old.units,debt:old.debt},409);
+  assert.equal(reject.error.code,'SALE_QUOTE_CHANGED');assert.equal(reject.preview.units,1);assert.equal(reject.preview.debt,'10');
+  assert.equal(await who(),seller.id);assert.equal(await credits(buyer.id),funds);assert.equal(await credits(seller.id),0n);
+  const {cmd,receipt}=await browserRun({origin,token:recipient,scenario:'sale-accept',node:offer.id});
+  assert.equal(receipt.units,1);assert.equal(receipt.price,'600');assert.equal(receipt.debt,'10');
+  assert.equal(receipt.debtDue-receipt.at,3600000);
+  const retries=await Promise.all([sale(recipient,cmd),sale(recipient,cmd)]);
+  for(const copy of retries) assert.deepEqual(copy,receipt);
+  assert.equal(await who(),buyer.id);assert.equal(await credits(buyer.id),funds-600n);assert.equal(await credits(seller.id),600n);
+  assert.equal((await view(owner)).debt,0);assert.equal((await view(owner)).storedData,6);assert.equal((await view(recipient)).storedData,100);
+  const meter=(await db.query('SELECT corporation_id,units,bought_basis FROM wave1_meter WHERE node_id=$1',[node])).rows[0];
+  assert.equal(meter.corporation_id,buyer.id);assert.equal(meter.units,1);assert.equal(Number(meter.bought_basis),600);
+  const counts=(await db.query(`SELECT (SELECT count(*)::int FROM wave1_sale_receipts WHERE proposal_id=$1) AS receipts,
+    (SELECT count(*)::int FROM wave1_sale_debts WHERE proposal=$1 AND status='pending' AND amount=10) AS debts,
+    (SELECT count(*)::int FROM economy_transactions WHERE entity_id=$1 AND type IN ('SALE_PURCHASE','SALE_PROCEEDS')) AS entries`,[offer.id])).rows[0];
+  assert.deepEqual(counts,{receipts:1,debts:1,entries:2});
+  await db.query("UPDATE wave1_clock SET epoch=epoch-interval '1 hour'");
+  await view(recipient);await view(recipient);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM economy_transactions WHERE entity_id=$1 AND type='SALE_DEBT_PAYMENT' AND amount=-10",[offer.id])).rows[0].n,1);
+  assert.deepEqual(await sale(recipient,cmd),receipt);
+  console.log('PASS AT-63 acceptance: 7 offered, 6 unloaded via API, stale quote rejected; browser confirmed 1 unit and 10 debt for 600 credits, buyer primary remained 100/100, seller retained 6; concurrent retries and retry after payment returned one receipt, one transfer, one payment at +1h');
+  // The six retained units are now on the seller's last warehouse.
+  const last=(await view(owner)).recovery.nodes.find(n=>n.primary).id;
+  const gateway=async()=>(await db.query('SELECT gateway_id,external_data FROM wave1_companies WHERE corporation_id=$1',[seller.id])).rows[0];
+  const gateBefore=await gateway();
+  const lastQuote=(await view(owner)).sales.nodes.find(n=>n.node===last);
+  assert.equal(lastQuote.units,6);
+  const lastOffer=await sale(owner,{action:'create',companyId:seller.id,node:last,buyerName:buyer.name,
+    price:lastQuote.price,units:lastQuote.units,requestId:randomUUID()});
+  const lastBase={companyId:buyer.id,proposalId:lastOffer.id};
+  const updated=await sale(recipient,{...lastBase,action:'preview'});
+  const acceptLast={...lastBase,action:'accept',requestId:randomUUID(),price:updated.price,units:updated.units,debt:updated.debt};
+  const [a,b]=await Promise.all([sale(recipient,acceptLast),sale(recipient,acceptLast)]);
+  assert.deepEqual(a,b);assert.equal(a.units,6);
+  assert.deepEqual(await gateway(),gateBefore);
+  const source=(await db.query('SELECT storage_id,stored_data,online FROM wave1_companies WHERE corporation_id=$1',[seller.id])).rows[0];
+  assert.deepEqual(source,{storage_id:null,stored_data:0,online:false});
+  const target=(await db.query('SELECT corporation_id,units FROM wave1_meter WHERE node_id=$1',[last])).rows[0];
+  assert.deepEqual(target,{corporation_id:buyer.id,units:6});
+  console.log('PASS AT-63 last warehouse: two simultaneous first confirmations returned identical receipts; 6 retained units delivered on the node, seller primary removed, gateway and buffer preserved');
+}
 
 export async function checkSaleProposals({db,request,company,invite,origin,browserRun}) {
+  await checkAcceptance({db,request,company,invite,origin,browserRun});
   const suffix=randomUUID().slice(0,8);
   const buyerName='Покупатель '+suffix;
   const seller=await company('Продавец '+suffix), buyer=await company(buyerName);

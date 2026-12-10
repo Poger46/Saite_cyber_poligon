@@ -66,6 +66,11 @@ export async function saveMeters(c,id,meters) {
 function accrue(m,at) {
   if(running(m)) {m.accrued+=Math.max(0,at-m.since)*rate(m.kind,m.level);m.since=at;}
 }
+export function closingInvoice(m,at) {
+  const copy={...m};
+  accrue(copy,at);
+  return Math.ceil(copy.accrued/hour);
+}
 export function finishEquipmentUpgrade(m,at) {
   accrue(m,at);
   m.level++;

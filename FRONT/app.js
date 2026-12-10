@@ -373,9 +373,10 @@ function render() {
       const proposed=new Set(offers.filter(o=>o.seller_corporation_id===stock.corporationId).map(o=>o.node_id));
       const cards=offers.map(o=>{
         const own=o.seller_corporation_id===stock.corporationId;
-        const revoke=own&&canManage?button('Отозвать предложение','wave-sale-withdraw',`data-id="${esc(o.id)}"`):'';
+        const revoke=canManage?button(own?'Отозвать предложение':'Проверить и купить',own?'wave-sale-withdraw':'wave-sale-accept',`data-id="${esc(o.id)}"`):'';
         return `<div class="item"><b>${own?'Исходящее':'Входящее'} предложение · ${esc(o.node_name)}</b><p>${esc(o.seller)} → ${esc(o.buyer)} · ${esc(o.price)} кр. · ${o.stored_units} ед. данных при выставлении · осталось ${Math.ceil((Number(o.expires_ms)-now)/60000)} игровых мин.</p>${revoke}</div>`;
       });
+      for(const r of stock.sales.receipts??[]) cards.push(`<div class="item" data-sale-receipt="${esc(r.proposalId)}"><b>Покупка · ${esc(r.name)}</b><p>Квитанция ${esc(r.requestId)} · ${esc(r.price)} кр. · ${r.units} ед. данных · принятый долг ${esc(r.debt)} кр.</p></div>`);
       for(const n of nodes.filter(n=>!proposed.has(n.node))) {
         cards.push(`<div class="item"><b>${esc(n.name)}</b><p>Цена продажи: ${esc(n.price)} кр. · с узлом перейдёт ${n.units} ед. данных</p>${button('Предложить продажу','wave-sale-create',`data-id="${esc(n.node)}"`)}</div>`);
       }
@@ -575,6 +576,33 @@ async function action(name, element) {
   if (pendingActions.has(key)) return;
   pendingActions.add(key); syncPendingActions();
   try {
+    if(name==='wave-sale-accept') {
+      const companyId=state.wave.corporationId, offer=state.wave.sales.offers.find(o=>o.id===id);
+      const send=payload=>api('/wave1/sales',{method:'POST',body:JSON.stringify({companyId,proposalId:id,...payload})});
+      const key='sale-confirm:'+companyId+':'+id;
+      let cmd=JSON.parse(sessionStorage.getItem(key)||'null');
+      let quote=cmd?null:await send({action:'preview'});
+      try {
+        for(;;) {
+          if(quote) {
+            if(!window.confirm(`Купить «${quote.name}» за ${quote.price} кр.? При выставлении было ${offer.stored_units} ед. данных. Сейчас перейдёт ${quote.units} ед. данных. Долг за обслуживание — ${quote.debt} кр., срок оплаты — через 1 игровой час.`)) return;
+            cmd={action:'accept',requestId:clientUUID(),price:quote.price,units:quote.units,debt:quote.debt};
+            sessionStorage.setItem(key,JSON.stringify(cmd));
+          }
+          try {
+            const r=await send(cmd);
+            sessionStorage.removeItem(key);
+            notice('Покупка подтверждена. Квитанция '+r.requestId);
+            break;
+          } catch(error) {
+            if(error.status) sessionStorage.removeItem(key);
+            if(!error.preview) throw error;
+            quote=error.preview;
+          }
+        }
+      } finally { await refresh(); }
+      return;
+    }
     if(name==='wave-sale-create' || name==='wave-sale-withdraw') {
       const companyId=state.wave.corporationId;
       let cmd;

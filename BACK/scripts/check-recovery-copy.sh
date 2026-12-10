@@ -49,6 +49,9 @@ export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/
 printf '%s\n' "QA=$qa source=$base"
 apply_sale_schema(){
   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/019_voluntary_sale.sql
+  if [[ -f sql/020_sale_settlement.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/020_sale_settlement.sql
+  fi
 }
 if [[ -f sql/019_voluntary_sale.sql && "$mode" != sale-proposals && "$mode" != transfer-regression ]]; then
   apply_sale_schema > "$state/sale-schema.log"
@@ -69,6 +72,7 @@ if [[ "$mode" == sale-proposals ]]; then
     done || { tail -18 "$log"; exit 1; }
   grep '^PASS' "$log"
   grep -q '^PASS sale proposal expiry' "$log"
+  grep -q '^PASS AT-63 acceptance:' "$log"
   echo "Evidence: $state"
   exit 0
 fi
@@ -114,6 +118,9 @@ publish_verified(){
   if [[ -f sql/019_voluntary_sale.sql ]]; then
     # This historical publisher switches code only. Check the required production schema first.
     runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT accepted_by FROM wave1_sale_proposals LIMIT 0; SELECT total_paused_ms FROM wave1_sale_clock LIMIT 0;' >/dev/null
+    if [[ -f sql/020_sale_settlement.sql ]]; then
+      runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT amount FROM wave1_node_arrears LIMIT 0; SELECT due_ms FROM wave1_due_sale_debts LIMIT 0;' >/dev/null
+    fi
   fi
   root=/opt/cyber-mvp
   release="$root/releases/$tag"

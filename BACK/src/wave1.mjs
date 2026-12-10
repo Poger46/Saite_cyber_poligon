@@ -13,7 +13,7 @@ import {depositCorporate,withdraw} from './storage-lots.mjs';
 import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,supportPrice,equipmentUpgradePreview,storageTerms} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
-import {saleTime,saleCommand,saleView} from './node-sale.mjs';
+import {saleTime,saleCommand,saleView,acceptSale,addNodeArrears,repayNodeArrears} from './node-sale.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
 async function gameTime(client) {
   return Number((await client.query(clockSql)).rows[0].ms);
@@ -76,6 +76,13 @@ export async function settle(c,id,options={}) {
     if(options.offer.action==='bid' && prior?.leader && prior.leader!==id) await settleCompany(c,prior.leader,now);
   }
   const raid=await trainingState(c,id);
+  if(options.sale?.action==='accept' || options.sale?.action==='preview') {
+    const offer=(await c.query('SELECT seller_corporation_id FROM wave1_sale_proposals WHERE id=$1 AND buyer_corporation_id=$2',[options.sale.proposalId,id])).rows[0];
+    if(offer) {
+      for(const company of [offer.seller_corporation_id,id].sort()) await settleCompany(c,company,now);
+    }
+    return acceptSale(c,id,options.actorId,options.sale,now,saleNow,options.fail);
+  }
   if(raid.target && options.actorId) await settleCompany(c,raid.target,now);
   return settleCompany(c,id,now,{...options,saleNow});
 }
@@ -94,7 +101,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   const storageLevel=meters.find(m=>m.id===row.storage_id)?.level??1;
   const capacity=storageTerms(storageLevel).capacity;
   const raid=await trainingState(c,id);
-  const obligations=(await c.query("SELECT id,debt_due,assumed_debt FROM wave1_auction_lots WHERE leader=$1 AND debt_status='pending' ORDER BY debt_due,id",[id])).rows;
+  const obligations=(await c.query(`SELECT id,debt_due,assumed_debt,NULL::uuid AS sale_node FROM wave1_auction_lots WHERE leader=$1 AND debt_status='pending'
+    UNION ALL SELECT proposal,due_ms,amount,node_id FROM wave1_due_sale_debts WHERE buyer=$1 ORDER BY debt_due,id`,[id])).rows;
   const before=JSON.stringify(row);
   const reservedCredits=BigInt(row.reserved_credits);
   // A sold lot owns both the one-time entitlement and its durable completion notice.
@@ -135,6 +143,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
     if(units) {
       const key=row.auction_case+':'+at+':'+row.debt;
       row.external_data-=units;row.debt-=units;
+      await repayNodeArrears(c,id,units);
       await ledger(c,id,'GATEWAY_SALE',units,balance+BigInt(units),row.gateway_id,key);
       await ledger(c,id,'UPKEEP_REPAYMENT',-units,balance,row.gateway_id,key);
     }
@@ -195,8 +204,14 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
         stopMeters(meters,next);row.online=false;
         row.recovery_pending=row.protection_until===null;
       }
-      await c.query('UPDATE wave1_auction_lots SET debt_status=$2 WHERE id=$1',[obligation.id,paid?'paid':'overdue']);
-      await auctionEntry(c,id,obligation.id,paid?'LOT_DEBT_PAYMENT':'LOT_DEBT_OVERDUE',paid?-amount:0n,balance,next);
+      if(obligation.sale_node) {
+        await c.query('UPDATE wave1_sale_debts SET status=$2 WHERE proposal=$1',[obligation.id,paid?'paid':'overdue']);
+        if(!paid) await addNodeArrears(c,id,obligation.sale_node,String(amount));
+        await ledger(c,id,paid?'SALE_DEBT_PAYMENT':'SALE_DEBT_OVERDUE',paid?-amount:0n,balance,obligation.id,next);
+      } else {
+        await c.query('UPDATE wave1_auction_lots SET debt_status=$2 WHERE id=$1',[obligation.id,paid?'paid':'overdue']);
+        await auctionEntry(c,id,obligation.id,paid?'LOT_DEBT_PAYMENT':'LOT_DEBT_OVERDUE',paid?-amount:0n,balance,next);
+      }
     } else if(next===invoiceTime) {
       let missed=false;
       for(const meter of meters.filter(m=>m.due===next&&(m.since!==null||m.accrued>=hour))) {
@@ -207,6 +222,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
           await ledger(c,id,'NODE_UPKEEP',-fee,balance,meter.id,next);
         } else {
           row.debt+=fee;missed=true;
+          await addNodeArrears(c,id,meter.id,fee);
           await ledger(c,id,'UPKEEP_DEBT',0,balance,meter.id,next);
         }
       }
@@ -275,6 +291,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
         if(!row.debt||balance-reservedCredits<BigInt(row.debt)) fail(409,'DEBT_PAYMENT','Для полной оплаты нужны свободные кредиты');
         balance-=BigInt(row.debt);
         await ledger(c,id,'UPKEEP_REPAYMENT',-row.debt,balance,row.gateway_id,requestId);
+        await c.query('DELETE FROM wave1_node_arrears WHERE company=$1',[id]);
         row.debt=0;clearCase(row);
       } else if(action==='kit-save'||action==='kit-stop') {
         if(!kit||kit.id!==node||row.debt||row.storage_frozen) fail(409,'KIT_UNAVAILABLE','Право на комплект недоступно');

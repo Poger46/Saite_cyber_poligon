@@ -604,9 +604,18 @@ async function api(req, res, url) {
       if(typeof data.price!=='string' || !/^\d+$/.test(data.price) || !Number.isSafeInteger(data.units) || data.units<0)
         fail(400,'INVALID_QUOTE','Нужны цена и остаток из предпросмотра');
       Object.assign(sale,{price:data.price,units:data.units});
-    } else if(sale.action==='withdraw') sale.proposalId=uuid(data.proposalId,'proposalId');
+    } else if(['withdraw','preview','accept'].includes(sale.action)) {
+      sale.proposalId=uuid(data.proposalId,'proposalId');
+      if(sale.action==='accept') {
+        sale.requestId=uuid(data.requestId,'requestId');
+        if(![data.price,data.debt].every(v=>typeof v==='string' && /^(0|[1-9]\d*)$/.test(v)) || !Number.isSafeInteger(data.units) || data.units<0)
+          fail(400,'INVALID_QUOTE','Подтвердите цену, остаток данных и долг');
+        Object.assign(sale,{price:data.price,units:data.units,debt:data.debt});
+      }
+    }
     else fail(400,'INVALID_ACTION','Неизвестная операция продажи');
-    return json(res,200,await tx(c=>settle(c,member.corporation_id,{sale,actorId:player.id,fail})));
+    const result=await tx(c=>settle(c,member.corporation_id,{sale,actorId:player.id,fail}));
+    return json(res,result.error?409:200,result);
   }
   if(waveEnabled && path==='/api/v1/wave1/bids' && method==='POST') {
     const data=await body(req);
@@ -906,6 +915,7 @@ async function sweepExpiredIncidents() {
     if (waveEnabled) {
       const due=await pool.query(`SELECT corporation_id FROM wave1_companies LEFT JOIN wave1_training USING(corporation_id) CROSS JOIN wave1_clock
         WHERE least((SELECT min(l.debt_due) FROM wave1_auction_lots l WHERE l.leader=wave1_companies.corporation_id AND debt_status='pending'),
+          (SELECT min(d.due_ms) FROM wave1_due_sale_debts d WHERE d.buyer=wave1_companies.corporation_id),
           (SELECT min(m.cycle_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND m.running_since IS NOT NULL),CASE WHEN NOT storage_frozen OR auction_state='open' THEN auction_due END,next_bill,(SELECT min(m.due_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND (m.running_since IS NOT NULL OR (auction_state<>'open' AND m.accrued>=3600000))),CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
         ORDER BY next_bill LIMIT 100`);
       for (const row of due.rows) await tx(c=>settle(c,row.corporation_id));
