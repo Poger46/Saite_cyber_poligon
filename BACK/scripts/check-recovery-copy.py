@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
     mode.add_argument("--transfer-regression", choices=("installed", "candidate"),
                       help="Run the same equipment and auction suites on independent restores before or after refactoring node transfer")
     parser.add_argument("--transfer-snapshot", help="Reuse the before.dump of a named transfer regression run")
@@ -176,8 +177,24 @@ def main():
         operation = "transfer-regression"
         artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
         if args.transfer_regression == "candidate":
-            for name in ("src/auction-bids.mjs", "src/node-transfer.mjs"):
+            for name in ("src/auction-bids.mjs","src/node-transfer.mjs","src/node-sale.mjs","src/server.mjs",
+                         "src/auction-publication.mjs","src/wave1.mjs","config/mvp-economy-r5.json","sql/019_voluntary_sale.sql"):
                 artifacts[name] = back / name
+            artifacts["public/app.js"] = back.parent / "FRONT/app.js"
+    if args.sale_proposals_only:
+        if not args.two_tabs:
+            parser.error("Proposal acceptance requires --two-tabs for the seller controls")
+        operation = "sale-proposals"
+        names = ("src/server.mjs","src/wave1.mjs","src/auction-publication.mjs","src/auction-bids.mjs",
+                 "src/node-transfer.mjs","src/node-sale.mjs","config/mvp-economy-r5.json","sql/019_voluntary_sale.sql",
+                 "scripts/wave1-smoke.mjs","scripts/wave1-sale-proposals.mjs","scripts/copy-browser.mjs","scripts/wave1-two-tabs.mjs")
+        artifacts = {name: back / name for name in names}
+        artifacts["public/app.js"] = back.parent / "FRONT/app.js"
+    if back / "src/wave1.mjs" in artifacts.values():
+        for name in ("src/node-sale.mjs","src/auction-publication.mjs","sql/019_voluntary_sale.sql","config/mvp-economy-r5.json"):
+            artifacts[name] = back / name
+    if "src/auction-bids.mjs" in artifacts:
+        artifacts["src/node-transfer.mjs"] = back / "src/node-transfer.mjs"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, path in artifacts.items():

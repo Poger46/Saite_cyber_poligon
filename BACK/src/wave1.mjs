@@ -13,6 +13,7 @@ import {depositCorporate,withdraw} from './storage-lots.mjs';
 import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,supportPrice,equipmentUpgradePreview,storageTerms} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
+import {saleTime,saleCommand,saleView} from './node-sale.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
 async function gameTime(client) {
   return Number((await client.query(clockSql)).rows[0].ms);
@@ -50,6 +51,8 @@ export async function settle(c,id,options={}) {
   // The small single-world MVP settles both ends of a transfer under the same lock.
   await c.query('SELECT singleton FROM wave1_training_target WHERE singleton FOR UPDATE');
   const now=await gameTime(c);
+  const saleNow=await saleTime(c,now);
+  await c.query("UPDATE wave1_sale_proposals SET status='EXPIRED' WHERE status='OPEN' AND expires_ms<=$1",[saleNow]);
   // Replay cross-company transfers in game-time order, even after a scheduler outage.
   const deliveries=(await c.query(`SELECT corporation_id,state->>'target' AS victim,(state->>'due')::bigint AS deadline,NULL::uuid AS lot,NULL::uuid AS buyer
     FROM wave1_training WHERE state->>'phase'='transferring' AND (state->>'due')::bigint <= $1
@@ -74,10 +77,10 @@ export async function settle(c,id,options={}) {
   }
   const raid=await trainingState(c,id);
   if(raid.target && options.actorId) await settleCompany(c,raid.target,now);
-  return settleCompany(c,id,now,options);
+  return settleCompany(c,id,now,{...options,saleNow});
 }
 
-async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,funding,fail,deferDelivery=false}={}) {
+async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,funding,sale,saleNow,fail,deferDelivery=false}={}) {
   const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status,EXISTS(SELECT 1 FROM wave1_auction_lots l WHERE l.corporation_id=w.corporation_id AND l.status='open' AND l.leader IS NOT NULL) AS has_winner FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id LEFT JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
@@ -333,6 +336,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
   if(purchase) return buySupport(c,row,meters,now,actorId,purchase,fail,raid,obligations);
+  if(sale) return saleCommand(c,row,meters,actorId,sale,saleNow,fail);
   if(funding) return fundEquipment(c,row,meters,now,actorId,funding,fail,ledger);
   if(offer) {
     const member=await waveMember(c,id,actorId);
@@ -355,7 +359,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   const auction=actorId?{caseId:row.auction_case,state:row.auction_state,due:row.auction_due,kit:kit?.id??null,kitSaving:kit?{target:kit.kit_goal,active:kit.kit_saving,reachedAt:kit.kit_reached_ms}:null,lots:await publicLots(c,now),deals:(await c.query(`SELECT id,corporation_id,leader,price,assumed_debt,debt_due,debt_status,assets
     FROM wave1_auction_lots WHERE status='sold' AND (corporation_id=$1 OR leader=$1) ORDER BY transferred_ms DESC,id LIMIT 30`,[id])).rows}:null;
-  return {training,auction,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,supportPurchase:supportPrice(meters),online:row.online,debt:row.debt};
+  const sales=actorId?await saleView(c,row,meters,actorId,saleNow):null;
+  return {training,auction,sales,reservedCredits:String(reservedCredits),recovery:recoveryView,occupied:row.stored_data,reserved:raid.reserved,corporationId:id,credits:balance.toString(),storedData:row.stored_data,externalData:row.external_data,mode:row.mode,autoSell:row.auto_sell,supportCount:supports.length,supportPurchase:supportPrice(meters),online:row.online,debt:row.debt};
 }
 
 async function buySupport(c,row,meters,now,actor,{requestId,action,quote},fail,raid,obligations) {

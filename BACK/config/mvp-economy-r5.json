@@ -1,5 +1,8 @@
 {
   "status": "accepted_for_mvp_implementation",
+  "sale": {
+    "price_percent_of_invested": 60
+  },
   "start": {
     "credits": 2500,
     "corporate_data": 40

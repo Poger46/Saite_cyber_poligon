@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == transfer-regression || "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
+[[ "$mode" == sale-proposals || "$mode" == transfer-regression || "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -47,6 +47,31 @@ chmod -R u=rwX,g=rX,o= "$sandbox"
 live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
+apply_sale_schema(){
+  runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/019_voluntary_sale.sql
+}
+if [[ -f sql/019_voluntary_sale.sql && "$mode" != sale-proposals && "$mode" != transfer-regression ]]; then
+  apply_sale_schema > "$state/sale-schema.log"
+fi
+if [[ "$mode" == sale-proposals ]]; then
+  for pass in 1 2; do
+    apply_sale_schema > "$state/migration-$pass.log"
+  done
+  runuser -u postgres -- pg_dump -Fc "$qa" > "$state/with-sale-schema.dump"
+  runuser -u postgres -- dropdb "$qa"
+  runuser -u postgres -- createdb -O cyber_mvp "$qa"
+  runuser -u postgres -- pg_restore --exit-on-error -d "$qa" < "$state/with-sale-schema.dump"
+  export WAVE1_TWO_TAB_BRIDGE=1
+  log="$state/sale-proposals.log"
+  ECONOMY_SUITE=sale-proposals runuser -u cyber-mvp --preserve-environment -- /usr/local/bin/node scripts/wave1-smoke.mjs --economy-audit-copy 2>>"$log" |
+    while IFS= read -r line; do
+      case "$line" in 'QA_TWO_TABS '*) printf '%s\n' "$line" ;; *) printf '%s\n' "$line" >>"$log" ;; esac
+    done || { tail -18 "$log"; exit 1; }
+  grep '^PASS' "$log"
+  grep -q '^PASS sale proposal expiry' "$log"
+  echo "Evidence: $state"
+  exit 0
+fi
 if [[ "$mode" == transfer-regression ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   for suite in equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery; do
@@ -54,6 +79,9 @@ if [[ "$mode" == transfer-regression ]]; then
       runuser -u postgres -- dropdb "$qa"
       runuser -u postgres -- createdb -O cyber_mvp "$qa"
       runuser -u postgres -- pg_restore --exit-on-error -d "$qa" < "$state/before.dump"
+    fi
+    if [[ -f sql/019_voluntary_sale.sql ]]; then
+      apply_sale_schema > "$state/$suite-migration.log"
     fi
     flag=--economy-audit-copy
     case "$suite" in
@@ -83,6 +111,10 @@ if [[ "$mode" == transfer-regression ]]; then
   exit 0
 fi
 publish_verified(){
+  if [[ -f sql/019_voluntary_sale.sql ]]; then
+    # This historical publisher switches code only. Check the required production schema first.
+    runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT accepted_by FROM wave1_sale_proposals LIMIT 0; SELECT total_paused_ms FROM wave1_sale_clock LIMIT 0;' >/dev/null
+  fi
   root=/opt/cyber-mvp
   release="$root/releases/$tag"
   test ! -e "$release"

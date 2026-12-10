@@ -480,7 +480,7 @@ async function api(req, res, url) {
     path === '/api/v1/corporations/invitations' || /^\/api\/v1\/corporations\/invitations\/[a-f0-9-]{36}\/(accept|decline|cancel)$/i.test(path))) ||
     (method === 'PATCH' && (/^\/api\/v1\/corporations\/members\/[a-f0-9-]{36}\/payroll$/i.test(path) ||
       /^\/api\/v1\/corporations\/me\/members\/[a-f0-9-]{36}$/i.test(path)));
-  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
+  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/sales','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
     fail(409,'WAVE1_DEMO','Эта операция появится на следующем этапе первой волны');
   if (path === "/api/v1/auth/register" && method === "POST") {
     await limit(req, "register", 5, 60 * 60 * 1000); const data = await body(req); const session = await currentGameSession(); if (session && !session.registration_open) fail(403, "REGISTRATION_CLOSED", "Регистрация закрыта организатором"); const login = username(data.username); const secret = data.password; const displayName = text(data.displayName, "displayName"); const credentials = await makePassword(secret); const recovery = makeRecoveryCode();
@@ -590,6 +590,23 @@ async function api(req, res, url) {
   const player = await playerAuth(req);
   if(waveEnabled && method==='POST' && path==='/api/v1/wave1/personal-data') {
     fail(410,'PERSONAL_DATA_RETIRED','Игровые данные принадлежат компании');
+  }
+  if(waveEnabled && path==='/api/v1/wave1/sales' && method==='POST') {
+    const data=await body(req);
+    const member=await membership(pool,player.id);
+    if(!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется членство в компании');
+    if(uuid(data.companyId,'companyId')!==member.corporation_id) fail(409,'COMPANY_CHANGED','Изменилось членство в компании');
+    const sale={action:data.action};
+    if(sale.action==='create') {
+      sale.node=uuid(data.node,'node');
+      sale.buyerName=text(data.buyerName,'buyerName',120);
+      sale.requestId=uuid(data.requestId,'requestId');
+      if(typeof data.price!=='string' || !/^\d+$/.test(data.price) || !Number.isSafeInteger(data.units) || data.units<0)
+        fail(400,'INVALID_QUOTE','Нужны цена и остаток из предпросмотра');
+      Object.assign(sale,{price:data.price,units:data.units});
+    } else if(sale.action==='withdraw') sale.proposalId=uuid(data.proposalId,'proposalId');
+    else fail(400,'INVALID_ACTION','Неизвестная операция продажи');
+    return json(res,200,await tx(c=>settle(c,member.corporation_id,{sale,actorId:player.id,fail})));
   }
   if(waveEnabled && path==='/api/v1/wave1/bids' && method==='POST') {
     const data=await body(req);

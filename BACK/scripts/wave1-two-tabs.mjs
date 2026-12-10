@@ -13,6 +13,29 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='sale-create' || scenario==='sale-withdraw') {
+      const page=await context.newPage();
+      await page.goto(origin);
+      if(scenario==='sale-create') {
+        let warning;
+        page.on('dialog',async dialog=>{
+          if(dialog.type()==='confirm') warning=dialog.message();
+          await dialog.accept(dialog.type()==='prompt'?attempt.buyer:undefined);
+        });
+        const response=page.waitForResponse(r=>r.url().endsWith('/wave1/sales') && r.request().method()==='POST');
+        await page.locator(`[data-action="wave-sale-create"][data-id="${node}"]`).click();
+        const res=await response;assert.equal(res.status(),200);
+        const result=await res.json();
+        assert.ok(warning.includes('600 кр.') && warning.includes('7 ед.'));
+        await page.locator(`[data-action="wave-sale-withdraw"][data-id="${result.id}"]`).waitFor();
+        return result;
+      }
+      const response=page.waitForResponse(r=>r.url().endsWith('/wave1/sales') && r.request().method()==='POST');
+      await page.locator(`[data-action="wave-sale-withdraw"][data-id="${node}"]`).click();
+      const res=await response;assert.equal(res.status(),200);
+      await page.locator(`[data-action="wave-sale-withdraw"][data-id="${node}"]`).waitFor({state:'detached'});
+      return await res.json();
+    }
     if(scenario==='equipment-double-confirm') {
       if(attempt) await context.addInitScript(({key,cmd})=>sessionStorage.setItem(key,JSON.stringify(cmd)),attempt);
       const pages=await Promise.all([context.newPage(),context.newPage()]);

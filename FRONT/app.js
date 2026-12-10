@@ -368,6 +368,19 @@ function render() {
     const unresolved=bidOutbox(localStorage,state.player.id,stock.corporationId).pending();
     $("#corporation").insertAdjacentHTML("afterbegin", `<div class="item"><b>Хранилище${stock.recovery?.storageUpgrade?" L"+stock.recovery.storageUpgrade.current.level:""}</b><p>Занято: ${stock.occupied}/${stock.recovery?.storageUpgrade?.current.capacity??0} · Резерв: ${stock.reserved} · Данные компании: ${stock.storedData} · Буфер шлюза: ${stock.externalData}/120 · ${mode}</p>${storageForecastMarkup(stock.recovery?.storageForecast)}${storageUpgradeMarkup(stock.recovery?.storageUpgrade,stock.recovery?.nodes.find(n=>n.primary)?.id,canManage&&stock.online&&!stock.debt)}${canManage ? (button(stock.mode==="monetize" ? "Включить накопление" : "Включить монетизацию","wave-mode") + (stock.mode!=="auto"?button("Авторежим · 1 действие","wave-auto"):"") + button(`Купить поддержку L1 · ${stock.supportPurchase.price} кр., ${stock.supportPurchase.data} данных`,"wave-support")) : ""}</div>`);
     const forecast=stock.recovery;
+    if(stock.sales) {
+      const {offers,nodes,canManage,now}=stock.sales;
+      const proposed=new Set(offers.filter(o=>o.seller_corporation_id===stock.corporationId).map(o=>o.node_id));
+      const cards=offers.map(o=>{
+        const own=o.seller_corporation_id===stock.corporationId;
+        const revoke=own&&canManage?button('Отозвать предложение','wave-sale-withdraw',`data-id="${esc(o.id)}"`):'';
+        return `<div class="item"><b>${own?'Исходящее':'Входящее'} предложение · ${esc(o.node_name)}</b><p>${esc(o.seller)} → ${esc(o.buyer)} · ${esc(o.price)} кр. · ${o.stored_units} ед. данных при выставлении · осталось ${Math.ceil((Number(o.expires_ms)-now)/60000)} игровых мин.</p>${revoke}</div>`;
+      });
+      for(const n of nodes.filter(n=>!proposed.has(n.node))) {
+        cards.push(`<div class="item"><b>${esc(n.name)}</b><p>Цена продажи: ${esc(n.price)} кр. · с узлом перейдёт ${n.units} ед. данных</p>${button('Предложить продажу','wave-sale-create',`data-id="${esc(n.node)}"`)}</div>`);
+      }
+      if(cards.length) $("#corporation").insertAdjacentHTML("beforeend",`<h3>Продажа узлов</h3>${cards.join('')}`);
+    }
     if(forecast) {
       const remaining=at=>Math.max(0,Math.ceil((at-forecast.now)/60000));
       const names={gpu:'GPU',storage:'Хранилище',support:'Поддержка'};
@@ -562,6 +575,22 @@ async function action(name, element) {
   if (pendingActions.has(key)) return;
   pendingActions.add(key); syncPendingActions();
   try {
+    if(name==='wave-sale-create' || name==='wave-sale-withdraw') {
+      const companyId=state.wave.corporationId;
+      let cmd;
+      if(name==='wave-sale-create') {
+        const q=state.wave.sales.nodes.find(n=>n.node===id);
+        const buyerName=window.prompt('Точное название компании покупателя')?.trim();
+        if(!buyerName || !window.confirm(`Предложить «${q.name}» компании «${buyerName}» за ${q.price} кр.? С узлом перейдёт ${q.units} ед. данных. Предложение действует 24 игровых часа.`)) return;
+        cmd={action:'create',companyId,node:id,buyerName,price:q.price,units:q.units,requestId:clientUUID()};
+      } else {
+        cmd={action:'withdraw',companyId,proposalId:id};
+      }
+      try { await api('/wave1/sales',{method:'POST',body:JSON.stringify(cmd)}); }
+      finally { await refresh(); }
+      notice(name==='wave-sale-create'?'Предложение отправлено':'Предложение отозвано');
+      return;
+    }
     if(name==="data-request" || name==="data-decision") {
       const command=name==="data-request"?{action:"request-memory",requestId:clientUUID()}:{action:element.dataset.command,requestId:id};
       await api("/wave1/training",{method:"POST",body:JSON.stringify(command)});

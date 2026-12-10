@@ -94,6 +94,12 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
+    if(suite==='sale-proposals') {
+      const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
+      const {browserRun}=await import('./copy-browser.mjs');
+      await checkSaleProposals({db,request,company,invite,origin,browserRun});
+      await db.end();process.exit(0);
+    }
     if(['equipment-lot','unsold-equipment','unsold-variations','equipment-relot','equipment-buyer-default'].includes(suite)) {
       const {checkEquipmentLot}=await import('./wave1-equipment-lot.mjs');
       const {browserRun}=await import('./copy-browser.mjs');
