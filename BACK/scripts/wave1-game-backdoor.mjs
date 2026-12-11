@@ -73,4 +73,46 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   await verifySlot(0,true,false);await denied();
   await victory();assert.equal(await wins(),2);
   console.log('PASS game backdoor: L1 slot 1/4 on, 1/4 off, 1/4 restarted; suspended entry denied; transfer cancelled, reserve 10 -> 0; fresh session without reward; scanned while off, removed, slot 0/4, new victory required');
+
+  const secondSession=await segment(a);
+  await cmd(a,'install-backdoor',{gateway,support});await jump(await due(alpha));
+  const suspendedId=await verifySlot(1,true,true);
+  assert.notEqual(suspendedId,id);
+  // Keep the removal and its retries within one action-regeneration interval.
+  const quarter=15*60000;
+  await jump(quarter*Math.ceil(secondSession.expiresAt/quarter)+60000);
+  await cmd(a,'enter-backdoor',{gateway});await segment(a);
+  await power('stop-support');
+  await denied();
+  const detection=await training({action:'scan-network',gateway,requestId:randomUUID()},g);
+  await jump(detection.due);
+  assert.deepEqual((await segment(g)).defense.backdoors,[{id:suspendedId}]);
+  const gammaActions=async()=>(await view(g)).training.actions;
+  const beforeRemoval=await gammaActions();
+  const command={action:'remove-backdoor',gateway,detection:suspendedId,requestId:randomUUID()};
+  const receipt=await training(command,g);
+  assert.deepEqual(await training(command,g),receipt);
+  assert.equal(await verifySlot(1,false,false),suspendedId);
+  assert.equal(await gammaActions(),beforeRemoval-2);
+  await jump(receipt.due);
+  const defense=(await segment(g)).defense;
+  assert.deepEqual(defense.backdoors,[]);
+  assert.deepEqual(defense.pending,[]);
+  assert.equal(defense.operation.outcome,'removed');
+  await verifySlot(0,false,false);
+  assert.deepEqual(await training(command,g),receipt);
+  const removals=await one("SELECT count(*)::int AS total FROM wave1_defense_ops WHERE company=$1 AND backdoor=$2 AND action='remove-backdoor' AND outcome='removed'",[gamma.id,suspendedId]);
+  assert.equal(removals.total,1);
+  assert.equal(await gammaActions(),beforeRemoval-2);
+  await verifySlot(0,false,false);
+  await power('start');
+  await verifySlot(0,true,false);await denied();
+  assert.equal(await wins(),2);
+  await cmd(a,'play');
+  for(const node of ['A1','D1','G1']) await cmd(a,'move',{node});
+  await segment(a,404);
+  await cmd(a,'move',{node:'EXIT'});await segment(a);
+  assert.equal(await wins(),3);
+  await verifySlot(0,true,false);
+  console.log('PASS game backdoor removed while support off: slots 1/4 pending, 0/4 removed, 0/4 powered on; repeats before and after completion return same receipt; 1 removal, 2 actions total; entry 409, segment 404 until new victory, then 200');
 }
