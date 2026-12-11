@@ -121,6 +121,9 @@ async function raid({db,request,company,invite}) {
   await db.query('UPDATE wave1_training_target SET stock=30 WHERE singleton');
   const start=await me(runner);
   assert.equal(start.wave.training.phase,'unknown');
+  const foreignGateways=start.nodes.filter(node=>node.is_gateway && node.owner_type==='PLAYER' && node.corporation_id!==org.id);
+  const internalNodes=start.nodes.filter(node=>!node.is_gateway);
+  console.log(`OBS map before first scan: other player gateways=${foreignGateways.length}, non-gateway nodes=${internalNodes.length}`);
   const win=await access(org,runner);
   const path='/wave1/training';
   await Promise.all([request(path,win,runner),request(path,win,runner)]);
