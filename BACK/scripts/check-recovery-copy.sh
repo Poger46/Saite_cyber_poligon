@@ -85,6 +85,7 @@ if [[ "$mode" == sale-proposals ]]; then
   grep -q '^PASS AT-63 outage recovery: debt=6,' "$log"
   grep -q '^PASS AT-63 outage recovery: debt=8,' "$log"
   for debt in 6 8; do
+    grep -q "^PASS AT-63 unfunded GPU: originalDebt=$debt," "$log"
     for shortage in 0 1; do
       grep -q "^PASS AT-63 first bills: originalDebt=$debt, shortBy=$shortage," "$log"
     done

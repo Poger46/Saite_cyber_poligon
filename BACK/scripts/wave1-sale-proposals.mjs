@@ -125,6 +125,43 @@ async function checkFirstBill(db,request,fleet,minute) {
   if(minute===240) console.log(`PASS AT-63 first bills: originalDebt=${freeAtStop===6?6:8}, shortBy=${shortBy}, sold=${amount}, GPU@220=${fees[0]}, storage@240=${fees[1]}, cash=${wave.credits}, debt=${wave.debt}, online=${wave.online}, stock=${wave.storedData}, forecastDisconnect=+${(expectedStop-since)/60000}`);
 }
 
+async function checkUnfundedGpuBill(db,request,fleets,at,since) {
+  const stop=since+280*60000;
+  const plans=[];
+  const sales=async(id)=>(await db.query("SELECT id FROM economy_transactions WHERE corporation_id=$1 AND type IN ('GATEWAY_SALE','STORAGE_INCOME') ORDER BY id",[id])).rows;
+  for(const fleet of fleets) {
+    const {wave}=await request('/me',null,fleet.owner);
+    const gpu=wave.recovery.nodes.find(n=>n.kind==='gpu');
+    assert.deepEqual([wave.mode,wave.online,wave.storedData,wave.credits,wave.debt],['accumulate',true,10,'0',0]);
+    assert.deepEqual([gpu.due,wave.recovery.problem.node,wave.recovery.problem.at,wave.recovery.storageForecast.disconnectAt],[stop,gpu.id,stop,stop]);
+    const row=(await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0];
+    const cycle=Number(row.next_storage);
+    assert.equal(Math.floor((cycle-since)/60000),245);
+    plans.push({fleet,cycle,salesBefore:await sales(fleet.id)});
+  }
+  // Both production deadlines have passed at +279, but the GPU invoice has not.
+  for(const minute of [279,280]) {
+    await at(since+minute*60000);
+    const missed=minute===280;
+    for(const {fleet,cycle,salesBefore} of plans) {
+      const {wave}=await request('/me',null,fleet.owner);
+      const {batches,bills,nodes,w}=await shortageState(db,fleet);
+      assert.deepEqual(batches.filter(b=>Number(b.game_ms)>since+240*60000).map(b=>[Number(b.game_ms),b.amount]),[[cycle,5]]);
+      const recent=bills.filter(e=>Number(e.idempotency_key.split(':').at(-1))>since+240*60000);
+      assert.deepEqual(recent.map(e=>[Number(e.idempotency_key.split(':').at(-1)),e.kind,e.type,Number(e.balance_after)]),
+        missed?[[stop,'gpu','UPKEEP_DEBT',0]]:[]);
+      assert.deepEqual([wave.online,wave.credits,wave.storedData,wave.debt],[!missed,'0',15,missed?6:0]);
+      assert.deepEqual(nodes.map(n=>[n.kind,n.running_since!==null,Number(n.arrears)]),[['gpu',!missed,missed?6:0],['storage',!missed,0]]);
+      assert.deepEqual(await sales(fleet.id),salesBefore);
+      if(missed) {
+        assert.ok(w.auction_case);
+        assert.equal(Number(w.auction_due)-7*24*3600000,stop);
+        console.log(`PASS AT-63 unfunded GPU: originalDebt=${fleet.freeAtStop===6?6:8}, batchAt=+${((cycle-since)/60000).toFixed(2)}, +5 stock=15, both online at +279, forecast=actual GPU at +280, both offline, cash=0, new debt=6, no further sales`);
+      } else assert.equal(w.auction_case,null);
+    }
+  }
+}
+
 async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart,company,invite}) {
   const hour=3600000;
   const wave=async()=>(await request('/me',null,owner)).wave;
@@ -261,6 +298,7 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
     assert.deepEqual(result,defaults[i]);
     console.log(`PASS AT-63 outage default: free=${fleet.freeAtStop}, stop=+${fleet.freeAtStop===6?120:160}, stock=${result.w.stored_data}, debt=${result.w.debt}, cash=${result.w.credits}, single case=${result.w.auction_case} and original deadline/entries preserved after restart at +185 and settlement to +240`);
   }
+  await checkUnfundedGpuBill(db,request,recoveryFleets.filter(f=>f.shortBy===0),at,since);
   console.log(`PASS AT-63 storage outage: stopped PID ${downtime.before} at +90, resumed PID ${downtime.after} at +185; missed cycles +120/+180 posted once without a player request; second restart preserved 15 units and 3 bills; +240 yielded 20 units and 4 bills of 4`);
 }
 
