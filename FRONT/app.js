@@ -196,6 +196,15 @@ function activeSegmentGateway() {
 function gatewayRaidControls(node, t) {
   if (!state.wave.online || !t.netrunner) return "";
   const control=(label,action,attrs="")=>button(label,"wave-training",`data-command="${action}" data-version="${t.version}" ${attrs}`);
+  const fleet=t.backdoors;
+  const link=fleet?.links.find(l=>l.gateway===node.id);
+  if(link && ["unknown","known"].includes(t.phase)) {
+    if(link.active && t.canAct) return control("Войти через игровой бэкдор","enter-backdoor",`data-gateway="${node.id}"`);
+    if(!link.active) return "Игровой бэкдор приостановлен. Слот поддержки занят. "+control("Взломать шлюз","scan-gateway",`data-gateway="${node.id}"`);
+  }
+  if(t.target===node.corporation_id && t.phase==="installing") return "Идёт установка игрового бэкдора.";
+  if(!link && activeSegmentGateway()===node.id && ["access","decoded"].includes(t.phase) && t.canAct)
+    return (fleet?.supports||[]).filter(s=>s.on && s.used<s.slots).map(s=>control("Установить игровой бэкдор · поддержка "+s.id.slice(0,8)+" · 1 действие","install-backdoor",`data-gateway="${node.id}" data-support="${s.id}"`)).join("");
   if (t.target===node.corporation_id) {
     if (t.phase==="scanning") return "Идёт разведка выбранного шлюза.";
     if (t.phase==="known" && t.canAct) return control("Открыть мини-игру · 2 действия","play");
@@ -472,7 +481,10 @@ function render() {
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Купленное хранилище</b><p>${node.units}/${node.upgrade.current.capacity} · ${node.on?'Работает':'Выключено'}</p>${move}${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt)}</div>`);
       }
       for(const node of forecast.nodes.filter(n=>n.kind==='gpu'||n.kind==='support')) {
-        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><small>Узел ${esc(node.id.slice(0,8))} · ${node.on?'Работает':'Выключен'}</small>${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt,node.kind)}</div>`);
+        const support=stock.training?.backdoors?.supports.find(s=>s.id===node.id);
+        const slots=support?`<p>Слоты поддержки: ${support.used} из ${support.slots} занято</p>`:'';
+        const stop=support?.on && canManage?button('Выключить поддержку · 1 действие','wave-stop-support',`data-id="${node.id}"`):'';
+        $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><small>Узел ${esc(node.id.slice(0,8))} · ${node.on?'Работает':'Выключен'}</small>${slots}${stop}${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt,node.kind)}</div>`);
       }
       const controls=canManage?`<div class="actions"><label>Внешние данные для продажи <input id="gatewaySale" type="number" min="1" max="${stock.externalData}" value="${stock.externalData}"></label>
         ${button('Продать через шлюз · 1 действие','wave-sell')}
@@ -764,9 +776,10 @@ async function action(name, element) {
     if (name === "wave-training") {
       const payload = {action:element.dataset.command,version:Number(element.dataset.version)};
       if (element.dataset.gateway) {
-        payload.action="scan";
+        if(payload.action==="scan-gateway") payload.action="scan";
         payload.gateway=element.dataset.gateway;
       }
+      if (element.dataset.support) payload.support=element.dataset.support;
       if (element.dataset.node) payload.node=element.dataset.node;
       if (element.dataset.amount) payload.amount=Number(element.dataset.amount);
       try {
@@ -801,7 +814,7 @@ async function action(name, element) {
       }
       return;
     }
-    if(['wave-kit-save','wave-kit-stop','wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-publish','wave-restore','wave-minimum'].includes(name)) {
+    if(['wave-kit-save','wave-kit-stop','wave-kit','wave-unload','wave-sell','wave-pay','wave-start','wave-stop-support','wave-publish','wave-restore','wave-minimum'].includes(name)) {
       const command={action:name.slice(5),requestId:element.dataset.requestId||clientUUID()};
       element.dataset.requestId=command.requestId;
       if(name==='wave-sell') command.amount=Number($("#gatewaySale").value);
@@ -817,7 +830,7 @@ async function action(name, element) {
           throw new Error(edit?'Введите целую сумму от 1 800 кредитов':'Введите целое число кредитов от нуля');
         command.amount=amount;
       }
-      if(['wave-start','wave-unload','wave-kit','wave-kit-save','wave-kit-stop'].includes(name)) command.node=id;
+      if(['wave-start','wave-stop-support','wave-unload','wave-kit','wave-kit-save','wave-kit-stop'].includes(name)) command.node=id;
       if(name==='wave-unload') {const units=window.prompt('Сколько данных перенести за 1 действие?');if(!units) return;command.amount=Number(units);}
       if(name==='wave-kit') {
         if(!window.confirm('Купить GPU L1 и пустое хранилище L1 за 1 800 кредитов?')) return;

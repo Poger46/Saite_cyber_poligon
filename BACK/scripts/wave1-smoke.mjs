@@ -125,6 +125,11 @@ try {
       await checkMapRaid({db,request,company,invite,origin,buyMemory:suite==='map-raid-memory'});
       await db.end();process.exit(0);
     }
+    if(suite==='game-backdoor') {
+      const {checkGameBackdoor}=await import('./wave1-game-backdoor.mjs');
+      await checkGameBackdoor({db,request,company,invite});
+      await db.end();process.exit(0);
+    }
     if(suite==='raid-shared-quota') {
       const {checkSharedQuota}=await import('./wave1-shared-quota.mjs');
       await checkSharedQuota({db,request,company,invite});

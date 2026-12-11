@@ -69,6 +69,7 @@ def main():
     mode.add_argument("--raid-rewards-only", action="store_true", help="Verify per-gateway payouts, map raid and training raid on independent restores")
     mode.add_argument("--raid-memory-only", action="store_true", help="Verify a map raid and approval of the applicant's memory upgrade on one restore")
     mode.add_argument("--raid-transfer-boundaries", action="store_true", help="Verify session expiry and warehouse sale during a transfer on separate restores")
+    mode.add_argument("--game-backdoor", action="store_true", help="Verify support slots and game gateway sessions on a restore")
     mode.add_argument("--raid-shared-quota", action="store_true", help="Verify concurrent transfer reservations against one victim on a restore")
     parser.add_argument("--history-pair", choices=("fifth-error", "fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
                         help="Run just the before/after receipt history scenarios of the gateway suite")
@@ -180,8 +181,8 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries or args.raid_shared_quota:
-        if not args.two_tabs and not args.raid_shared_quota:
+    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries or args.raid_shared_quota or args.game_backdoor:
+        if not args.two_tabs and not (args.raid_shared_quota or args.game_backdoor):
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
         operation = "transfer-regression" if args.transfer_regression else "gateway-discovery"
         artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
@@ -202,7 +203,7 @@ def main():
     if back / "src/wave1.mjs" in artifacts.values():
         for name in ("segment.html", "segment.mjs", "segment.css"):
             artifacts["public/" + name] = back.parent / "FRONT" / name
-        for name in ("src/topology.mjs", "src/wave1-training.mjs", "src/storage-lots.mjs", "src/raid-defense.mjs", "src/migrate.mjs", "sql/022_raid_defense.sql", "sql/023_transfer_receipts.sql", "sql/024_raid_rewards.sql"):
+        for name in ("src/topology.mjs", "src/wave1-training.mjs", "src/storage-lots.mjs", "src/raid-defense.mjs", "src/migrate.mjs", "sql/022_raid_defense.sql", "sql/023_transfer_receipts.sql", "sql/024_raid_rewards.sql", "sql/025_game_backdoors.sql"):
             artifacts[name] = back / name
         for name in ("src/node-sale.mjs","src/replacement-storage.mjs","src/auction-publication.mjs","src/recovery.mjs","sql/019_voluntary_sale.sql","sql/020_sale_settlement.sql","sql/021_first_storage_start.sql","config/mvp-economy-r5.json"):
             artifacts[name] = back / name
@@ -243,6 +244,8 @@ def main():
                     command += " map-raid-memory"
                 if args.raid_transfer_boundaries:
                     command += " raid-transfer-boundaries"
+                if args.game_backdoor:
+                    command += (" " if args.two_tabs else " api ") + "game-backdoor"
                 if args.raid_shared_quota:
                     command += (" " if args.two_tabs else " api ") + "raid-shared-quota"
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)

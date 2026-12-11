@@ -49,6 +49,8 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
   await c.query('INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,player,kind,now,total,personal,remaining]);
 }
 function reset(s,phase,message) {
+  delete s.viaBackdoor;
+  delete s.installSupport;
   delete s.rewardLevel;
   delete s.pendingGateway;
   delete s.storage;
@@ -109,7 +111,34 @@ export function scanPower(meters) {
   return free;
 }
 export function raidLoad(phase) {
-  return ({scanning:10,playing:20,decrypting:20,transferring:10})[phase]??0;
+  return ({scanning:10,playing:20,decrypting:20,transferring:10,installing:7})[phase]??0;
+}
+
+export async function backdoorFleet(c,row,meters,s) {
+  const {rows:links}=await c.query(`SELECT b.id,b.gateway,b.support,n.corporation_id AS target,
+    n.status='AVAILABLE' AND w.online AND host.status='AVAILABLE' AS reachable
+    FROM wave1_backdoors b JOIN nodes n ON n.id=b.gateway JOIN nodes host ON host.id=b.support
+    JOIN wave1_companies w ON w.gateway_id=n.id WHERE b.company=$1 AND NOT b.deleted ORDER BY b.installed_ms,b.id`,[row.corporation_id]);
+  const supports=meters.filter(m=>m.kind==='support').map(m=>({id:m.id,on:m.since!==null,
+    slots:profile.servers.support.K*m.level,used:Number(s.installSupport===m.id)}));
+  let free=scanPower(meters);
+  for(const link of links) {
+    const host=supports.find(n=>n.id===link.support);
+    if(host) host.used++;
+    link.active=Boolean(row.online && link.reachable && host?.on && host.used<=host.slots && free>=profile.limits.backdoor_power);
+    if(link.active) free-=profile.limits.backdoor_power;
+  }
+  return {links,supports,free};
+}
+
+export async function checkBackdoorSession(c,row,meters,s) {
+  if(!s.viaBackdoor && !s.installSupport) return;
+  const fleet=await backdoorFleet(c,row,meters,s);
+  if(s.viaBackdoor && !fleet.links.some(l=>l.id===s.viaBackdoor && l.active) ||
+     s.installSupport && !fleet.supports.some(n=>n.id===s.installSupport && n.on)) {
+    reset(s,'known','Поддержка недоступна. Операция остановлена, резерв освобождён.');
+    await save(c,row.corporation_id,s);
+  }
 }
 
 export async function finishTraining(c,row,s,time,meters) {
@@ -118,6 +147,15 @@ export async function finishTraining(c,row,s,time,meters) {
   const lostOwner=s.owner && s.owner!==s.member && !(await policy(c,id,s.owner));
   if (!row.online || !pay || lostOwner || (s.accessUntil!==null && time>=s.accessUntil)) {
     reset(s,s.phase==='scanning'?'unknown':'known','Доступ закончился. Резерв освобождён.');
+  } else if(s.phase==='installing') {
+    const fleet=await backdoorFleet(c,row,meters,s);
+    const host=fleet.supports.find(n=>n.id===s.installSupport);
+    const allowed=host?.on && host.used<=host.slots && fleet.free>=7 && await readSegment(c,pay.actor.player_id,s.gateway,time);
+    if(allowed) {
+      await c.query('INSERT INTO wave1_backdoors(id,company,gateway,support,installed_ms) VALUES($1,$2,$3,$4,$5)',[randomUUID(),id,s.gateway,host.id,time]);
+    }
+    delete s.installSupport;
+    Object.assign(s,{phase:'access',due:null,message:allowed?'Игровой бэкдор установлен.':'Установка отменена.'});
   } else if (s.phase==='scanning' && s.pendingGateway) {
     const found=scanPower(meters)>=10 && await recordGatewayDiscovery(c,id,s.pendingGateway);
     if(found) c.emit?.('wave-gateway-discovered',id);
@@ -257,7 +295,24 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     s.storage=storage;
   }
   let cost=0, external=0;
-  if(['discover','scan'].includes(cmd.action) && ['unknown','known','decoded','access'].includes(s.phase)) {
+  if(cmd.action==='install-backdoor' || cmd.action==='enter-backdoor') {
+    const gateway=uuid(cmd.gateway,'gateway');
+    const fleet=await backdoorFleet(c,row,meters,s);
+    const link=fleet.links.find(l=>l.gateway===gateway);
+    if(cmd.action==='install-backdoor') {
+      const host=fleet.supports.find(n=>n.id===cmd.support);
+      if(link || s.viaBackdoor || !s.target || s.gateway!==gateway || !['access','decoded'].includes(s.phase) ||
+         !await readSegment(c,player,gateway,now)) fail(409,'INSTALL_SESSION','Нужна победа в мини-игре на этом шлюзе');
+      if(!host?.on || host.used>=host.slots || fleet.free<9) fail(409,'SUPPORT_UNAVAILABLE','Нужны свободный слот работающей поддержки и мощность');
+      Object.assign(s,{phase:'installing',installSupport:host.id,member:member.id,due:now+60000,message:'Идёт установка игрового бэкдора.'});
+      cost=1;
+    } else {
+      if(!link?.active || fleet.free<2) fail(409,'BACKDOOR_UNAVAILABLE','Игровой бэкдор недоступен');
+      if(!['known','unknown'].includes(s.phase)) fail(409,'RAID_BUSY','Есть открытая операция или сеанс');
+      reset(s,'access','Сеанс открыт через игровой бэкдор.');
+      Object.assign(s,{target:link.target,gateway,viaBackdoor:link.id,member:member.id,owner:member.id,sessionId:randomUUID(),accessUntil:now+30*60000});
+    }
+  } else if(['discover','scan'].includes(cmd.action) && ['unknown','known','decoded','access'].includes(s.phase)) {
     let target=null;
     let pendingGateway;
     if(cmd.action==='discover') {
@@ -342,7 +397,8 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     const {rows:[defense]}=await c.query(`SELECT count(*)::int AS pending,count(*) FILTER(WHERE member=$2)::int AS own
       FROM wave1_defense_ops WHERE company=$1 AND outcome='pending'`,[id,member.id]);
     if(defense.own>=2) fail(409,'DEFENSE_BUSY','Уже выполняются две операции');
-    if(defense.pending && scanPower(meters)-5*defense.pending<raidLoad(s.phase))
+    const fleet=await backdoorFleet(c,row,meters,s);
+    if((defense.pending || fleet.links.length || s.installSupport) && fleet.free-5*defense.pending<raidLoad(s.phase)+(s.accessUntil?2:0))
       fail(409,'DEFENSE_POWER','Часть мощности занята защитой сети');
   }
   if(ch.actions<cost || row.external_data<external) fail(409,'TRAINING_RESOURCES','Недостаточно действий или внешних данных');

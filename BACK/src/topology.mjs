@@ -47,7 +47,7 @@ export async function readSegment(c,player,gateway,now) {
     WHERE m.player_id=$1 AND m.status='ACTIVE' AND ${publicGateway}
       AND (n.corporation_id=m.corporation_id OR (
         m.netrunner AND attacker.online AND (t.state->>'accessUntil')::bigint>$3
-        AND t.state->>'phase' IN ('access','decrypting','decoded','transferring')
+        AND t.state->>'phase' IN ('access','decrypting','decoded','transferring','installing')
         AND (t.state->>'gateway'=n.id::text OR
           (t.state->>'gateway' IS NULL AND t.state->>'target'=target.corporation_id::text))
         AND EXISTS (SELECT 1 FROM node_discoveries d WHERE d.corporation_id=m.corporation_id AND d.node_id=n.id)

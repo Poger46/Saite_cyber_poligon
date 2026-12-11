@@ -9,7 +9,7 @@ export const waveEnabled = process.env.CYBER_WAVE1 === '1';
 const profile = waveEnabled
   ? JSON.parse(readFileSync(new URL('../config/mvp-economy-r5.json', import.meta.url), 'utf8'))
   : null;
-import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery,scanPower} from './wave1-training.mjs';
+import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery,scanPower,backdoorFleet,checkBackdoorSession} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
 import {finishDefense,startDefense} from './raid-defense.mjs';
 import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,supportPrice,equipmentUpgradePreview,storageTerms} from './recovery.mjs';
@@ -60,8 +60,8 @@ export async function settle(c,id,options={}) {
     FROM wave1_training WHERE state->>'phase'='transferring' AND (state->>'due')::bigint <= $1
     UNION ALL SELECT corporation_id,NULL,closes_ms,id,leader,NULL,id FROM wave1_auction_lots
     WHERE status='open' AND leader IS NOT NULL AND closes_ms<=$1
-    UNION ALL SELECT o.company,d.attacker::text,o.due_ms,NULL,NULL,o.id,o.sequence_id FROM wave1_defense_ops o
-    LEFT JOIN wave1_detected_sessions d ON d.id=o.detection WHERE o.outcome='pending' AND o.due_ms<=$1
+    UNION ALL SELECT o.company,coalesce(d.attacker,b.company)::text,o.due_ms,NULL,NULL,o.id,o.sequence_id FROM wave1_defense_ops o
+    LEFT JOIN wave1_detected_sessions d ON d.id=o.detection LEFT JOIN wave1_backdoors b ON b.id=o.backdoor WHERE o.outcome='pending' AND o.due_ms<=$1
     ORDER BY deadline,lot NULLS FIRST,sequence`,[now])).rows;
   for(const entry of deliveries) {
     const at=Number(entry.deadline);
@@ -109,6 +109,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   const storageLevel=meters.find(m=>m.id===row.storage_id)?.level??1;
   const capacity=storageTerms(storageLevel).capacity;
   const raid=await trainingState(c,id);
+  await checkBackdoorSession(c,row,meters,raid);
   const obligations=(await c.query(`SELECT id,debt_due,assumed_debt,NULL::uuid AS sale_node FROM wave1_auction_lots WHERE leader=$1 AND debt_status='pending'
     UNION ALL SELECT proposal,due_ms,amount,node_id FROM wave1_due_sale_debts WHERE buyer=$1 ORDER BY debt_due,id`,[id])).rows;
   const before=JSON.stringify(row);
@@ -334,6 +335,11 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
           fail(409,'STORAGE_TRANSFER','Проверьте доступность хранилищ, количество и свободное место');
         await spendAction(c,actorId,now,fail);source.units-=amount;source.dirty=true;
         row.stored_data+=amount;await depositCorporate(c,id,amount,now,'LOT_UNLOAD');
+      } else if(action==='stop-support') {
+        const m=meters.find(m=>m.id===node && m.kind==='support');
+        if(!m || m.since===null || row.storage_frozen) fail(409,'SUPPORT_UNAVAILABLE','Поддержка уже выключена или недоступна');
+        await spendAction(c,actorId,now,fail);
+        stopMeters([m],now);
       } else if(action==='start') {
         const m=meters.find(m=>m.id===node);
         if(!m||m.since!==null||row.debt||row.storage_frozen) fail(409,'START_UNAVAILABLE','Проверьте долг, состояние и принадлежность узла');
@@ -358,6 +364,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
       [id,row.stored_data,row.external_data,row.mode,row.online,row.debt,bill,storage,row.auto_sell,row.recovery_pending,row.protection_until,row.auction_case,row.auction_state,row.auction_due,row.storage_frozen,row.gpu_id,row.storage_id]);
   }
   await saveMeters(c,id,meters);
+  await checkBackdoorSession(c,row,meters,raid);
   if(defenseDue) return finishDefense(c,defenseDue,now,row.online && scanPower(meters)>=5);
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
@@ -371,11 +378,12 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   if(receipt) return receipt;
   if(command) {
-    if(['scan-network','revoke-session'].includes(command.action))
+    if(['scan-network','revoke-session','remove-backdoor'].includes(command.action))
       return startDefense(c,row,actorId,command,now,meters,raid,fail);
     return (await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters)) ?? {ok:true};
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
+  if(training && (training.netrunner || training.canSpend)) training.backdoors=await backdoorFleet(c,row,meters,raid);
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;
   if(recoveryView && !row.storage_id) {
     const sale=await replacementSale(c,row,meters);

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {waveActions} from './wave1-test-actions.mjs';
+
+export async function checkGameBackdoor({db,request,company,invite}) {
+  const {view,one,jump,due,cmd}=waveActions(db,request);
+  const alpha=await company('Альфа · Поддержка'), gamma=await company('Гамма · Поддержка');
+  const a=await invite(alpha,'backdoor_alpha','OWNER',true), g=await invite(gamma,'backdoor_gamma','OWNER',true);
+  const {gateway_id:gateway,storage_id:storage}=await one('SELECT gateway_id,storage_id FROM wave1_companies WHERE corporation_id=$1',[gamma.id]);
+  await db.query("UPDATE nodes SET created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
+  await db.query('UPDATE wave1_companies SET born_ms=born_ms-49*3600000::bigint WHERE corporation_id=ANY($1::uuid[])',[[alpha.id,gamma.id]]);
+  const segment=(who,status=200)=>request('/wave1/gateways/'+gateway+'/segment',null,who,status);
+  const training=(body,who=a,status=200)=>request('/wave1/training',body,who,status);
+  const victory=async()=>{
+    await cmd(a,'play');
+    for(const node of ['A1','D1','G1','EXIT']) await cmd(a,'move',{node});
+    return segment(a);
+  };
+  await request('/wave1/support',{requestId:randomUUID()},a);
+  const fleet=async()=>(await view(a)).training.backdoors;
+  const [{id:support}]=(await fleet()).supports;
+  const power=(action)=>request('/wave1/recovery',{action,node:support,requestId:randomUUID()},a);
+  const denied=async()=>{
+    const body=await training({action:'enter-backdoor',gateway,version:(await view(a)).training.version},a,409);
+    assert.equal(body.error.code,'BACKDOOR_UNAVAILABLE');
+    assert.equal((await segment(a,404)).error.code,'SEGMENT_UNAVAILABLE');
+  };
+  const verifySlot=async(used,on,active)=>{
+    const {supports,links}=await fleet();
+    assert.deepEqual(supports,[{id:support,slots:4,used,on}]);
+    assert.equal(links.length,used);
+    if(used) assert.equal(links[0].active,active);
+    return links[0]?.id;
+  };
+  await denied();
+  await cmd(a,'discover');await jump(await due(alpha));
+  await cmd(a,'scan',{gateway});await jump(await due(alpha));
+  const first=await victory();
+  const install=await cmd(a,'install-backdoor',{gateway,support});await training(install);
+  await jump(await due(alpha));
+  const id=await verifySlot(1,true,true);
+  await jump(first.expiresAt);await view(a);await segment(a,404);
+  await cmd(a,'enter-backdoor',{gateway});await segment(a);
+  await cmd(a,'decode',{gateway,storage});await jump(await due(alpha));
+  const transfer=await cmd(a,'transfer',{gateway,storage,amount:10});
+  const before=await view(a),victimBefore=await view(g);
+  assert.equal(before.reserved,10);
+  await power('stop-support');
+  assert.equal(await verifySlot(1,false,false),id);
+  await denied();
+  const cancelled=await training(transfer);
+  assert.equal(cancelled.delivered,0);assert.equal(cancelled.reserved,0);assert.equal(cancelled.status,'cancelled');
+  assert.equal((await view(a)).reserved,0);
+  assert.equal((await view(a)).storedData,before.storedData);
+  assert.equal((await view(g)).storedData,victimBefore.storedData);
+  assert.deepEqual((await segment(g)).defense.backdoors,[]);
+  const scan=await training({action:'scan-network',gateway,requestId:randomUUID()},g);
+  await jump(scan.due);
+  assert.deepEqual((await segment(g)).defense.backdoors,[{id}]);
+  await power('start');
+  assert.equal(await verifySlot(1,true,true),id);
+  await segment(a,404);
+  const actions=(await view(a)).training.actions;
+  const enter=await cmd(a,'enter-backdoor',{gateway});const reopened=await segment(a);
+  await training(enter);assert.equal((await segment(a)).expiresAt,reopened.expiresAt);
+  assert.equal((await view(a)).training.actions,actions);
+  const wins=async()=>Number((await one("SELECT count(*) FROM wave1_training_events WHERE corporation_id=$1 AND kind='WIN'",[alpha.id])).count);
+  assert.equal(await wins(),1);
+  const remove={action:'remove-backdoor',gateway,detection:id,requestId:randomUUID()};
+  const removal=await training(remove,g);await jump(removal.due);
+  assert.equal((await segment(g)).defense.operation.outcome,'removed');
+  assert.deepEqual(await training(remove,g),removal);
+  await verifySlot(0,true,false);await denied();
+  await victory();assert.equal(await wins(),2);
+  console.log('PASS game backdoor: L1 slot 1/4 on, 1/4 off, 1/4 restarted; suspended entry denied; transfer cancelled, reserve 10 -> 0; fresh session without reward; scanned while off, removed, slot 0/4, new victory required');
+}

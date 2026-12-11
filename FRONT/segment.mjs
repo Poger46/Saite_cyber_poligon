@@ -45,7 +45,7 @@ function render(segment) {
 }
 
 function renderDefense(card,{defense,now}) {
-  const results={scanned:'Сканирование завершено. Обнаружено сеансов: '+defense.sessions.length,
+  const results={removed:'Игровой бэкдор удалён.',scanned:'Сканирование завершено. Обнаружено сеансов: '+defense.sessions.length,
     revoked:'Сеанс отозван.',unavailable:'Защитная операция завершена без результата.'};
   const operation=defense.operation;
   if(operation && results[operation.outcome]) {
@@ -54,7 +54,7 @@ function renderDefense(card,{defense,now}) {
   }
   for(const p of defense.pending) {
     const line=document.createElement('p');
-    line.textContent=(p.action==='scan-network'?'Сканирование':'Отзыв сеанса')+` · осталось ${Math.max(0,Math.ceil((p.due-now)/1000))} с.`;
+    line.textContent=(p.action==='scan-network'?'Сканирование':p.action==='remove-backdoor'?'Удаление игрового бэкдора':'Отзыв сеанса')+` · осталось ${Math.max(0,Math.ceil((p.due-now)/1000))} с.`;
     card.append(line);
   }
   function button(label,action,detection=null) {
@@ -81,6 +81,7 @@ function renderDefense(card,{defense,now}) {
     card.append(el);
   }
   button('Сканировать свою сеть · 1 действие','scan-network');
+  for(const b of defense.backdoors||[]) button('Удалить игровой бэкдор '+b.id.slice(0,8)+' · 2 действия','remove-backdoor',b.id);
   for(const s of defense.sessions) button('Отозвать сеанс '+s.id.slice(0,8)+' · 2 действия','revoke-session',s.id);
 }
 

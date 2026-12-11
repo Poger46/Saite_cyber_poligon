@@ -1,5 +1,12 @@
 # HTTP API первой волны
 
+### Игровой бэкдор и поддержка
+
+- `POST /wave1/training`, действие `install-backdoor`: передать текущую `version`, чужой `gateway` и свой `support`. Нужны выигранный сеанс на этом шлюзе и работающий узел со свободным слотом. Установка занимает 60 игровых секунд.
+- `POST /wave1/training`, действие `enter-backdoor`: передать `version` и `gateway`. При доступной поддержке открывается сеанс на 30 игровых минут. При выключенной поддержке сервер отвечает HTTP 409 с кодом `BACKDOOR_UNAVAILABLE`.
+- `POST /wave1/recovery`: действия `stop-support` и `start` принимают `node` и `requestId`. Состояние видно в `wave.training.backdoors` ответа `GET /me`. У каждого узла указаны `slots`, `used` и `on`, у каждого бэкдора — `active`.
+- Защитник выполняет `scan-network` и читает `defense.backdoors` на странице своего сегмента. Для удаления отправляет в `POST /wave1/training` действие `remove-backdoor`, свой `gateway`, идентификатор обнаруженного объекта в `detection` и `requestId`.
+
 Базовый путь — `/api/v1`. Методы ниже соответствуют серверу при `CYBER_WAVE1=1`. Клиент передаёт JSON с заголовком `Content-Type: application/json`. Игрок использует `Authorization: Bearer <accessToken>`, организатор — `X-Operator-Token`. Идентификаторы объектов и ключи повторов имеют формат UUID. Денежные остатки клиент должен принимать как число или десятичную строку.
 
 ## Вход, профиль и события

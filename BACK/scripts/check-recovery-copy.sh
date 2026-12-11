@@ -64,6 +64,9 @@ apply_sale_schema(){
   if [[ -f sql/021_first_storage_start.sql ]]; then
     runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/021_first_storage_start.sql
   fi
+  if [[ -f sql/025_game_backdoors.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/025_game_backdoors.sql
+  fi
 }
 if [[ -f sql/019_voluntary_sale.sql && "$mode" != sale-proposals && "$mode" != transfer-regression ]]; then
   apply_sale_schema > "$state/sale-schema.log"
@@ -131,6 +134,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
     done
     if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
     if [[ "${4:-}" == map-raid-memory ]]; then suites=(map-raid-memory); fi
+    if [[ -z "${4:-}" || "${4:-}" == game-backdoor ]]; then suites+=(game-backdoor); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-shared-quota ]]; then suites+=(raid-shared-quota); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-transfer-boundaries ]]; then suites+=(raid-transfer-expiry raid-transfer-sale); fi
     (( ${#suites[@]} > 0 ))
@@ -153,6 +157,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       segment) marker='PASS internal segment';;
       map-raid) marker='PASS map raid';;
       map-raid-memory) marker='PASS raid memory';;
+      game-backdoor) marker='PASS game backdoor';;
       raid-shared-quota) marker='PASS shared quota';;
       raid-transfer-expiry) marker='PASS transfer expiry';;
       raid-transfer-sale) marker='PASS transfer sale';;
@@ -203,7 +208,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
         esac
       done || { tail -15 "$log"; exit 1; }
     grep -Fq "$marker" "$log"
-    if [[ "$suite" == raid-shared-quota ]]; then grep -F "$marker" "$log"; fi
+    if [[ "$suite" == raid-shared-quota || "$suite" == game-backdoor ]]; then grep -F "$marker" "$log"; fi
     if grep -q '^GAP' "$log"; then grep '^GAP' "$log"; exit 1; fi
     printf '%s: %s checks passed\n' "$suite" "$(grep -c '^PASS' "$log")"
   done
