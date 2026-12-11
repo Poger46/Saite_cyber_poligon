@@ -98,7 +98,7 @@ if [[ "$mode" == sale-proposals ]]; then
     grep -q "^PASS AT-63 sale at 419: previous debt=$debt," "$log"
     grep -q "^PASS AT-63 sale at 479: previous debt=$debt," "$log"
     grep -q "^PASS AT-63 sale at 539: previous debt=$debt," "$log"
-    for minute in 360 420 480; do
+    for minute in 360 420 480 540; do
       grep -q "^PASS AT-63 recovery after exact sale: previous debt=$debt, minute=$minute," "$log"
     done
     grep -q "^PASS AT-63 sale exactly at 360: previous debt=$debt," "$log"
