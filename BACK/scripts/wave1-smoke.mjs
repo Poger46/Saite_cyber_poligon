@@ -125,9 +125,10 @@ try {
         const [code]=await finished;
         assert.equal(code,0,'Restored game server did not stop cleanly');
       }
-      async function restart() {
+      async function restart(whileStopped) {
         const before=worker.pid;
         await stop();
+        if(whileStopped) await whileStopped();
         const after=await launch();
         assert.notEqual(after,before);
         return {before,after};

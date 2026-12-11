@@ -75,6 +75,36 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   assert.ok(invoices[0].idempotency_key.endsWith(':'+due));
   console.log(`PASS AT-63 storage restart: +30 min PID ${processes.before} -> ${processes.after}; original deadlines retained; +59 min zero batches and bills; +60 min scheduler posted 5 units and one 4-credit bill without a player request; replay did not duplicate either`);
   console.log('PASS AT-63 cold start: offline purchase, no production or upkeep for 130 min, GPU_REQUIRED before GPU start; 75 min GPU only with independent billing and no storage activity; storage +59 min zero, +60 min one batch of 5 and one charge of 4; start and purchase replay stable');
+  // Two consecutive deadlines pass with no worker attached to this restored database.
+  await at(since+90*60000);
+  const downtime=await restart(async()=>{
+    await at(since+185*60000);
+    assert.deepEqual(await schedule(),first);
+    assert.equal((await batches()).length,1);assert.equal((await bills()).length,1);
+  });
+  async function checkCycles(count) {
+    const deadline=Date.now()+20000;
+    let current=await schedule();
+    while(current.stored_data<count*5 && Date.now()<deadline) {
+      await delay(200);
+      current=await schedule();
+    }
+    assert.equal(current.stored_data,count*5);assert.equal(current.online,true);
+    assert.equal(Number(current.next_storage),since+(count+1)*hour);
+    assert.equal(Number(current.due_ms),Number(current.next_storage));
+    const expected=Array.from({length:count},(_,i)=>since+(i+1)*hour);
+    const production=(await batches()).sort((a,b)=>Number(a.game_ms)-Number(b.game_ms));
+    assert.deepEqual(production.map(b=>[Number(b.game_ms),b.amount]),expected.map(t=>[t,5]));
+    const charges=(await bills()).map(b=>[Number(b.idempotency_key.split(':').at(-1)),Number(b.amount)]).sort((a,b)=>a[0]-b[0]);
+    assert.deepEqual(charges,expected.map(t=>[t,-4]));
+  }
+  await checkCycles(3);
+  await restart();
+  await delay(2500); // Let the new scheduler poll again before checking for duplicate entries.
+  await checkCycles(3);
+  await at(since+4*hour);
+  await checkCycles(4);
+  console.log(`PASS AT-63 storage outage: stopped PID ${downtime.before} at +90, resumed PID ${downtime.after} at +185; missed cycles +120/+180 posted once without a player request; second restart preserved 15 units and 3 bills; +240 yielded 20 units and 4 bills of 4`);
 }
 
 async function checkAcceptance({db,request,company,invite,origin,browserRun,restart}) {
