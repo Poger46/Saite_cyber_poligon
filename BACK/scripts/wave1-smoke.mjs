@@ -155,6 +155,11 @@ try {
       await checkSegment({db,request,company,invite,origin});
       await db.end();process.exit(0);
     }
+    if(suite==='player-controls') {
+      const {checkPlayerControls}=await import('./wave1-player-controls.mjs');
+      await checkPlayerControls({db,request,company,invite,origin});
+      await db.end();process.exit(0);
+    }
     if(suite==='gateway-discovery') {
       const {checkDiscovery}=await import('./wave1-gateway-discovery.mjs');
       await checkDiscovery({db,request,company,invite,origin});

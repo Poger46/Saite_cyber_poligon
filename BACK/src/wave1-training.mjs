@@ -51,6 +51,7 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
 function reset(s,phase,message) {
   delete s.viaBackdoor;
   delete s.installSupport;
+  delete s.installFrom;
   delete s.rewardLevel;
   delete s.pendingGateway;
   delete s.storage;
@@ -63,6 +64,10 @@ function canDisconnect(s,member) {
 }
 export function nextTrainingTime(s) {
   return Math.min(s.due??Infinity,s.accessUntil??Infinity);
+}
+function canCancel(s,member) {
+  return !!member?.netrunner && member.id===s.member && s.due!=null &&
+    ['scanning','playing','decrypting','transferring','installing'].includes(s.phase);
 }
 export async function revokeRaid(c,id,state) {
   const released=state.reserved;
@@ -159,6 +164,7 @@ export async function finishTraining(c,row,s,time,meters) {
       await c.query('INSERT INTO wave1_backdoors(id,company,gateway,support,installed_ms) VALUES($1,$2,$3,$4,$5)',[randomUUID(),id,s.gateway,host.id,time]);
     }
     delete s.installSupport;
+    delete s.installFrom;
     Object.assign(s,{phase:'access',due:null,message:allowed?'Игровой бэкдор установлен.':'Установка отменена.'});
   } else if (s.phase==='scanning' && s.pendingGateway) {
     const found=scanPower(meters)>=10 && await recordGatewayDiscovery(c,id,s.pendingGateway);
@@ -229,7 +235,7 @@ export async function trainingView(c,row,player,now,s) {
   const {rows:[latest]}=await c.query(`SELECT version,command,transfer_result FROM wave1_training_receipts
     WHERE corporation_id=$1 AND player_id=$2 AND command->>'action'='transfer' ORDER BY version DESC LIMIT 1`,[id,player]);
   return {...ch,latestTransfer:latest?{command:latest.command,receipt:transferReceipt(latest)}:null,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
-    canDisconnect:canDisconnect(s,member),
+    canDisconnect:canDisconnect(s,member),canCancel:canCancel(s,member),
     segment:member?.netrunner && row.online && s.accessUntil>now && (s.gateway || s.target)
       ? {gateway:s.gateway??null,corporation:s.target??null,expiresAt:s.accessUntil} : null,
     target:s.target??null,rewardLevel:s.rewardLevel??(s.phase==='playing' || (!s.gateway && !s.target)?2:null),protected:victim?.protected??false,capQuota:victim?.cap??30,
@@ -318,7 +324,22 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     s.storage=storage;
   }
   let cost=0, external=0;
-  if(cmd.action==='disconnect') {
+  if(cmd.action==='cancel-action') {
+    if(!canCancel(s,member)) fail(409,'CANCEL_UNAVAILABLE','Действие уже завершилось или принадлежит другому участнику.');
+    const message='Действие отменено.';
+    if(s.phase==='scanning' || s.phase==='playing') {
+      const scanning=s.phase==='scanning';
+      reset(s,scanning?'unknown':'known',message);
+      if(scanning) {s.gateway=null;s.target=null;}
+    } else {
+      if(s.phase==='transferring') {
+        s.transferOutcome='cancelled';s.deliveredUnits=0;s.reserved=0;s.requested=null;
+      }
+      s.phase=s.phase==='transferring'?'decoded':s.phase==='installing'?(s.installFrom??'access'):'access';
+      delete s.installSupport;delete s.installFrom;
+      s.due=null;s.message=message;
+    }
+  } else if(cmd.action==='disconnect') {
     if(!canDisconnect(s,member)) fail(403,'DISCONNECT_UNAVAILABLE','Отключиться может участник, который начал подключение.');
     if(s.phase==='transferring') {
       s.transferOutcome='cancelled';
@@ -335,7 +356,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
       if(link || s.viaBackdoor || !s.target || s.gateway!==gateway || !['access','decoded'].includes(s.phase) ||
          !await readSegment(c,player,gateway,now)) fail(409,'INSTALL_SESSION','Нужна победа в мини-игре на этом шлюзе');
       if(!host?.on || host.used>=host.slots || fleet.free<9) fail(409,'SUPPORT_UNAVAILABLE','Нужны свободный слот работающей поддержки и мощность');
-      Object.assign(s,{phase:'installing',installSupport:host.id,member:member.id,due:now+60000,message:'Идёт установка игрового бэкдора.'});
+      Object.assign(s,{installFrom:s.phase,phase:'installing',installSupport:host.id,member:member.id,due:now+60000,message:'Идёт установка игрового бэкдора.'});
       cost=1;
     } else {
       if(!link?.active || fleet.free<2) fail(409,'BACKDOOR_UNAVAILABLE','Игровой бэкдор недоступен');

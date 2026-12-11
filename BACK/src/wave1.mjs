@@ -378,7 +378,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   if(receipt) return receipt;
   if(command) {
-    if(['scan-network','revoke-session','remove-backdoor'].includes(command.action))
+    if(['scan-network','revoke-session','remove-backdoor','cancel-defense'].includes(command.action))
       return startDefense(c,row,actorId,command,now,meters,raid,fail);
     return (await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters)) ?? {ok:true};
   }

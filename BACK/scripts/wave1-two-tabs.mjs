@@ -287,6 +287,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       const {action,gateway}=attempt;
       let button;
       if(action==='release-backdoor') {
+        page.once('dialog',d=>d.accept());
         await page.goto(origin+'/#corporation');
         button=page.locator(`#corporation [data-command="release-backdoor"][data-link="${attempt.link}"]`);
       } else {
@@ -332,6 +333,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       const applying=scenario==='raid-memory-request';
       await page.locator(applying?'[data-tab="profile"]':'[data-tab="corporation"]').click();
       const action=applying?'request-memory':'approve-memory';
+      if(!applying) page.once('dialog',d=>d.accept());
       const button=applying?page.locator('#trainingMemory [data-action="data-request"]'):
         page.locator(`#memoryQueue [data-command="approve-memory"][data-id="${attempt.requestId}"]`);
       const [response]=await Promise.all([
@@ -351,6 +353,27 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         await profile.locator('#trainingMemory').getByText(/Установлена · предел 22 действия/).waitFor();
       }
       return response.request().postDataJSON();
+    }
+    if(scenario==='decline-gateway-sale') {
+      const page=await context.newPage();
+      await page.goto(origin);await page.locator('[data-tab="corporation"]').click();
+      let sales=0;
+      page.on('request',r=>{if(r.url().endsWith('/wave1/recovery') && r.postDataJSON()?.action==='sell') sales++;});
+      const seen=page.waitForEvent('dialog');
+      page.once('dialog',d=>d.dismiss());
+      await page.locator('[data-action="wave-sell"]').click();
+      assert.match((await seen).message(),/Подтвердить действие/);
+      assert.equal(sales,0);return {sales};
+    }
+    if(scenario==='cancel-pending') {
+      const page=await context.newPage();
+      await page.goto(origin+'/segment.html?gateway='+attempt.gateway);
+      const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST' &&
+        r.url().endsWith('/wave1/training') && r.request().postDataJSON().action===attempt.action),
+        page.getByRole('button',{name:'Отменить действие',exact:true}).click()]);
+      assert.equal(response.status(),200);
+      await page.getByRole('button',{name:'Отменить действие',exact:true}).waitFor({state:'hidden'});
+      return {accepted:true};
     }
     if(scenario==='disconnect-raid') {
       const page=await context.newPage();
@@ -386,13 +409,16 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       });
       await page.goto(origin+'/#nodes');
       await page.locator('#nodes [data-command="discover"]').click();
-      await page.locator(`.map-node-button[data-id="${gateway}"]`).click();
+      await page.locator(`.map-node-button[data-id="${storage}"]`).click();
       const card=page.locator('.map-inspector');
+      await card.getByRole('button',{name:'Выбрать сервер'}).click();
+      await card.getByText('Выбранный сервер:',{exact:false}).waitFor();
       await card.locator('[data-command="scan-gateway"]').click();
       await card.locator('[data-command="play"]').click();
       for(const node of ['A1','D1','G1','EXIT']) await card.locator(`[data-node="${node}"]`).click();
-      await card.getByRole('link',{name:'Открыть внутреннюю сеть'}).click();
+      await card.getByRole('link',{name:'Открыть выбранный сервер'}).click();
       const warehouse=page.locator(`[data-node-id="${storage}"]`);
+      await warehouse.getByText('Выбранный сервер',{exact:true}).waitFor();
       await warehouse.getByRole('button',{name:/Расшифровать/}).click();
       await warehouse.getByRole('combobox').selectOption('10');
       await warehouse.getByRole('button',{name:/Вывезти/}).click();
@@ -558,6 +584,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         return result;
       }
       const response=page.waitForResponse(r=>r.url().endsWith('/wave1/sales') && r.request().method()==='POST');
+      page.once('dialog',d=>d.accept());
       await page.locator(`[data-action="wave-sale-withdraw"][data-id="${node}"]`).click();
       const res=await response;assert.equal(res.status(),200);
       await page.locator(`[data-action="wave-sale-withdraw"][data-id="${node}"]`).waitFor({state:'detached'});
@@ -621,6 +648,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await stop.waitFor();
       await edit.waitFor();
       if(scenario==='kit-turn-off') {
+        page.once('dialog',d=>d.accept());
         const [response]=await Promise.all([receipt(),stop.click()]);
         assert.equal(response.status(),200);
         await page.getByRole('button',{name:'Настроить накопление',exact:true}).waitFor();

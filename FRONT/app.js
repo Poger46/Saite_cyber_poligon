@@ -183,8 +183,16 @@ document.addEventListener("click", (event) => {
   mapOverview=false;applyGraphZoom(mapZoom*(control.dataset.mapControl==='in'?1.2:1/1.2));
 });
 
-function segmentLink(id) {
-  return `<a class="segment-link" href="/segment.html?gateway=${encodeURIComponent(id)}">Открыть внутреннюю сеть</a>`;
+function targetKey() {
+  return 'map-target/'+state.player.id+'/'+state.corporation?.id;
+}
+function selectedServer(gateway) {
+  const selected=sessionStorage.getItem(targetKey());
+  return state.nodes.find(n=>n.id===selected && n.map_internal && n.map_gateway_id===gateway && n.corporation_id!==state.corporation?.id);
+}
+function segmentLink(id,target=selectedServer(id)?.id) {
+  const href='/segment.html?gateway='+encodeURIComponent(id)+(target?'#node-'+encodeURIComponent(target):'');
+  return `<a class="segment-link" href="${esc(href)}">${target?'Открыть выбранный сервер':'Открыть внутреннюю сеть'}</a>`;
 }
 
 function activeSegmentGateway() {
@@ -194,6 +202,10 @@ function activeSegmentGateway() {
 }
 
 function gatewayRaidControls(node, t) {
+  const selected=selectedServer(node.id);
+  return (selected?`<p>Выбранный сервер: <b>${esc(selected.name)}</b> ${button('Снять выбор','clear-raid-server')}</p>`:'')+gatewayActions(node,t);
+}
+function gatewayActions(node, t) {
   if (!state.wave.online || !t.netrunner) return "";
   const control=(label,action,attrs="")=>button(label,"wave-training",`data-command="${action}" data-version="${t.version}" ${attrs}`);
   const disconnect=t.canDisconnect && (activeSegmentGateway()===node.id || (!t.segment && t.target===node.corporation_id))
@@ -226,9 +238,11 @@ function mapInspector(node, corporation) {
     const gateway=node.map_gateway_id;
     const parent=state.nodes.find(n=>n.id===node.parent_node_id);
     const open=gateway && (own || activeSegmentGateway()===gateway);
+    const choose=!own && gateway && state.wave.training?.netrunner
+      ? button('Выбрать сервер','choose-raid-server',`data-id="${esc(node.id)}"`) : '';
     return `<aside class="map-inspector"><h3>${esc(node.name)}</h3><p>${esc(node.corporation_name||'Системная сеть')}</p>
       ${parent?`<p>Подключён к узлу «${esc(parent.name)}»</p>`:''}
-      ${open?segmentLink(gateway):!own?'<p>Для действий внутри сети откройте сеанс через её шлюз.</p>':''}</aside>`;
+      ${choose}${open?segmentLink(gateway,node.id):!own?'<p>Для действий внутри сети откройте сеанс через её шлюз.</p>':''}</aside>`;
   }
   const own = corporation && node.corporation_id === corporation.id; const manager = mayManageNode(node, corporation); const loot = node.loot || {};
   const playableGateway=state.wave?.training && node.is_gateway && node.owner_type==="PLAYER" && !own;
@@ -251,7 +265,8 @@ function serverMap(nodes, corporation) {
     ? button("Разведать шлюз · 1 действие, 2 внешних данных", "wave-training", `data-command="discover" data-version="${training.version}"`)
     : training?.phase==="scanning" ? '<span role="status">Идёт разведка шлюза</span>' : "";
   const alerts=active.map(i=>`<button class="ghost ${i.attacker_id===state.player.id?'':'graph-defense'}" data-map-incident="${esc(i.id)}">${i.attacker_id===state.player.id?'Атака':'Защита'} · ${esc(i.target_name)}</button>`).join('');
-  return `<div class="graph-operation-strip"><h2>Операции</h2>${scan}${alerts||(!scan?'<span>Активных операций нет — выберите цель на карте</span>':'')}</div>` + graphMarkup({nodes, corporation, query:mapQuery, kind:mapKind, selectedId:mapSelected, zoom:mapZoom, esc, inspector:mapInspector});
+  const cancel=training?.canCancel?button("Отменить действие","wave-training",`data-command="cancel-action" data-version="${training.version}"`):"";
+  return `<div class="graph-operation-strip"><h2>Операции</h2>${scan}${cancel}${alerts||(!scan&&!cancel?'<span>Активных операций нет — выберите цель на карте</span>':'')}</div>` + graphMarkup({nodes, corporation, query:mapQuery, kind:mapKind, selectedId:mapSelected, zoom:mapZoom, esc, inspector:mapInspector});
 }
 
 function renderMap(focusSearch = false) {
@@ -483,7 +498,7 @@ function render() {
         const progress=plan.active?`<p>Шлюз копит до ${formatCredits(plan.target)} кр. Осталось ${formatCredits(BigInt(plan.target)>free?BigInt(plan.target)-free:0n)} кр.</p>`:'';
         const controls=plan.active?button('Изменить цель','wave-kit-save',attr+' data-edit-goal')+button('Остановить накопление','wave-kit-stop',attr):
           button('Настроить накопление','wave-kit-save',attr);
-        const buy=free>=1800n?button('Купить комплект · 1 800 кр.','wave-kit',attr):'';
+        const buy=free>=1800n?'<label><input id="kitAutoChoice" type="checkbox"> Включить авторежим за 1 действие</label>'+button('Купить комплект · 1 800 кр.','wave-kit',attr):'';
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><b>Аварийный комплект</b><p>GPU L1 и пустое хранилище L1 · цена 1 800 кр. · свободно ${formatCredits(free)} кр.</p>
           <p>Запас на содержание: ${plan.target?formatCredits(BigInt(plan.target)-1800n):'0'} кр.</p>${notice}${progress}${controls}${buy}</div>`);
       }
@@ -608,6 +623,7 @@ function renderTraining() {
     }
   }
   const segmentGateway=activeSegmentGateway();
+  if(t.canCancel) controls+=control("Отменить действие","cancel-action");
   if(t.canDisconnect) controls+=control("Отключиться","disconnect");
   if(segmentGateway) controls+=segmentLink(segmentGateway);
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
@@ -697,6 +713,11 @@ async function action(name, element) {
   if (pendingActions.has(key)) return;
   pendingActions.add(key); syncPendingActions();
   try {
+    const instant=['wave-sale-withdraw','wave-auto','wave-mode','wave-kit-stop','wave-sell','wave-pay','wave-start','wave-stop-support','wave-restore','wave-minimum','data-decision','member-role','invite','accept-invite','decline-invite','cancel-invite'];
+    if(state?.wave && (instant.includes(name) || (name==='wave-training' && element.dataset.command==='release-backdoor'))) {
+      const label=element.textContent.trim();
+      if(!window.confirm('Подтвердить действие «'+label+'»?')) return;
+    }
     if(name==='wave-replacement') {
       const companyId=state.wave.corporationId, key='replacement:'+companyId+':'+id;
       const send=cmd=>api('/wave1/replacement-storage',{method:'POST',body:JSON.stringify(cmd)});
@@ -850,8 +871,8 @@ async function action(name, element) {
       if(['wave-start','wave-stop-support','wave-unload','wave-kit','wave-kit-save','wave-kit-stop'].includes(name)) command.node=id;
       if(name==='wave-unload') {const units=window.prompt('Сколько данных перенести за 1 действие?');if(!units) return;command.amount=Number(units);}
       if(name==='wave-kit') {
-        if(!window.confirm('Купить GPU L1 и пустое хранилище L1 за 1 800 кредитов?')) return;
-        command.auto=window.confirm('Включить авторежим за 1 действие? Отмена — купить в режиме накопления.');
+        command.auto=!!document.querySelector('#kitAutoChoice')?.checked;
+        if(!window.confirm('Купить GPU L1 и пустое хранилище L1 за 1 800 кредитов'+(command.auto?' и включить авторежим за 1 действие?':'?'))) return;
       }
       if(['wave-publish','wave-restore','wave-minimum'].includes(name)) command.caseId=state.wave.auction.caseId;
       if(name==='wave-publish'&&!window.confirm('Опубликовать лот? На время торгов погашение долга и включение серверов будут заблокированы.')) return;
@@ -939,6 +960,21 @@ async function action(name, element) {
     if(["approve-proposal","reject-proposal","cancel-proposal"].includes(name))await api(`/corporations/proposals/${id}/${name.split("-")[0]}`,{method:"POST",body:JSON.stringify({reason:"Решение в панели корпорации"})});
     if(name==="use-script")await api(`/incidents/${id}/scripts/${element.dataset.itemId}/use`,{method:"POST",body:"{}"});
     if(name==="corporate-contribution")await api(`/incidents/${id}/corporate-contribution`,{method:"POST",body:"{}"});
+    if (name === "clear-raid-server") {
+      sessionStorage.removeItem(targetKey());mapSignature='';renderMap();return;
+    }
+    if (name === "choose-raid-server") {
+      const selected=state.nodes.find(n=>n.id===id && n.map_internal && n.map_gateway_id && n.corporation_id!==state.corporation?.id);
+      if(!selected) {await refresh();return;}
+      sessionStorage.setItem(targetKey(),selected.id);
+      if(activeSegmentGateway()===selected.map_gateway_id) {
+        location.assign('/segment.html?gateway='+encodeURIComponent(selected.map_gateway_id)+'#node-'+encodeURIComponent(selected.id));
+      } else {
+        mapSelected=selected.map_gateway_id;mapSignature='';renderMap();
+        notice('Выбран сервер «'+selected.name+'». Откройте сеанс через его шлюз.');
+      }
+      return;
+    }
     if (name === "select-node") { mapSelected = id; renderMap(); return; }
     if (name === "attack") {
       if (state?.wave?.training) {

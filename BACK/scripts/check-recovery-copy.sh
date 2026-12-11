@@ -134,7 +134,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
     done
     if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
     if [[ "${4:-}" == map-raid-memory ]]; then suites=(map-raid-memory); fi
-    if [[ "${4:-}" == map-visibility ]]; then suites=(gateway-discovery segment map-raid); fi
+    if [[ "${4:-}" == map-visibility ]]; then suites=(player-controls gateway-discovery segment map-raid); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-release ]]; then suites+=(raid-release gateway-entry-deadline); fi
     if [[ -z "${4:-}" || "${4:-}" == game-backdoor ]]; then suites+=(game-backdoor game-backdoor-restart game-backdoor-restart-early); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-shared-quota ]]; then suites+=(raid-shared-quota); fi
@@ -155,6 +155,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
     fi
     flag=--economy-audit-copy
     case "$suite" in
+      player-controls) marker='PASS player controls';;
       gateway-discovery) marker='PASS gateway discovery';;
       segment) marker='PASS internal segment';;
       map-raid) marker='PASS map raid';;

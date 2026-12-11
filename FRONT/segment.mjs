@@ -6,6 +6,8 @@ const status=document.querySelector('#segmentStatus');
 const types={INFRASTRUCTURE:'Инфраструктура',INFORMATION:'Хранилище'};
 let revision=0, refreshTimer, expiryTimer;
 let sending=false, requested=10;
+const selected=location.hash.startsWith('#node-')?location.hash.slice(6):null;
+let focusedSelection=false;
 const feedback=document.querySelector('#raidFeedback');
 
 function clear(message) {
@@ -30,28 +32,37 @@ function render(segment) {
     label.textContent=node.name;
     kind.textContent=node.id===segment.gateway?'Входной шлюз':types[node.server_type]||node.server_type;
     card.append(label,kind);item.append(card);
+    if(node.id===selected) {
+      card.classList.add('selected-server');
+      const marker=document.createElement('small');marker.textContent='Выбранный сервер';
+      card.append(marker);
+    }
     if(node.id===segment.storage && segment.raid) renderRaid(card,segment);
     if(node.id===gateway && segment.defense) renderDefense(card,segment);
-    if(node.id===gateway && segment.raid?.canDisconnect) {
-      const button=document.createElement('button');
-      button.textContent='Отключиться';
-      button.disabled=sending;
-      button.onclick=async()=>{
-        if(sending) return;
-        if(segment.raid.phase==='transferring' && !confirm('Отключиться и отменить незавершённый вывоз? Данные останутся у цели, резерв на вашем складе освободится.')) return;
-        sending=true;button.disabled=true;
-        const token=localStorage.getItem('hvdToken');
-        try {
-          const res=await fetch('/api/v1/wave1/training',{method:'POST',
-            headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-            body:JSON.stringify({action:'disconnect',version:segment.raid.version}),signal:AbortSignal.timeout(10000)});
-          if(!res.ok) throw Error((await res.json()).error?.message||'Не удалось отключиться');
-          if(token===localStorage.getItem('hvdToken')) location.assign('/#nodes');
-        } catch(error) {
-          if(token===localStorage.getItem('hvdToken')) feedback.textContent=error.message;
-        } finally {sending=false;await refresh();}
-      };
-      card.append(button);
+    if(node.id===gateway && segment.raid) {
+      for(const action of ['cancel-action','disconnect']) {
+        const leaving=action==='disconnect';
+        if(!(leaving?segment.raid.canDisconnect:segment.raid.canCancel)) continue;
+        const button=document.createElement('button');
+        button.textContent=leaving?'Отключиться':'Отменить действие';
+        button.disabled=sending;
+        button.onclick=async()=>{
+          if(sending) return;
+          if(leaving && segment.raid.phase==='transferring' && !confirm('Отключиться и отменить незавершённый вывоз? Данные останутся у цели, резерв на вашем складе освободится.')) return;
+          sending=true;button.disabled=true;
+          const token=localStorage.getItem('hvdToken');
+          try {
+            const res=await fetch('/api/v1/wave1/training',{method:'POST',
+              headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+              body:JSON.stringify({action,version:segment.raid.version}),signal:AbortSignal.timeout(10000)});
+            if(!res.ok) throw Error((await res.json()).error?.message||'Команда недоступна');
+            if(leaving && token===localStorage.getItem('hvdToken')) location.assign('/#nodes');
+          } catch(error) {
+            if(token===localStorage.getItem('hvdToken')) feedback.textContent=error.message;
+          } finally {sending=false;await refresh();}
+        };
+        card.append(button);
+      }
     }
     branches.set(node.id,item);
   }
@@ -63,11 +74,20 @@ function render(segment) {
     children.append(branches.get(node.id));
   }
   tree.replaceChildren(list);
+  if(selected && !focusedSelection) {
+    const item=branches.get(selected);
+    if(item) {
+      item.scrollIntoView({block:'center'});
+      focusedSelection=true;
+    } else {
+      feedback.textContent='Выбранный сервер больше не входит в эту сеть.';
+    }
+  }
 }
 
 function renderDefense(card,{defense,now}) {
   const results={removed:'Игровой бэкдор удалён.',scanned:'Сканирование завершено. Обнаружено сеансов: '+defense.sessions.length,
-    revoked:'Сеанс отозван.',unavailable:'Защитная операция завершена без результата.'};
+    revoked:'Сеанс отозван.',cancelled:'Защитная операция отменена.',unavailable:'Защитная операция завершена без результата.'};
   const operation=defense.operation;
   if(operation && results[operation.outcome]) {
     const result=document.createElement('p');
@@ -77,6 +97,7 @@ function renderDefense(card,{defense,now}) {
     const line=document.createElement('p');
     line.textContent=(p.action==='scan-network'?'Сканирование':p.action==='remove-backdoor'?'Удаление игрового бэкдора':'Отзыв сеанса')+` · осталось ${Math.max(0,Math.ceil((p.due-now)/1000))} с.`;
     card.append(line);
+    if(p.cancelId) button('Отменить действие','cancel-defense',p.cancelId);
   }
   function button(label,action,detection=null) {
     const el=document.createElement('button');
@@ -92,7 +113,7 @@ function renderDefense(card,{defense,now}) {
       try {
         const res=await fetch('/api/v1/wave1/training',{method:'POST',
           headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-          body:JSON.stringify({action,gateway,requestId,detection}),signal:AbortSignal.timeout(10000)});
+          body:JSON.stringify({action,gateway,requestId,...(action==='cancel-defense'?{operation:detection}:{detection})}),signal:AbortSignal.timeout(10000)});
         if(res.ok || res.status<500) sessionStorage.removeItem(key);
         if(!res.ok) throw Error((await res.json()).error?.message||'Команда недоступна');
       } catch(error) {

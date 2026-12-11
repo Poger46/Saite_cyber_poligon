@@ -11,16 +11,18 @@ const activeSessions=`SELECT t.corporation_id AS attacker,t.state,
   WHERE t.state->>'target'=$1::text AND (t.state->>'accessUntil')::bigint>$2
     AND m.status='ACTIVE' AND m.netrunner`;
 
-export async function defenseView(c,company,now) {
+export async function defenseView(c,company,now,player=null) {
   const {rows:sessions}=await c.query(`WITH active AS (${activeSessions})
     SELECT d.id FROM wave1_detected_sessions d JOIN active a USING(attacker,session_key)
     WHERE d.company=$1::uuid ORDER BY d.id`,[company,now]);
-  const {rows:pending}=await c.query("SELECT action,coalesce(detection,backdoor) AS detection,due_ms FROM wave1_defense_ops WHERE company=$1 AND outcome='pending' ORDER BY due_ms,id",[company]);
+  const {rows:pending}=await c.query(`SELECT o.id,o.action,coalesce(o.detection,o.backdoor) AS detection,o.due_ms,
+      m.player_id=$2 AS mine FROM wave1_defense_ops o JOIN corporation_memberships m ON m.id=o.member
+      WHERE o.company=$1 AND o.outcome='pending' ORDER BY o.due_ms,o.id`,[company,player]);
   const {rows:[latest]}=await c.query(`SELECT action,outcome,due_ms FROM wave1_defense_ops
     WHERE company=$1 ORDER BY due_ms DESC,id LIMIT 1`,[company]);
   const {rows:backdoors}=await c.query(`SELECT b.id FROM wave1_backdoors b JOIN wave1_companies v ON v.gateway_id=b.gateway
     WHERE v.corporation_id=$1 AND b.detected AND NOT b.deleted ORDER BY b.id`,[company]);
-  return {sessions,backdoors,pending:pending.map(p=>({action:p.action,detection:p.detection,due:Number(p.due_ms)})),
+  return {sessions,backdoors,pending:pending.map(p=>({action:p.action,detection:p.detection,due:Number(p.due_ms),...(p.mine?{cancelId:p.id}:{})})),
     operation:latest?{action:latest.action,outcome:latest.outcome,due:Number(latest.due_ms)}:null};
 }
 
@@ -28,6 +30,13 @@ export async function startDefense(c,row,player,cmd,now,meters,raid,fail) {
   const company=row.corporation_id, member=await waveMember(c,company,player);
   if(!member?.netrunner || cmd.gateway!==row.gateway_id)
     fail(403,'DEFENSE_DENIED','Для защиты нужен допуск нетраннера в собственной сети');
+  if(cmd.action==='cancel-defense') {
+    const id=uuid(cmd.operation,'operation');
+    const op=(await c.query('SELECT outcome FROM wave1_defense_ops WHERE id=$1 AND company=$2 AND member=$3 FOR UPDATE',[id,company,member.id])).rows[0];
+    if(!op) fail(404,'OPERATION_UNAVAILABLE','Операция недоступна');
+    if(op.outcome==='pending') await c.query("UPDATE wave1_defense_ops SET outcome='cancelled' WHERE id=$1",[id]);
+    return {id,outcome:op.outcome==='pending'?'cancelled':op.outcome};
+  }
   const id=uuid(cmd.requestId,'requestId'), scan=cmd.action==='scan-network';
   const detection=scan?null:uuid(cmd.detection,'detection');
   const {rows:[prior]}=await c.query('SELECT * FROM wave1_defense_ops WHERE id=$1',[id]);

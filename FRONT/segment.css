@@ -7,3 +7,4 @@
 .network-tree li { margin: .55rem 0; }
 .network-tree .node { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .network-tree small { display: block; color: var(--muted); }
+.network-tree .selected-server { outline: 2px solid var(--cyan); outline-offset: 3px; }

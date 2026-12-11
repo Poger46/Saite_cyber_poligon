@@ -615,11 +615,11 @@ async function api(req, res, url) {
       const wave=await settle(c,m.corporation_id,{actorId:player.id});
       const segment=await readSegment(c,player.id,gateway,await gameTime(c));
       if(segment && segment.expiresAt===null && wave.training.netrunner)
-        segment.defense=await defenseView(c,m.corporation_id,segment.now);
+        segment.defense=await defenseView(c,m.corporation_id,segment.now,player.id);
       if(segment?.expiresAt!=null && wave.training.target) {
         const {phase,version,canAct,message,seconds,protected:protectedTarget,availableStock,allowance}=wave.training;
         const capacity=wave.recovery?.storageUpgrade?.current.capacity??0;
-        segment.raid={phase,version,canAct,canDisconnect:wave.training.canDisconnect,message,seconds,protectedTarget,
+        segment.raid={phase,version,canAct,canCancel:wave.training.canCancel,canDisconnect:wave.training.canDisconnect,message,seconds,protectedTarget,
           limit:Math.max(0,Math.min(10,availableStock,allowance,capacity-wave.occupied-wave.reserved))};
       }
       return segment;
