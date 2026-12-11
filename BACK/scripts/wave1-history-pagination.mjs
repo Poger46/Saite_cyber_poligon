@@ -53,4 +53,5 @@ export async function checkHistoryPagination({db,request,company,invite,origin},
   assert.equal(settled.storedData,before.storedData+10);
   assert.deepEqual(settled.training.latestTransfer.receipt,{...accepted,status:'delivered',delivered:10,reserved:0});
   console.log(`PASS transfer history pagination: pages=20+1, 21 unique in database order, current=${current}, new=${accepted.version}, reserve=0->10->10->0, delivered=10`);
+  console.log('PASS lost history response: upstream HTTP 200, tab received no response, 20 rows after reset, same cursor and receipt on retry, pending reserve=10 throughout');
 }

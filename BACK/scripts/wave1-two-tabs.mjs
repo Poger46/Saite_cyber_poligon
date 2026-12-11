@@ -18,13 +18,14 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await Promise.all([historyTab.goto(origin+'/#trainingRaid'),transferTab.goto(origin+'/#trainingRaid')]);
       const dialog=historyTab.getByRole('dialog',{name:'История квитанций'});
       const rows=dialog.locator('details > summary');
-      async function loadPage(button,before) {
+      async function loadPage(button,before,expectedUrl) {
         const [response]=await Promise.all([
           historyTab.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/wave1/transfer-receipts'),
           button.click()
         ]);
         assert.equal(response.status(),200);
         assert.equal(new URL(response.url()).searchParams.get('before'),String(before));
+        if(expectedUrl) assert.equal(response.url(),expectedUrl);
         return response.json();
       }
       const first=await loadPage(historyTab.getByRole('button',{name:'История квитанций'}),attempt.current);
@@ -47,7 +48,30 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       assert.equal(pending.reserved,10);
       assert.deepEqual(pending.receipt,accepted);
       const more=dialog.getByRole('button',{name:'Показать ещё'});
-      const second=await loadPage(more,first.nextBefore);
+      const firstLabels=await rows.allTextContents();
+      const isContinuation=url=>url.pathname==='/api/v1/wave1/transfer-receipts' && url.searchParams.get('before')===String(first.nextBefore);
+      let lostStatus,lostPage;
+      // Forward the real request and read the complete server response before cutting off the tab.
+      await historyTab.route(isContinuation,async route=>{
+        const upstream=await route.fetch();
+        lostStatus=upstream.status();
+        lostPage=await upstream.json();
+        await upstream.dispose();
+        await route.abort('connectionreset');
+      },{times:1});
+      const [failed]=await Promise.all([
+        historyTab.waitForEvent('requestfailed',{predicate:req=>isContinuation(new URL(req.url()))}),
+        more.click()
+      ]);
+      const retry=dialog.getByRole('button',{name:'Повторить загрузку'});
+      await retry.waitFor();
+      assert.equal(lostStatus,200);
+      assert.equal(failed.method(),'GET');
+      assert.equal(await failed.response(),null);
+      assert.deepEqual(await rows.allTextContents(),firstLabels);
+      assert.deepEqual(await reservation(),pending);
+      const second=await loadPage(retry,first.nextBefore,failed.url());
+      assert.deepEqual(second,lostPage);
       await rows.nth(20).waitFor();
       await more.waitFor({state:'hidden'});
       const shown=(await rows.allTextContents()).map(label=>Number(label.match(/№(\d+)/u)[1]));
