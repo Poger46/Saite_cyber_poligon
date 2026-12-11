@@ -237,7 +237,7 @@ async function checkSaleAt419({c,command,state,setTime,fleet,oldDebt,meters}) {
   console.log(`PASS AT-63 sale at 419: previous debt=${oldDebt}, sold 9+1, forecast storage@420 -> GPU@460, paid 4, both online, cash=0 debt=0, batch +5 at bill+${cycle-deadline}ms, stock=20`);
 }
 
-async function checkRecoveryAfterSaleAt360(c,timed,opts,fleet,oldDebt,due,start,setTime) {
+async function checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,due,start,setTime,minute) {
   const command=(action,fields={})=>settle(timed,fleet.id,{...opts,recovery:{action,requestId:randomUUID(),...fields}});
   const state=()=>settle(timed,fleet.id,opts);
   const meters=(await c.query('SELECT node_id,kind,due_ms,accrued,running_since FROM wave1_meter WHERE corporation_id=$1 ORDER BY due_ms',[fleet.id])).rows;
@@ -250,7 +250,7 @@ async function checkRecoveryAfterSaleAt360(c,timed,opts,fleet,oldDebt,due,start,
   const started=await state();
   assert.deepEqual([started.online,started.storedData,started.credits],[true,15,'0']);
   assert.ok(started.recovery.nodes.every(n=>n.on));
-  await c.query('SAVEPOINT restarted_at_360');
+  await c.query('SAVEPOINT restarted_after_exact_sale');
   for(const shortBy of [1,0]) {
     setTime(start);
     const units=reserve-shortBy;
@@ -268,12 +268,13 @@ async function checkRecoveryAfterSaleAt360(c,timed,opts,fleet,oldDebt,due,start,
       const left=last && !missed?0:fees[1]-shortBy;
       assert.deepEqual([current.debt,Number(current.credits),current.online,current.storedData],[missed?fees[1]:0,left,!missed,15]);
       assert.ok(current.recovery.nodes.every(n=>n.on===!missed));
-      if(shortBy && m.kind==='gpu') {
+      if(minute===360 && shortBy && m.kind==='gpu') {
         await c.query('SAVEPOINT after_gpu_400');
         await checkSaleAt419({c,command,state,setTime,fleet,oldDebt,meters});
         await c.query('ROLLBACK TO after_gpu_400');
         const cycle=Number((await c.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0].next_storage);
         await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,420);
+        await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,420);
         await c.query('ROLLBACK TO after_gpu_400');
       }
     }
@@ -282,9 +283,10 @@ async function checkRecoveryAfterSaleAt360(c,timed,opts,fleet,oldDebt,due,start,
     assert.deepEqual(entries.map(e=>[e.kind,e.type,Number(e.amount),Number(e.balance_after)]),[
       ['gpu','NODE_UPKEEP',-fees[0],fees[1]-shortBy],
       ['storage',shortBy?'UPKEEP_DEBT':'NODE_UPKEEP',shortBy?0:-fees[1],shortBy?fees[1]-1:0]]);
-    if(shortBy) await c.query('ROLLBACK TO restarted_at_360');
+    if(shortBy) await c.query('ROLLBACK TO restarted_after_exact_sale');
   }
-  console.log(`PASS AT-63 recovery after exact sale: previous debt=${oldDebt}, pay 4 leaves 0, predicted=actual extra sale ${reserve}, GPU@400=${fees[0]}, storage@420=${fees[1]}, cash=0 debt=0 both on, one less fails at storage with cash=${fees[1]-1} debt=${fees[1]}`);
+  await c.query('RELEASE SAVEPOINT restarted_after_exact_sale');
+  console.log(`PASS AT-63 recovery after exact sale: previous debt=${oldDebt}, minute=${minute}, pay 4 leaves 0, predicted=actual extra sale ${reserve}, GPU@${minute+40}=${fees[0]}, storage@${minute+60}=${fees[1]}, cash=0 debt=0 both on, one less fails at storage with cash=${fees[1]-1} debt=${fees[1]}`);
 }
 
 async function checkSaleAtStorageDeadline(db,fleet,debt,cycle,due) {
@@ -301,7 +303,7 @@ async function checkSaleAtStorageDeadline(db,fleet,debt,cycle,due) {
     assert.equal(actors.length,1);
     const opts={actorId:actors[0].actor,fail:(_status,code)=>{throw Error(code);}};
     await verifyExactStorageSale(c,timed,opts,fleet,debt,cycle,due,t=>{now=t;},360);
-    await checkRecoveryAfterSaleAt360(c,timed,opts,fleet,debt,due,now,t=>{now=t;});
+    await checkRecoveryAfterExactSale(c,timed,opts,fleet,debt,due,now,t=>{now=t;},360);
   } finally {try {await c.query('ROLLBACK');} finally {c.release();}}
 }
 
