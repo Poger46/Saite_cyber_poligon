@@ -273,7 +273,8 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await page.goto(origin+'/segment.html?gateway='+attempt.gateway);
       await page.getByText('Доступ к внутренней сети закрыт').waitFor();
       await page.getByRole('link',{name:'Квитанция переноса в операциях'}).click();
-      const expected=attempt.delivered?'Доставлено 10 из 10. Резерв снят.':'Защитник отозвал сеанс до доставки. Доставлено 0 из 10. Резерв снят.';
+      const expected=attempt.cancelled?'Перенос отменён. Доставлено 0 из 10. Резерв снят.':
+        attempt.delivered?'Доставлено 10 из 10. Резерв снят.':'Защитник отозвал сеанс до доставки. Доставлено 0 из 10. Резерв снят.';
       await page.locator('[data-transfer-receipt]').filter({hasText:expected}).waitFor();
       const reply=page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/wave1/training'));
       await page.getByRole('button',{name:'Проверить результат переноса'}).click();
