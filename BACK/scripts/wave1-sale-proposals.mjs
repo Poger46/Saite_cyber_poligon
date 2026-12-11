@@ -208,6 +208,48 @@ async function sellBeforeStorageBill(request,fleet,since,before) {
     ['4',15,node('gpu'),nextGpu,nextGpu]);
 }
 
+async function checkRecoveryAfterSaleAt360(c,timed,opts,fleet,oldDebt,due,start,setTime) {
+  const command=(action,fields={})=>settle(timed,fleet.id,{...opts,recovery:{action,requestId:randomUUID(),...fields}});
+  const state=()=>settle(timed,fleet.id,opts);
+  const meters=(await c.query('SELECT node_id,kind,due_ms,accrued,running_since FROM wave1_meter WHERE corporation_id=$1 ORDER BY due_ms',[fleet.id])).rows;
+  assert.deepEqual(meters.map(m=>[m.kind,Number(m.due_ms)-due,m.running_since]),[['gpu',40*60000,null],['storage',60*60000,null]]);
+  const fees=meters.map(m=>Math.floor((Number(m.accrued)+(Number(m.due_ms)-start)*(m.kind==='gpu'?6:4))/3600000));
+  const reserve=fees[0]+fees[1];
+  const paid=await command('pay');
+  assert.deepEqual([paid.debt,paid.credits,paid.auctionState,paid.online],[0,'0','none',false]);
+  for(const m of meters) await command('start',{node:m.node_id});
+  const started=await state();
+  assert.deepEqual([started.online,started.storedData,started.credits],[true,15,'0']);
+  assert.ok(started.recovery.nodes.every(n=>n.on));
+  await c.query('SAVEPOINT restarted_at_360');
+  for(const shortBy of [1,0]) {
+    setTime(start);
+    const units=reserve-shortBy;
+    const sale=await command('sell',{amount:units});
+    assert.deepEqual([sale.credits,sale.externalData],[String(units),started.externalData-units]);
+    const forecast=(await state()).recovery;
+    const storageDue=Number(meters[1].due_ms);
+    if(shortBy) assert.deepEqual([forecast.problem.node,forecast.problem.at,forecast.storageForecast.disconnectAt],
+      [meters[1].node_id,storageDue,storageDue]);
+    else assert.ok(forecast.storageForecast.disconnectAt>storageDue);
+    for(const m of meters) {
+      setTime(Number(m.due_ms));
+      const current=await state();
+      const last=m.kind==='storage', missed=last && shortBy===1;
+      const left=last && !missed?0:fees[1]-shortBy;
+      assert.deepEqual([current.debt,Number(current.credits),current.online,current.storedData],[missed?fees[1]:0,left,!missed,15]);
+      assert.ok(current.recovery.nodes.every(n=>n.on===!missed));
+    }
+    const {bills}=await shortageState(c,fleet);
+    const entries=bills.filter(e=>Number(e.idempotency_key.split(':').at(-1))>due);
+    assert.deepEqual(entries.map(e=>[e.kind,e.type,Number(e.amount),Number(e.balance_after)]),[
+      ['gpu','NODE_UPKEEP',-fees[0],fees[1]-shortBy],
+      ['storage',shortBy?'UPKEEP_DEBT':'NODE_UPKEEP',shortBy?0:-fees[1],shortBy?fees[1]-1:0]]);
+    if(shortBy) await c.query('ROLLBACK TO restarted_at_360');
+  }
+  console.log(`PASS AT-63 recovery after exact sale: previous debt=${oldDebt}, pay 4 leaves 0, predicted=actual extra sale ${reserve}, GPU@400=${fees[0]}, storage@420=${fees[1]}, cash=0 debt=0 both on, one less fails at storage with cash=${fees[1]-1} debt=${fees[1]}`);
+}
+
 async function checkSaleAtStorageDeadline(db,fleet,debt,cycle,due) {
   const c=await db.connect();
   // Use the ordinary settlement code with an exact game-clock reading. Roll back this branch
@@ -243,6 +285,7 @@ async function checkSaleAtStorageDeadline(db,fleet,debt,cycle,due) {
     assert.equal(Number(w.auction_due)-7*24*3600000,due);
     assert.ok(cycle>due && batches.every(b=>Number(b.game_ms)<due));
     console.log(`PASS AT-63 sale exactly at 360: previous debt=${debt}, forecast=storage@360, bill first at cash 3, sale +1 then cash 4, unpaid 4, both offline, scheduled production +${cycle-due}ms skipped, stock 15`);
+    await checkRecoveryAfterSaleAt360(c,timed,opts,fleet,debt,due,now,t=>{now=t;});
   } finally {try {await c.query('ROLLBACK');} finally {c.release();}}
 }
 
