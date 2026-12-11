@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
+import {request as httpRequest} from 'node:http';
 import pg from 'pg';
 import {gameTime} from '../src/wave1.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
@@ -12,8 +13,10 @@ export async function checkDefenseTie(ctx) {
   if(ctx.restart) {
     const {jump}=waveActions(db,ctx.request);
     for(const first of ['revoke','delivery']) {
-      await jump((Math.floor(await gameTime(db)/900000)+1)*900000);
-      await runCase(ctx,first,jump);
+      for(const lost of ctx.crashAfter?['revoke','transfer']:[null]) {
+        await jump((Math.floor(await gameTime(db)/900000)+1)*900000);
+        await runCase(ctx,first,jump,lost);
+      }
     }
     return;
   }
@@ -32,10 +35,11 @@ export async function checkDefenseTie(ctx) {
   } finally {pg.Client.prototype.query=realQuery;}
 }
 
-async function runCase({db,request,company,invite,restart,crashBetween},first,setTime) {
+async function runCase({db,request,company,invite,origin,restart,crashBetween,crashAfter},first,setTime,lost) {
   const {me,view,one,due,cmd}=waveActions(db,request);
-  const alpha=await company('Альфа · совпадение · '+first),gamma=await company('Гамма · совпадение · '+first);
-  const a=await invite(alpha,'tie_alpha_'+first,'OWNER',true),g=await invite(gamma,'tie_gamma_'+first,'OWNER',true);
+  const suffix=lost?first+'_'+lost:first;
+  const alpha=await company('Альфа · совпадение · '+suffix),gamma=await company('Гамма · совпадение · '+suffix);
+  const a=await invite(alpha,'tie_alpha_'+suffix,'OWNER',true),g=await invite(gamma,'tie_gamma_'+suffix,'OWNER',true);
   const {gateway_id:gateway}=await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[gamma.id]);
   await db.query('UPDATE wave1_companies SET born_ms=born_ms-49*3600000::bigint WHERE corporation_id IN ($1,$2)',[alpha.id,gamma.id]);
   await db.query("UPDATE nodes SET created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
@@ -78,13 +82,19 @@ async function runCase({db,request,company,invite,restart,crashBetween},first,se
       actions:[attacker.wave.training.actions,defender.wave.training.actions],
       credits:[attacker.player.personalCredits,attacker.wave.credits,defender.wave.credits],events,outcome};
   };
-  await setTime(deadline-(restart?10000:1));
+  await setTime(deadline-(crashAfter?20000:restart?10000:1));
   const pending=await snapshot();
   assert.deepEqual(pending.stocks,[40,40]);assert.equal(pending.reserved,10);
   assert.equal(pending.phase,'transferring');assert.equal(pending.outcome,'pending');
   assert.deepEqual(pending.events,[]);assert.equal(pending.allowance,quota-10);
 
-  if(restart) {
+  if(crashAfter) {
+    const isRevoke=lost==='revoke';
+    const target={alpha:alpha.id,gamma:gamma.id,operation:receipt.id,deadline,checkpoint:'after-commit',
+      commandCompany:isRevoke?gamma.id:alpha.id,command:isRevoke?revoke:shipment};
+    await loseCommittedReply({db,origin,crashAfter,target,token:isRevoke?g:a,delivered,
+      expectedReceipt:isRevoke?receipt:{ok:true}});
+  } else if(restart) {
     await recoverAfterDowntime({db,restart,crashBetween,setTime,deadline,alpha,gamma,receipt,order});
   } else await setTime(deadline);
   const final=await snapshot();
@@ -101,8 +111,40 @@ async function runCase({db,request,company,invite,restart,crashBetween},first,se
   }
   const {revokes}=await one("SELECT count(*)::int AS revokes FROM wave1_defense_ops WHERE company=$1 AND action='revoke-session'",[gamma.id]);
   assert.equal(revokes,1);
-  const mode=crashBetween?' crash':restart?' restart':'';
-  console.log(`PASS raid defense tie${mode}: first=${first}, game_ms=${deadline}, transferId=${order.transfer}, sequence_id=${order.revoke}, Alpha/Gamma=${final.stocks.join('/')}, reserve=10->0, deliveries=${final.events.length}, session revoked, concurrent retries stable`);
+  const mode=crashAfter?' after-commit':crashBetween?' crash':restart?' restart':'';
+  console.log(`PASS raid defense tie${mode}: first=${first}, ${lost?'lost HTTP reply='+lost+', ':''}game_ms=${deadline}, transferId=${order.transfer}, sequence_id=${order.revoke}, Alpha/Gamma=${final.stocks.join('/')}, reserve=10->0, deliveries=${final.events.length}, session revoked, concurrent retries stable`);
+}
+
+// Use a fresh socket to distinguish zero response bytes from a truncated response body.
+function postOnFreshSocket(origin,token,command) {
+  return new Promise(resolve=>{
+    const req=httpRequest(new URL('/api/v1/wave1/training',origin),{method:'POST',agent:false,
+      headers:{authorization:'Bearer '+token,'content-type':'application/json'},signal:AbortSignal.timeout(25000)},res=>{
+      res.resume();resolve({status:res.statusCode});
+    });
+    req.once('error',e=>resolve({error:e.code,bytes:req.socket?.bytesRead}));
+    req.end(JSON.stringify(command));
+  });
+}
+
+async function loseCommittedReply({db,origin,crashAfter,target,token,delivered,expectedReceipt}) {
+  let connection,committed;
+  const read=()=>queueState(db,target);
+  const {before,after}=await crashAfter(target,()=>{
+    connection=postOnFreshSocket(origin,token,target.command);
+  },async evidence=>{
+    assert.deepEqual(evidence.order,delivered?['delivery','revoke']:['revoke','delivery']);
+    assert.deepEqual(evidence.result,expectedReceipt);
+    // An independent database connection must already see both results before SIGKILL.
+    committed=await read();
+    assert.deepEqual([committed.phase,committed.outcome,committed.reserve,committed.alpha,committed.gamma,committed.shipments],
+      ['known','revoked',0,delivered?50:40,delivered?30:40,delivered?1:0]);
+  },async()=>{
+    assert.deepEqual(await connection,{error:'ECONNRESET',bytes:0});
+    assert.deepEqual(await read(),committed);
+  });
+  assert.deepEqual(await read(),committed);
+  console.log(`Worker ${before} -> ${after}: COMMIT visible before kill, client received 0 HTTP bytes; durable state identical offline and after restart, expected reply=${JSON.stringify(expectedReceipt)}`);
 }
 
 async function recoverAfterDowntime({db,restart,crashBetween,setTime,deadline,alpha,gamma,receipt,order}) {

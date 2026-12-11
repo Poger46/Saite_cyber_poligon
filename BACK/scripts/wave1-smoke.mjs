@@ -43,7 +43,7 @@ const restartScenario=process.env.KIT_RESTART_PHASE?.split('-')[0];
 const restartModule={boundaries:'./wave1-kit-boundaries.mjs',decision:'./wave1-kit-decisions.mjs',lower:'./wave1-kit-lower.mjs'}[restartScenario]??'./wave1-kit-restart-cases.mjs';
 const kitRestart=process.argv.includes('--kit-restart-copy')?await import(restartModule):null;
 if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
-const separateWorker=process.argv.includes('--economy-audit-copy') && ['sale-proposals','raid-defense-restart','raid-defense-crash'].includes(process.env.ECONOMY_SUITE);
+const separateWorker=process.argv.includes('--economy-audit-copy') && ['sale-proposals','raid-defense-restart','raid-defense-crash','raid-after-commit'].includes(process.env.ECONOMY_SUITE);
 if(!separateWorker) await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
@@ -159,14 +159,14 @@ try {
         assert.notEqual(after,before);
         return {before,after};
       }
-      async function crashBetween(probe,trigger,inspect,whileStopped) {
+      async function crashAt(probe,trigger,inspect,whileStopped) {
         await stop();
         const before=await launch(probe);
         const checkpoint=once(worker,'message',{signal:AbortSignal.timeout(20000)});
         try {
           await trigger();
           const [evidence]=await checkpoint;
-          assert.equal(evidence.checkpoint,'before-second');
+          assert.equal(evidence.checkpoint,probe.checkpoint??'before-second');
           await inspect(evidence.state);
           const finished=once(worker,'exit');
           assert.ok(worker.kill('SIGKILL'));
@@ -183,9 +183,10 @@ try {
       }
       try {
         await launch();
-        if(suite==='raid-defense-restart' || suite==='raid-defense-crash') {
+        if(suite!=='sale-proposals') {
           const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
-          await checkDefenseTie({db,request,company,invite,restart,crashBetween:suite==='raid-defense-crash'?crashBetween:null});
+          await checkDefenseTie({db,request,company,invite,origin,restart,
+            crashBetween:suite==='raid-defense-crash'?crashAt:null,crashAfter:suite==='raid-after-commit'?crashAt:null});
         } else {
           const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
           const {browserRun}=await import('./copy-browser.mjs');
