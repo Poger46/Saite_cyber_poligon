@@ -134,7 +134,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
     done
     if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
     if [[ "${4:-}" == map-raid-memory ]]; then suites=(map-raid-memory); fi
-    if [[ -z "${4:-}" || "${4:-}" == game-backdoor ]]; then suites+=(game-backdoor); fi
+    if [[ -z "${4:-}" || "${4:-}" == game-backdoor ]]; then suites+=(game-backdoor game-backdoor-restart); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-shared-quota ]]; then suites+=(raid-shared-quota); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-transfer-boundaries ]]; then suites+=(raid-transfer-expiry raid-transfer-sale); fi
     (( ${#suites[@]} > 0 ))
@@ -158,6 +158,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       map-raid) marker='PASS map raid';;
       map-raid-memory) marker='PASS raid memory';;
       game-backdoor) marker='PASS game backdoor';;
+      game-backdoor-restart) marker='PASS game backdoor restart';;
       raid-shared-quota) marker='PASS shared quota';;
       raid-transfer-expiry) marker='PASS transfer expiry';;
       raid-transfer-sale) marker='PASS transfer sale';;
@@ -208,7 +209,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
         esac
       done || { tail -15 "$log"; exit 1; }
     grep -Fq "$marker" "$log"
-    if [[ "$suite" == raid-shared-quota || "$suite" == game-backdoor ]]; then grep -F "$marker" "$log"; fi
+    if [[ "$suite" == raid-shared-quota || "$suite" == game-backdoor* ]]; then grep -F "$marker" "$log"; fi
     if grep -q '^GAP' "$log"; then grep '^GAP' "$log"; exit 1; fi
     printf '%s: %s checks passed\n' "$suite" "$(grep -c '^PASS' "$log")"
   done

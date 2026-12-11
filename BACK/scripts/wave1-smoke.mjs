@@ -43,7 +43,7 @@ const restartScenario=process.env.KIT_RESTART_PHASE?.split('-')[0];
 const restartModule={boundaries:'./wave1-kit-boundaries.mjs',decision:'./wave1-kit-decisions.mjs',lower:'./wave1-kit-lower.mjs'}[restartScenario]??'./wave1-kit-restart-cases.mjs';
 const kitRestart=process.argv.includes('--kit-restart-copy')?await import(restartModule):null;
 if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
-const separateWorker=process.argv.includes('--economy-audit-copy') && ['sale-proposals','raid-defense-restart','raid-defense-crash','raid-after-commit'].includes(process.env.ECONOMY_SUITE);
+const separateWorker=process.argv.includes('--economy-audit-copy') && ['sale-proposals','raid-defense-restart','raid-defense-crash','raid-after-commit','game-backdoor-restart'].includes(process.env.ECONOMY_SUITE);
 if(!separateWorker) await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
@@ -214,7 +214,10 @@ try {
       }
       try {
         await launch();
-        if(suite!=='sale-proposals') {
+        if(suite==='game-backdoor-restart') {
+          const {checkGameBackdoor}=await import('./wave1-game-backdoor.mjs');
+          await checkGameBackdoor({db,request,company,invite,restart});
+        } else if(suite!=='sale-proposals') {
           const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
           await checkDefenseTie({db,request,company,invite,origin,restart,
             crashBetween:suite==='raid-defense-crash'?crashAt:null,crashAfter:suite==='raid-after-commit'?crashAt:null});

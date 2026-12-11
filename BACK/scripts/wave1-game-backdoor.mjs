@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {gameTime} from '../src/wave1.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
 
-export async function checkGameBackdoor({db,request,company,invite}) {
+export async function checkGameBackdoor({db,request,company,invite,restart}) {
   const {view,one,jump,due,cmd}=waveActions(db,request);
   const alpha=await company('Альфа · Поддержка'), gamma=await company('Гамма · Поддержка');
   const a=await invite(alpha,'backdoor_alpha','OWNER',true), g=await invite(gamma,'backdoor_gamma','OWNER',true);
@@ -186,15 +188,40 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   assert.deepEqual((await segment(g)).defense.pending,onlyNewRemoval);
   assert.equal(await gammaActions(),startingActions-2);
 
-  await jump(newReceipt.due-1000);
+  const beforeDeadline=restart?10000:1000;
+  await jump(newReceipt.due-beforeDeadline);
   const stillOpen=await segment(a);
-  assert.ok(stillOpen.now>=newReceipt.due-1000 && stillOpen.now<newReceipt.due);
+  assert.ok(stillOpen.now>=newReceipt.due-beforeDeadline && stillOpen.now<newReceipt.due);
   assert.equal(stillOpen.expiresAt,newSession.expiresAt);
   assert.deepEqual(await readSession(),activeRaid);
   assert.equal(await verifySlot(1,true,true),replacementId);
-  await jump(newReceipt.due);
+  let workers;
+  if(restart) {
+    const readRemoval=()=>one(`SELECT o.outcome,b.deleted,t.state->>'sessionId' AS session,t.state->>'viaBackdoor' AS link
+      FROM wave1_defense_ops o JOIN wave1_backdoors b ON b.id=o.backdoor
+      JOIN wave1_training t ON t.corporation_id=b.company WHERE o.id=$1`,[newReceipt.id]);
+    const pending={outcome:'pending',deleted:false,session:activeRaid.id,link:replacementId};
+    workers=await restart(async()=>{
+      assert.ok(await gameTime(db)<newReceipt.due);
+      assert.deepEqual(await readRemoval(),pending);
+      await jump(newReceipt.due+5000);
+      assert.ok(await gameTime(db)>newReceipt.due);
+      assert.deepEqual(await readRemoval(),pending);
+    });
+    // Observe background completion before a player request can settle the raid.
+    const timeout=Date.now()+15000;
+    let result=await readRemoval();
+    while(result.outcome==='pending' && Date.now()<timeout) {
+      await delay(100);
+      result=await readRemoval();
+    }
+    assert.deepEqual(result,{outcome:'removed',deleted:true,session:null,link:null});
+  } else {
+    await jump(newReceipt.due);
+  }
   const completed=await segment(g);
-  assert.ok(completed.now>=newReceipt.due && completed.now<newReceipt.due+1000);
+  assert.ok(completed.now>=newReceipt.due && completed.now<newSession.expiresAt);
+  if(!restart) assert.ok(completed.now<newReceipt.due+1000);
   assert.deepEqual(completed.defense.operation,{action:'remove-backdoor',outcome:'removed',due:newReceipt.due});
   assert.deepEqual(completed.defense.pending,[]);
   assert.deepEqual(completed.defense.backdoors,[]);
@@ -209,5 +236,9 @@ export async function checkGameBackdoor({db,request,company,invite}) {
     {id:newReceipt.id,backdoor:replacementId,outcome:'removed'}
   ]);
   assert.equal(await gammaActions(),startingActions-2);
-  console.log('PASS game backdoor pending replacement removal plus old replay: old receipt returned; only new removal pending; t=29s same session and 1/4 slots, t=30s session closed and 0/4 slots, entry denied; 1 new removal, 2 actions total including retries');
+  if(restart) {
+    console.log(`PASS game backdoor restart: worker ${workers.before} -> ${workers.after}; pending offline across deadline; background removal before player requests; session closed, slot 0/4, one removal, identical receipt, 2 actions total including retries`);
+  } else {
+    console.log('PASS game backdoor pending replacement removal plus old replay: old receipt returned; only new removal pending; t=29s same session and 1/4 slots, t=30s session closed and 0/4 slots, entry denied; 1 new removal, 2 actions total including retries');
+  }
 }
