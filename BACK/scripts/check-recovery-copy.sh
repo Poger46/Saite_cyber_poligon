@@ -92,6 +92,7 @@ if [[ "$mode" == sale-proposals ]]; then
     done
   done
   for debt in 9 8; do
+    grep -q "^PASS AT-63 top-up at 359: debt=$debt," "$log"
     grep -q "^PASS AT-63 short recovery after 300: debt=$debt," "$log"
     grep -q "^PASS AT-63 recovery after 300: debt=$debt," "$log"
   done
