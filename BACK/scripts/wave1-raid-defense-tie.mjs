@@ -144,6 +144,19 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
     assert.equal(before.reserved,10);
     assert.deepEqual(await latest(),{command:next,receipt:nextReceipt});
 
+    const historyPath='/wave1/transfer-receipts?companyId='+alpha.id+'&before=';
+    const empty={receipts:[],nextBefore:null};
+    assert.deepEqual(await request(historyPath+next.version,null,g),empty);
+    assert.deepEqual(await request(historyPath+shipment.version,null,a),empty);
+    const {browserRun}=await import('./copy-browser.mjs');
+    const page=await browserRun({origin,token:a,scenario:'transfer-history',attempt:{
+      oldVersion:shipment.version,newVersion:next.version,delivered}});
+    assert.deepEqual(page,{receipts:[transferReceipt],nextBefore:null});
+    assert.deepEqual(await snapshot(),before);
+    assert.deepEqual(await transferState(),active);
+    assert.deepEqual(await latest(),{command:next,receipt:nextReceipt});
+    console.log(`PASS transfer history UI: ${transferReceipt.status}, delivered=${transferReceipt.delivered}, new reserve=10, no transfer command`);
+
     const replies=await Promise.all([send(shipment,a),send(next,a),send(shipment,a)]);
     assert.deepEqual(replies,[transferReceipt,nextReceipt,transferReceipt]);
     assert.deepEqual(await snapshot(),before);

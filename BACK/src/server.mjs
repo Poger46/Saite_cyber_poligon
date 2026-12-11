@@ -26,6 +26,7 @@ import { createSessionAuthenticator } from './session-auth.mjs';
 import { applyMinigameAction, createMission, gameOutcome, gameProgress, nextMissionStage } from "./minigames.mjs";
 import { gatewayMap, readSegment, nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
 import {defenseView} from './raid-defense.mjs';
+import {transferHistory} from './wave1-training.mjs';
 import { antiFarmMultiplier, calculateReward, CLI_COMMANDS, DEFAULT_LIMITS, defaultVfs, difficultyRating, difficultyTier, findCatalogItem, ITEM_CATALOG, normalizeUpgrades, parseCli, safeVfsPath, scheduleAvailable, UPGRADE_TYPES, validateSystemTemplate } from "./platform.mjs";
 
 const publicDir = fileURLToPath(new URL("../../FRONT", import.meta.url));
@@ -718,6 +719,12 @@ async function api(req, res, url) {
       return result;
     });
     return json(res,200,result);
+  }
+  if(waveEnabled && path==='/api/v1/wave1/transfer-receipts' && method==='GET') {
+    const company=uuid(url.searchParams.get('companyId'),'companyId');
+    const cursor=url.searchParams.get('before');
+    if(!/^\d{1,10}$/.test(cursor) || Number(cursor)>2147483647) fail(400,'INVALID_VERSION','Неверная версия квитанции');
+    return json(res,200,await transferHistory(pool,company,player.id,Number(cursor)));
   }
   if (waveGatewayScan || (waveEnabled && path === '/api/v1/wave1/training' && method === 'POST')) {
     const data=await body(req);

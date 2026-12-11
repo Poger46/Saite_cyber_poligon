@@ -101,7 +101,7 @@ try {
     const suite=process.env.ECONOMY_SUITE;
     if(suite==='raid-defense-tie') {
       const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
-      await checkDefenseTie({db,request,company,invite});
+      await checkDefenseTie({db,request,company,invite,origin});
       await db.end();process.exit(0);
     }
     if(suite==='raid-defense') {

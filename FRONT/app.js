@@ -389,6 +389,8 @@ function storageForecastMarkup(forecast) {
 }
 
 function render() {
+  const history=document.querySelector("#transferHistory");
+  if(history && history.dataset.company!==state.wave?.corporationId) history.close();
   const drafts = snapshotDrafts(document, dirtyControls);
   const corporation = state.corporation; $("#login").hidden = true; $("#app").hidden = false; $("#connection").textContent = "В сети"; $("#playerName").textContent = state.player.displayName; $("#credits").textContent = corporation ? formatCredits(corporation.credits) : "—"; $("#corpSummary").textContent = corporation ? `${corporation.name} · роль ${state.wave?.training?.actingDirector?'И. о. директора':corporation.role==='DEPUTY'?'Заместитель директора':corporation.role} · уровень ${corporation.level}` : "Вне корпорации";
   $("#sessionWatermark").textContent = `${state.player.displayName} · ${String(state.player.id).slice(0, 8)} · CYBER RANGE`;
@@ -508,6 +510,45 @@ function transferReceiptText(r) {
     default: return "Перенос принят до обновления. Точный итог не записан.";
   }
 }
+function openTransferHistory(company,before) {
+  if(document.querySelector("#transferHistory")) return;
+  const dialog=document.createElement("dialog");
+  dialog.id="transferHistory";
+  dialog.className="card";
+  dialog.dataset.company=company;
+  dialog.setAttribute("aria-labelledby","transferHistoryTitle");
+  dialog.innerHTML='<h2 id="transferHistoryTitle">История квитанций</h2><div class="stack" data-list></div><p role="status"></p><div class="actions"><button type="button" data-more>Показать ещё</button><form method="dialog"><button>Закрыть</button></form></div>';
+  const list=dialog.querySelector("[data-list]"),status=dialog.querySelector('[role="status"]'),more=dialog.querySelector("[data-more]");
+  const session=token;
+  async function loadPage() {
+    more.disabled=true;
+    status.textContent="Загружаем квитанции…";
+    try {
+      const page=await api("/wave1/transfer-receipts?"+new URLSearchParams({companyId:company,before}));
+      if(!dialog.open || session!==token || company!==state?.wave?.corporationId) return;
+      for(const receipt of page.receipts) {
+        const entry=document.createElement("details"),label=document.createElement("summary"),result=document.createElement("p");
+        label.textContent=`Квитанция №${receipt.version} · запрошено ${receipt.requested} ед.`;
+        result.textContent=transferReceiptText(receipt);
+        entry.className="item";
+        entry.append(label,result);
+        list.append(entry);
+      }
+      before=page.nextBefore;
+      more.hidden=before===null;
+      status.textContent=list.childElementCount?"":"Предыдущих квитанций пока нет.";
+    } catch(error) {
+      status.textContent=error.message;
+      more.textContent="Повторить загрузку";
+    } finally { more.disabled=false; }
+  }
+  more.onclick=()=>{more.textContent="Показать ещё";void loadPage();};
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  void loadPage();
+}
+
 function renderTraining() {
   const wave = state.wave, t = wave?.training;
   const own=state.memoryApproval;
@@ -549,7 +590,8 @@ function renderTraining() {
   if(t.latestTransfer) {
     const {receipt}=t.latestTransfer;
     $("#trainingRaid").insertAdjacentHTML("beforeend",`<p data-transfer-receipt role="status"><b>Квитанция переноса №${receipt.version}</b> · ${esc(transferReceiptText(receipt))}</p>`+
-      button("Проверить результат переноса","wave-transfer-receipt",`data-version="${receipt.version}"`));
+      button("Проверить результат переноса","wave-transfer-receipt",`data-version="${receipt.version}"`)+
+      button("История квитанций","wave-transfer-history"));
   }
   const req=t.memoryRequest, waiting=req?.status==='pending';
   const statusText={pending:'Заявка на согласовании',rejected:'Заявка отклонена',cancelled:'Заявка отменена'};
@@ -703,6 +745,11 @@ async function action(name, element) {
       await api("/wave1/training",{method:"POST",body:JSON.stringify(command)});
       await refresh();
       notice({"request-memory":"Заявка отправлена компании","approve-memory":"Улучшение установлено","reject-memory":"Заявка отклонена","cancel-memory":"Заявка отменена"}[command.action]);
+      return;
+    }
+    if(name==="wave-transfer-history") {
+      const latest=state.wave?.training?.latestTransfer;
+      if(latest) openTransferHistory(state.wave.corporationId,latest.receipt.version);
       return;
     }
     if (name === "wave-transfer-receipt") {
@@ -913,6 +960,7 @@ function stopEvents() {
 }
 
 function logout(revoke = true) {
+  document.querySelector("#transferHistory")?.close();
   stopEvents();
   document.querySelector("#bidWarning")?.close();
   $("#payrollDialog").close();

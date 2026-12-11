@@ -13,6 +13,29 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='transfer-history') {
+      const page=await context.newPage(),trainingPosts=[];
+      page.on('request',req=>{
+        if(req.method()==='POST' && req.url().endsWith('/wave1/training')) trainingPosts.push(req.postData());
+      });
+      await page.goto(origin+'/#trainingRaid');
+      const pending=page.locator('[data-transfer-receipt]').filter({hasText:'№'+attempt.newVersion})
+        .filter({hasText:'Зарезервировано мест: 10.'});
+      await pending.waitFor();
+      const response=page.waitForResponse(r=>r.request().method()==='GET' && new URL(r.url()).pathname==='/api/v1/wave1/transfer-receipts');
+      await page.getByRole('button',{name:'История квитанций'}).click();
+      const history=page.getByRole('dialog',{name:'История квитанций'});
+      const entry=history.locator('details').filter({hasText:'Квитанция №'+attempt.oldVersion+' ·'});
+      await entry.locator('summary').click();
+      const expected=attempt.delivered?'Доставлено 10 из 10. Резерв снят.':'Защитник отозвал сеанс до доставки. Доставлено 0 из 10. Резерв снят.';
+      await entry.getByText(expected,{exact:true}).waitFor();
+      await history.getByRole('button',{name:'Закрыть'}).click();
+      await pending.waitFor();
+      assert.deepEqual(trainingPosts,[]);
+      const reply=await response;
+      assert.equal(reply.status(),200);
+      return await reply.json();
+    }
     if(scenario==='transfer-receipt') {
       const page=await context.newPage();
       await page.goto(origin+'/segment.html?gateway='+attempt.gateway);

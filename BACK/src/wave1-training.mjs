@@ -155,6 +155,17 @@ function transferReceipt(record) {
   return record.transfer_result ?? {ok:true,version:record.version,status:'unknown',requested:record.command.amount,delivered:null,reserved:0};
 }
 
+export async function transferHistory(c,company,player,before) {
+  const pageSize=20;
+  const {rows}=await c.query(`SELECT r.version,r.command,r.transfer_result FROM wave1_training_receipts r
+    WHERE r.corporation_id=$1 AND r.player_id=$2 AND r.command->>'action'='transfer'
+      AND r.version<$3 AND EXISTS (SELECT 1 FROM corporation_memberships m
+        WHERE m.corporation_id=r.corporation_id AND m.player_id=r.player_id AND m.status='ACTIVE')
+    ORDER BY r.version DESC LIMIT $4`,[company,player,before,pageSize+1]);
+  const receipts=rows.slice(0,pageSize).map(transferReceipt);
+  return {receipts,nextBefore:rows.length>pageSize?receipts.at(-1).version:null};
+}
+
 export async function trainingView(c,row,player,now,s) {
   const id=row.corporation_id;
   const ch=await character(c,player,now);
