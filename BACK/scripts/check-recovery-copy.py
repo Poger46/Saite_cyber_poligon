@@ -66,6 +66,8 @@ def main():
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
+    parser.add_argument("--history-pair", choices=("third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
+                        help="Run just the before/after receipt history scenarios of the gateway suite")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
     mode.add_argument("--transfer-regression", choices=("installed", "candidate"),
                       help="Run the same equipment and auction suites on independent restores before or after refactoring node transfer")
@@ -92,6 +94,8 @@ def main():
     mode.add_argument("--publish-if-passed", action="store_true", help="Switch the game service only after the restored-copy acceptance passes")
     parser.add_argument("--two-tabs", action="store_true", help="Drive the QA copy through SSH with two local Playwright tabs")
     args = parser.parse_args()
+    if args.history_pair and not args.gateway_discovery_only:
+        parser.error("--history-pair requires --gateway-discovery-only")
     if args.transfer_snapshot and (not args.transfer_regression or not re.fullmatch(r"recovery_[0-9a-f]{12}", args.transfer_snapshot)):
         parser.error("--transfer-snapshot requires a transfer regression and a recovery run ID")
     if args.two_tabs and (args.cascade_only or args.kit_restart_only or not os.environ.get("WAVE1_BROWSER_DRIVER")):
@@ -227,6 +231,8 @@ def main():
                 command = " && ".join(checks + ["sudo -k -S -p '' -- /bin/bash " + uploaded[-1] + " " + tag + " " + operation + (" two-tabs" if args.two_tabs else "")])
                 if args.transfer_snapshot:
                     command += " " + args.transfer_snapshot
+                if args.history_pair:
+                    command += " " + args.history_pair
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()
