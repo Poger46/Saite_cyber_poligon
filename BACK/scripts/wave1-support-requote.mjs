@@ -319,6 +319,8 @@ export async function checkSupportRequote({db,request,company,invite,origin,brow
         await view(owner); // Five normal sales leave 15 units before the theft.
       }
       const {gateway_id}=await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[org.id]);
+      // This scenario starts with a previously discovered target.
+      await db.query('INSERT INTO node_discoveries(corporation_id,node_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[other.id,gateway_id]);
       await request('/incidents',{targetNodeId:gateway_id,version:(await view(runner)).training.version},runner);
       await jump(await due(other));await access(other,runner);
       await cmd(runner,'transfer',{amount:10});

@@ -170,7 +170,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
       if(bill===deadline) await gatewayTick();
       await advanceCase(c,row,meters,next);
     } else if(next===raidTime) {
-      await finishTraining(c,row,raid,raidTime);
+      await finishTraining(c,row,raid,raidTime,meters);
     } else if (row.online && next===storage) {
       const {units,income}=storageCycle(row,raid.reserved,storageLevel);
       if(units>0) await depositCorporate(c,id,units,storage,'PRODUCTION');
@@ -363,7 +363,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   if(receipt) return receipt;
   if(command) {
-    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity);
+    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters);
     return {ok:true};
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;

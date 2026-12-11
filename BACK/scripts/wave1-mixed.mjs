@@ -15,6 +15,8 @@ export async function checkMixed({db,request,company,invite}) {
   const cycle=async corp=>Number((await one('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[corp.id])).next_storage);
   const gateway=async corp=>(await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[corp.id])).gateway_id;
   async function raid(from,token,to) {
+    // This scenario starts with a previously discovered target.
+    await db.query('INSERT INTO node_discoveries(corporation_id,node_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[from.id,await gateway(to)]);
     await request('/incidents',{targetNodeId:await gateway(to),version:(await view(token)).training.version},token);
     await jump(await due(from));
     await access(from,token);

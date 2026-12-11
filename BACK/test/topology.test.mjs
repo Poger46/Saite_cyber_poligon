@@ -7,7 +7,7 @@ const serverSource = readFileSync(new URL("../src/server.mjs", import.meta.url),
 
 const node = (changes = {}) => ({ status: "AVAILABLE", visibility: "PUBLIC", corporation_id: "corp-b", is_gateway: false, ...changes });
 
-test("public nodes and gateways are visible before discovery", () => {
+test("legacy mode keeps public nodes and gateways visible before discovery", () => {
   assert.equal(nodeVisibleToCorporation(node(), "corp-a"), true);
   assert.equal(nodeVisibleToCorporation(node({ visibility: "BEHIND_GATEWAY", is_gateway: true }), "corp-a"), true);
 });

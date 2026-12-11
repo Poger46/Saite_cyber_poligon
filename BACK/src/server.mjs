@@ -19,16 +19,32 @@ import { incidentAudience, persistEvents } from "./incident-events.mjs";
 import { lockAttackAdmission } from "./attack-admission.mjs";
 import { profileReference } from "./profile-reference.mjs";
 import { request as sharedRequest, publish, subscribe, sweepLeader } from "./cluster-bus.mjs";
-import { pool, readinessPool, tx, audit } from "./db.mjs";
+import { pool, readinessPool, tx as databaseTransaction, audit } from "./db.mjs";
 import { admissionCountsSql, createEventWriter, createReadinessProbe } from "./load-resilience.mjs";
 import { incidentHistorySql, incidentWinStatsSql } from "./history-queries.mjs";
 import { createSessionAuthenticator } from './session-auth.mjs';
 import { applyMinigameAction, createMission, gameOutcome, gameProgress, nextMissionStage } from "./minigames.mjs";
-import { nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
+import { gatewayMap, nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
 import { antiFarmMultiplier, calculateReward, CLI_COMMANDS, DEFAULT_LIMITS, defaultVfs, difficultyRating, difficultyTier, findCatalogItem, ITEM_CATALOG, normalizeUpgrades, parseCli, safeVfsPath, scheduleAvailable, UPGRADE_TYPES, validateSystemTemplate } from "./platform.mjs";
 
 const publicDir = fileURLToPath(new URL("../../FRONT", import.meta.url));
 const streams = new Map();
+async function tx(fn) {
+  if (!waveEnabled) return databaseTransaction(fn);
+  const discovered=new Set();
+  const result=await databaseTransaction(async c=>{
+    const record=id=>discovered.add(id);
+    c.on('wave-gateway-discovered',record);
+    try { return await fn(c); }
+    finally { c.off('wave-gateway-discovered',record); }
+  });
+  for (const id of discovered) {
+    // The durable map is already committed. Live events only ask members to refresh it.
+    await corporationPlayerIds(pool,id).then(players=>broadcast(players,'gateway-discovery',{refresh:true}))
+      .catch(error=>console.error('Gateway notification failed',error.code));
+  }
+  return result;
+}
 const serverTypes = new Set(["INFORMATION", "WALLET", "CLASSIFIED", "COMPONENTS", "RESEARCH", "INFRASTRUCTURE", "ARCHIVE", "DECOY"]);
 const rewardTypes = {
   INFORMATION: "INTELLIGENCE", WALLET: "CREDITS", CLASSIFIED: "CLASSIFIED_DATA", COMPONENTS: "COMPONENTS",
@@ -299,7 +315,7 @@ async function state(player, compact = false) {
     corpId ? pool.query(`SELECT p.id,p.display_name,p.experience,m.role,m.joined_at,m.accountant,m.hack_credit_pct,m.hack_data_pct,m.purchase_pay,m.upgrade_pay,m.payroll_version,
       EXISTS(SELECT 1 FROM player_sessions s WHERE s.player_id=p.id AND s.revoked_at IS NULL AND s.expires_at>now() AND s.last_seen_at>now()-interval '2 minutes') online
       FROM corporation_memberships m JOIN players p ON p.id=m.player_id WHERE m.corporation_id=$1 AND m.status='ACTIVE' ORDER BY m.joined_at`, [corpId]) : { rows: [] },
-    topologyCache.get(corpId || "public", () => pool.query(`WITH discovered AS MATERIALIZED (
+    waveEnabled ? gatewayMap(pool,corpId) : topologyCache.get(corpId || "public", () => pool.query(`WITH discovered AS MATERIALIZED (
         SELECT node_id FROM node_discoveries WHERE corporation_id=$1
       ), unlocked AS MATERIALIZED (
         SELECT child.parent_node_id FROM nodes child JOIN discovered d ON d.node_id=child.id
@@ -480,7 +496,7 @@ async function api(req, res, url) {
     path === '/api/v1/corporations/invitations' || /^\/api\/v1\/corporations\/invitations\/[a-f0-9-]{36}\/(accept|decline|cancel)$/i.test(path))) ||
     (method === 'PATCH' && (/^\/api\/v1\/corporations\/members\/[a-f0-9-]{36}\/payroll$/i.test(path) ||
       /^\/api\/v1\/corporations\/me\/members\/[a-f0-9-]{36}$/i.test(path)));
-  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/replacement-storage','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/sales','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
+  if (waveEnabled && !waveGatewayScan && !waveRosterCommand && method!=='GET' && !path.startsWith('/api/v1/auth/') && !['/api/v1/cli','/api/v1/events-ticket','/api/v1/session/presence','/api/v1/wave1/storage-mode','/api/v1/wave1/training','/api/v1/wave1/support','/api/v1/wave1/replacement-storage','/api/v1/wave1/storage-upgrade','/api/v1/wave1/equipment-upgrade','/api/v1/wave1/sales','/api/v1/wave1/bids','/api/v1/wave1/recovery','/api/v1/wave1/personal-data'].includes(path))
     fail(409,'WAVE1_DEMO','Эта операция появится на следующем этапе первой волны');
   if (path === "/api/v1/auth/register" && method === "POST") {
     await limit(req, "register", 5, 60 * 60 * 1000); const data = await body(req); const session = await currentGameSession(); if (session && !session.registration_open) fail(403, "REGISTRATION_CLOSED", "Регистрация закрыта организатором"); const login = username(data.username); const secret = data.password; const displayName = text(data.displayName, "displayName"); const credentials = await makePassword(secret); const recovery = makeRecoveryCode();
@@ -588,6 +604,19 @@ async function api(req, res, url) {
   }
 
   const player = await playerAuth(req);
+  if(waveEnabled && path==='/api/v1/cli' && method==='POST') {
+    const data=await body(req);
+    const source=String(data.input??'').trim();
+    const {nodes:rows,corporation}=await state(player,true);
+    const args=source.split(/\s+/);
+    if(args[0]==='nodes') return json(res,200,{output:rows.map(n=>`${n.id} ${n.name} · ${n.corporation_name||'Системная цель'}`),currentPath:'/'});
+    if(args[0]==='connect') {
+      if(!rows.some(n=>n.id===args[1] && n.corporation_id!==corporation?.id)) fail(404,'NODE_NOT_DISCOVERED','Выберите обнаруженный чужой шлюз');
+      return json(res,200,{action:{type:'ATTACK',targetNodeId:args[1]},currentPath:'/'});
+    }
+    if(args[0]==='help') return json(res,200,{output:['nodes · connect <ID>'],currentPath:'/'});
+    fail(409,'WAVE1_DEMO','Доступные команды: nodes, connect, help');
+  }
   if(waveEnabled && method==='POST' && path==='/api/v1/wave1/personal-data') {
     fail(410,'PERSONAL_DATA_RETIRED','Игровые данные принадлежат компании');
   }

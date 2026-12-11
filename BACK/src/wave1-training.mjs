@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {memoryApprovals,memoryDataCost} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
 import {uuid} from './uuid.mjs';
+import {nextUnknownGateway,recordGatewayDiscovery} from './topology.mjs';
 import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
 import {hackPayout,splitHackCredits} from '../../FRONT/hack-payout.mjs';
 import {antiFarmMultiplier} from './platform.mjs';
@@ -48,6 +49,7 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
   await c.query('INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,player,kind,now,total,personal,remaining]);
 }
 function reset(s,phase,message) {
+  delete s.pendingGateway;
   Object.assign(s,{phase,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message});
 }
 export function nextTrainingTime(s) {
@@ -82,12 +84,27 @@ export async function cancelProtectedTransfers(c,id,own) {
   }
 }
 // The caller holds the company lock and merges this event with the hourly bills and production.
-export async function finishTraining(c,row,s,time) {
+function scanPower(meters) {
+  let free=profile.limits.gateway_power-profile.limits.gateway_base_load;
+  for(const node of meters) {
+    if(node.since===null) continue;
+    if(node.kind==='gpu') free+=profile.servers.gpu.K*node.level;
+    if(node.kind==='support') free-=profile.limits.support_base_power;
+    if(node.kind==='storage') free-=profile.limits.storage_base_power;
+  }
+  return free;
+}
+
+export async function finishTraining(c,row,s,time,meters) {
   const id=row.corporation_id;
   const pay=await policy(c,id,s.member);
   const lostOwner=s.owner && s.owner!==s.member && !(await policy(c,id,s.owner));
   if (!row.online || !pay || lostOwner || (s.accessUntil!==null && time>=s.accessUntil)) {
     reset(s,s.phase==='scanning'?'unknown':'known','Доступ закончился. Резерв освобождён.');
+  } else if (s.phase==='scanning' && s.pendingGateway) {
+    const found=scanPower(meters)>=10 && await recordGatewayDiscovery(c,id,s.pendingGateway);
+    if(found) c.emit?.('wave-gateway-discovered',id);
+    reset(s,'unknown',found?'Новый шлюз появился на карте.':'Разведка завершена без открытия шлюза.');
   } else if (s.phase==='scanning') {
     reset(s,'known',s.target?'Шлюз компании обнаружен.':'Учебный шлюз L2 обнаружен.');
   } else if (s.phase==='playing') {
@@ -141,7 +158,7 @@ export async function trainingView(c,row,player,now,s) {
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
     allowance:victim?victim.allowance:Math.max(0,30-await dailyTaken(c,id,now)-s.reserved)};
 }
-export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capacity) {
+export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capacity,meters) {
   const id=row.corporation_id;
   const member=await waveMember(c,id,player);
   if (!member) fail(403,'MEMBERSHIP_REQUIRED','Требуется активное членство');
@@ -191,16 +208,26 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
   }
   if(s.member && s.member!==member.id && !['access','decoded'].includes(s.phase)) fail(409,'TRAINING_BUSY','Рейд выполняет другой участник');
   let cost=0, external=0;
-  if(cmd.action==='scan' && ['unknown','known','decoded','access'].includes(s.phase)) {
+  if(['discover','scan'].includes(cmd.action) && ['unknown','known','decoded','access'].includes(s.phase)) {
     let target=null;
-    if(cmd.gateway) {
+    let pendingGateway;
+    if(cmd.action==='discover') {
+      if(scanPower(meters)<10) fail(409,'SCAN_POWER','Для разведки нужно 10 свободной мощности');
+      pendingGateway=await nextUnknownGateway(c,id);
+      if(!pendingGateway) fail(409,'NO_UNKNOWN_GATEWAYS','Неизвестных шлюзов нет');
+    } else if(cmd.gateway) {
       if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(cmd.gateway)) fail(400,'INVALID_GATEWAY','Неверный шлюз');
-      target=(await c.query('SELECT corporation_id FROM wave1_companies WHERE gateway_id=$1 AND corporation_id<>$2',[cmd.gateway,id])).rows[0]?.corporation_id;
-      if(!target) fail(404,'INVALID_GATEWAY','Чужой шлюз не найден');
+      const known=(await c.query(`SELECT w.corporation_id FROM node_discoveries d
+        JOIN nodes n ON n.id=d.node_id LEFT JOIN wave1_companies w ON w.gateway_id=n.id
+        WHERE d.corporation_id=$2 AND n.id=$1 AND n.is_gateway AND n.visibility='PUBLIC'
+          AND n.status='AVAILABLE' AND n.corporation_id IS DISTINCT FROM $2`,[cmd.gateway,id])).rows[0];
+      if(!known) fail(404,'INVALID_GATEWAY','Шлюз ещё не обнаружен');
+      target=known.corporation_id;
     }
     if(s.owner && s.owner!==member.id) fail(409,'TRAINING_BUSY','Сеанс открыт другим игроком');
     reset(s,'unknown','');
     s.target=target;
+    if(pendingGateway) s.pendingGateway=pendingGateway;
     cost=1; external=2;
     Object.assign(s,{phase:'scanning',member:member.id,due:now+60000,message:'Идёт разведка.'});
   } else if(cmd.action==='play' && s.phase==='known') {

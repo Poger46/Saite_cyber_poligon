@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--host", required=True)
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
     mode.add_argument("--transfer-regression", choices=("installed", "candidate"),
                       help="Run the same equipment and auction suites on independent restores before or after refactoring node transfer")
@@ -171,12 +172,12 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression:
+    if args.transfer_regression or args.gateway_discovery_only:
         if not args.two_tabs:
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
-        operation = "transfer-regression"
+        operation = "gateway-discovery" if args.gateway_discovery_only else "transfer-regression"
         artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
-        if args.transfer_regression == "candidate":
+        if args.transfer_regression == "candidate" or args.gateway_discovery_only:
             for name in ("src/auction-bids.mjs","src/node-transfer.mjs","src/node-sale.mjs","src/server.mjs",
                          "src/auction-publication.mjs","src/wave1.mjs","config/mvp-economy-r5.json","sql/019_voluntary_sale.sql"):
                 artifacts[name] = back / name
@@ -191,6 +192,8 @@ def main():
         artifacts = {name: back / name for name in names}
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     if back / "src/wave1.mjs" in artifacts.values():
+        for name in ("src/topology.mjs", "src/wave1-training.mjs"):
+            artifacts[name] = back / name
         for name in ("src/node-sale.mjs","src/replacement-storage.mjs","src/auction-publication.mjs","src/recovery.mjs","sql/019_voluntary_sale.sql","sql/020_sale_settlement.sql","sql/021_first_storage_start.sql","config/mvp-economy-r5.json"):
             artifacts[name] = back / name
     if "src/auction-bids.mjs" in artifacts:

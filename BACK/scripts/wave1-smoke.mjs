@@ -99,6 +99,11 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
+    if(suite==='gateway-discovery') {
+      const {checkDiscovery}=await import('./wave1-gateway-discovery.mjs');
+      await checkDiscovery({db,request,company,invite,origin});
+      await db.end();process.exit(0);
+    }
     if(suite==='sale-proposals') {
       const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
       const {browserRun}=await import('./copy-browser.mjs');

@@ -13,6 +13,62 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='gateway-discovery') {
+      const {ownA,ownB,foreign}=attempt;
+      const beta=await browser.newContext();
+      await beta.addInitScript(value=>localStorage.setItem('hvdToken',value),change.token);
+      for (const ctx of [context,beta]) await ctx.addInitScript(()=>{
+        window.discoveryEvents=[];
+        window.EventSource=class extends EventSource {
+          constructor(...args) {
+            super(...args);
+            for(const type of ['state.snapshot','gateway-discovery']) this.addEventListener(type,e=>{
+              window.discoveryEvents.push({type,payload:JSON.parse(e.data).payload});
+            });
+          }
+        };
+      });
+      const [a,b]=await Promise.all([context.newPage(),beta.newPage()]);
+      async function map(page,expected) {
+        await page.locator('[data-tab="game"]').click();
+        await page.locator('#mapSearch').fill('');
+        const nodes=page.locator('.map-node-button');
+        await nodes.first().waitFor();
+        assert.deepEqual((await nodes.evaluateAll(els=>els.map(e=>e.dataset.id))).sort(),expected.toSorted());
+        await page.locator('#mapSearch').fill('Гамма QA');
+        assert.equal(await nodes.count(),expected.includes(foreign)?1:0);
+        await page.locator('#mapSearch').fill('');
+        await page.locator('[data-tab="terminal"]').click();
+        await page.locator('#cliInput').fill('nodes');
+        const response=page.waitForResponse(r=>r.url().endsWith('/cli') && r.request().method()==='POST');
+        await page.locator('#cliInput').press('Enter');
+        const {output}=await (await response).json();
+        assert.deepEqual(output.map(line=>line.split(' ')[0]).sort(),expected.toSorted());
+        await page.waitForFunction(id=>document.querySelector('#cliOutput').textContent.includes(id),expected[0]);
+        assert.equal((await page.locator('#cliOutput').innerText()).includes(foreign),expected.includes(foreign));
+        await page.locator('[data-tab="game"]').click();
+      }
+      await Promise.all([a.goto(origin),b.goto(origin)]);
+      for(const [page,own] of [[a,ownA],[b,ownB]]) {
+        await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'));
+        const snapshot=await page.evaluate(()=>window.discoveryEvents.find(e=>e.type==='state.snapshot').payload.nodes);
+        assert.deepEqual(snapshot.map(n=>n.id),[own]);
+        await map(page,[own]);
+      }
+      await a.locator('#nodes [data-command="discover"]').click();
+      await a.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='gateway-discovery'));
+      await a.locator(`.map-node-button[data-id="${foreign}"]`).waitFor();
+      await map(a,[ownA,foreign]);await map(b,[ownB]);
+      assert.equal(await b.evaluate(()=>window.discoveryEvents.filter(e=>e.type==='gateway-discovery').length),0);
+      for(const [page,expected] of [[a,[ownA,foreign]],[b,[ownB]]]) {
+        await page.reload();
+        await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'));
+        const ids=await page.evaluate(()=>window.discoveryEvents[0].payload.nodes.map(n=>n.id));
+        assert.deepEqual(ids.sort(),expected.toSorted());
+        await map(page,expected);
+      }
+      return {passed:true};
+    }
     if(scenario==='replacement-storage') {
       const page=await context.newPage();
       const copies=[];

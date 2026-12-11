@@ -93,6 +93,8 @@ async function verifyBudget({db,request,company,invite,origin,browserRun,other,r
   await request('/wave1/training',{action:'approve-memory',requestId:memory},owner);
   assert.equal(Number((await me(owner)).player.personalCredits),200);
   await jump(Number(warehouse.next_storage));
+  // This scenario starts with a previously discovered target.
+  await db.query('INSERT INTO node_discoveries(corporation_id,node_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[other.id,warehouse.gateway_id]);
   await request('/incidents',{targetNodeId:warehouse.gateway_id,version:(await view(runner)).training.version},runner);
   await jump(await due(other));
   await access(other,runner);

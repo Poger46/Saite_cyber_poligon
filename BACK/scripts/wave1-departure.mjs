@@ -17,6 +17,8 @@ export async function checkDeparture({db,request,company,invite,origin}) {
   await jump(Number(next_bill)+48*3600000);
   const member=(await me(director)).corporation.members.find(m=>m.id===player);
   await request('/corporations/members/'+player+'/payroll',{version:member.payroll_version,hack_data_pct:100},director,200,'PATCH');
+  // This scenario starts with a previously discovered target.
+  await db.query('INSERT INTO node_discoveries(corporation_id,node_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[dest.id,gateway_id]);
   await request('/incidents',{targetNodeId:gateway_id,version:(await view(runner)).training.version},runner);
   await jump(await due(dest));
   await access(dest,runner);

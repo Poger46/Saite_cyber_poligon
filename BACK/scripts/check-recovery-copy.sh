@@ -5,7 +5,7 @@ umask 077
 tag=$1
 [[ $tag =~ ^recovery_[0-9a-f]{12}$ ]]
 mode=${2:-verify}
-[[ "$mode" == sale-proposals || "$mode" == transfer-regression || "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
+[[ "$mode" == gateway-discovery || "$mode" == sale-proposals || "$mode" == transfer-regression || "$mode" == verify || "$mode" == publish || "$mode" == cascade || "$mode" == kit-restart || "$mode" == kit-decisions || "$mode" == kit-lower || "$mode" == kit-boundaries || "$mode" == economy-audit || "$mode" == support-requote || "$mode" == support-shortage || "$mode" == published-shortage || "$mode" == gateway-tie || "$mode" == gateway-matrix || "$mode" == equipment-buyer-default || "$mode" == equipment-relot || "$mode" == unsold-variations || "$mode" == unsold-equipment || "$mode" == equipment-lot || "$mode" == equipment-raid || "$mode" == equipment-verify || "$mode" == equipment-publish ]]
 qa="qa_$tag"
 state="/var/backups/cyber-mvp/$tag"
 base=$(readlink -f /opt/cyber-mvp/current)
@@ -110,9 +110,11 @@ if [[ "$mode" == sale-proposals ]]; then
   echo "Evidence: $state"
   exit 0
 fi
-if [[ "$mode" == transfer-regression ]]; then
+if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
-  for suite in equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery; do
+  suites=(equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery)
+  if [[ "$mode" == gateway-discovery ]]; then suites=(gateway-discovery raid transfers); fi
+  for suite in "${suites[@]}"; do
     if [[ "$suite" != equipment ]]; then
       runuser -u postgres -- dropdb "$qa"
       runuser -u postgres -- createdb -O cyber_mvp "$qa"
@@ -123,6 +125,8 @@ if [[ "$mode" == transfer-regression ]]; then
     fi
     flag=--economy-audit-copy
     case "$suite" in
+      gateway-discovery) marker='PASS gateway discovery';;
+      transfers) marker='PASS Chrome -> Kontur:';;
       equipment) marker='PASS support installments:' ;;
       raid) marker='PASS system raid' ;;
       equipment-lot) marker='PASS equipment lot completion:' ;;
