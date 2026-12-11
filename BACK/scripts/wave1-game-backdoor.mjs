@@ -115,4 +115,37 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   assert.equal(await wins(),3);
   await verifySlot(0,true,false);
   console.log('PASS game backdoor removed while support off: slots 1/4 pending, 0/4 removed, 0/4 powered on; repeats before and after completion return same receipt; 1 removal, 2 actions total; entry 409, segment 404 until new victory, then 200');
+
+  const winningSession=await segment(a);
+  await cmd(a,'install-backdoor',{gateway,support});await jump(await due(alpha));
+  const replacementId=await verifySlot(1,true,true);
+  assert.notEqual(replacementId,suspendedId);
+  // Detect the replacement first so it is eligible for a new removal command.
+  const rescan=await training({action:'scan-network',gateway,requestId:randomUUID()},g);
+  await jump(rescan.due);
+  assert.deepEqual((await segment(g)).defense.backdoors,[{id:replacementId}]);
+  const actionsBeforeReplay=await gammaActions();
+  assert.deepEqual(await training(command,g),receipt);
+  assert.equal(await gammaActions(),actionsBeforeReplay);
+  assert.equal((await segment(a)).expiresAt,winningSession.expiresAt);
+  const afterReplay=(await segment(g)).defense;
+  assert.deepEqual(afterReplay.pending,[]);
+  assert.deepEqual(afterReplay.backdoors,[{id:replacementId}]);
+  assert.equal(await verifySlot(1,true,true),replacementId);
+
+  await jump(winningSession.expiresAt);
+  await segment(a,404);
+  const winsBeforeEntry=await wins();
+  const actionsBeforeEntry=(await view(a)).training.actions;
+  await cmd(a,'enter-backdoor',{gateway});
+  const newSession=await segment(a);
+  assert.ok(newSession.expiresAt>winningSession.expiresAt);
+  const activeRaid=await one("SELECT state->>'viaBackdoor' AS link FROM wave1_training WHERE corporation_id=$1",[alpha.id]);
+  assert.equal(activeRaid.link,replacementId);
+  assert.equal(await verifySlot(1,true,true),replacementId);
+  assert.equal(await wins(),winsBeforeEntry);
+  assert.equal((await view(a)).training.actions,actionsBeforeEntry);
+  const replacementRemovals=await one("SELECT count(*)::int AS total FROM wave1_defense_ops WHERE company=$1 AND action='remove-backdoor' AND backdoor=$2",[gamma.id,replacementId]);
+  assert.equal(replacementRemovals.total,0);
+  console.log('PASS game backdoor replaced on same gateway: old removal replay returned original receipt, 0 extra actions and 0 removals for detected replacement; active slot 1/4; winning session expired (404), fresh entry through replacement (200), 0 additional wins');
 }
