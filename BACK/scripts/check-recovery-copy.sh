@@ -48,6 +48,9 @@ live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
 apply_sale_schema(){
+  if [[ -f sql/024_raid_rewards.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/024_raid_rewards.sql
+  fi
   if [[ -f sql/023_transfer_receipts.sql ]]; then
     runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/023_transfer_receipts.sql
   fi
@@ -126,9 +129,10 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
         suites+=("raid-history-old-before-$pair" "raid-history-old-after-$pair")
       fi
     done
+    if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
     (( ${#suites[@]} > 0 ))
     if [[ -z "${4:-}" ]]; then
-      suites+=(raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense map-raid segment gateway-discovery raid transfers)
+      suites+=(raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense raid-rewards map-raid segment gateway-discovery raid transfers)
     fi
   fi
   for suite in "${suites[@]}"; do
@@ -145,6 +149,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       gateway-discovery) marker='PASS gateway discovery';;
       segment) marker='PASS internal segment';;
       map-raid) marker='PASS map raid';;
+      raid-rewards) marker='PASS raid rewards';;
       raid-defense) marker='PASS late revocation';;
       raid-defense-tie) marker='PASS raid defense tie: first=delivery';;
       raid-history-reopen) marker='PASS reopened history:';;
@@ -198,6 +203,9 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   exit 0
 fi
 publish_verified(){
+  if [[ -f sql/024_raid_rewards.sql ]]; then
+    runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT win_target,win_level FROM wave1_training_events LIMIT 0' >/dev/null
+  fi
   if [[ -f sql/019_voluntary_sale.sql ]]; then
     if [[ -f sql/023_transfer_receipts.sql ]]; then
       runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT transfer_result FROM wave1_training_receipts LIMIT 0' >/dev/null

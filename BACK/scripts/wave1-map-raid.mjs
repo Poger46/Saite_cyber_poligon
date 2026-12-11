@@ -12,7 +12,7 @@ export async function checkMapRaid({db,request,company,invite,origin}) {
   const {gateway_id:gateway,storage_id:storage}=await one('SELECT gateway_id,storage_id FROM wave1_companies WHERE corporation_id=$1',[gamma.id]);
   // Only the two QA companies are aged out of new-company protection.
   await db.query('UPDATE wave1_companies SET born_ms=born_ms-49*3600000::bigint WHERE corporation_id IN ($1,$2)',[alpha.id,gamma.id]);
-  await db.query("UPDATE nodes SET created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
+  await db.query("UPDATE nodes SET difficulty=2,created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
   const player=(await me(token)).player.id;
   const member=(await me(owner)).corporation.members.find(m=>m.id===player);
   await request('/corporations/members/'+player+'/payroll',{version:member.payroll_version,hack_credit_pct:25},owner,200,'PATCH');

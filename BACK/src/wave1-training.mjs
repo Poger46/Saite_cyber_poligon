@@ -49,6 +49,7 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
   await c.query('INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,remaining) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,player,kind,now,total,personal,remaining]);
 }
 function reset(s,phase,message) {
+  delete s.rewardLevel;
   delete s.pendingGateway;
   delete s.storage;
   delete s.sessionId;
@@ -188,7 +189,7 @@ export async function trainingView(c,row,player,now,s) {
   return {...ch,latestTransfer:latest?{command:latest.command,receipt:transferReceipt(latest)}:null,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
     segment:member?.netrunner && row.online && s.accessUntil>now && (s.gateway || s.target)
       ? {gateway:s.gateway??null,corporation:s.target??null,expiresAt:s.accessUntil} : null,
-    target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
+    target:s.target??null,rewardLevel:s.rewardLevel??(s.phase==='playing' || (!s.gateway && !s.target)?2:null),protected:victim?.protected??false,capQuota:victim?.cap??30,
     availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
     allowance:victim?victim.allowance:Math.max(0,30-await dailyTaken(c,id,now)-s.reserved)};
@@ -281,6 +282,14 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     Object.assign(s,{phase:'scanning',member:member.id,due:now+60000,message:'Идёт разведка.'});
   } else if(cmd.action==='play' && s.phase==='known') {
     cost=2; external=3;
+    if(s.gateway || s.target) {
+      const {rows:[gateway]}=await c.query(`SELECT n.id,n.difficulty FROM nodes n
+        WHERE n.id=coalesce($1::uuid,(SELECT gateway_id FROM wave1_companies WHERE corporation_id=$2))
+          AND n.is_gateway AND n.status='AVAILABLE' FOR SHARE`,[s.gateway??null,s.target??null]);
+      if(!gateway) fail(409,'RAID_GATEWAY_UNAVAILABLE','Шлюз цели недоступен');
+      s.gateway=gateway.id;
+      s.rewardLevel=gateway.difficulty;
+    } else s.rewardLevel=2;
     const game=createGameMode('PACKET_ROUTE',2);
     Object.assign(s,{phase:'playing',member:member.id,game:game.state,due:now+game.durationSeconds*1000,message:'Доведите пакет до EXIT по соседним узлам.'});
   } else if(cmd.action==='move' && s.phase==='playing') {
@@ -290,8 +299,11 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     const outcome=gameOutcome('PACKET_ROUTE',s.game);
     if(outcome.defenseWon) reset(s,'known','Учебная защита остановила пакет.');
     if(outcome.attackWon) {
-      const recent=(await c.query("SELECT count(*)::int n FROM wave1_training_events WHERE kind='WIN' AND corporation_id=$1 AND game_ms>$2",[id,now-15*60000])).rows[0].n;
-      const base=hackPayout(2,antiFarmMultiplier(recent));
+      const target=s.gateway??(s.target?(await c.query('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[s.target])).rows[0].gateway_id:'training');
+      const level=s.rewardLevel??2; // An attack started on the previous release used L2.
+      const recent=(await c.query(`SELECT count(*)::int n FROM wave1_training_events
+        WHERE kind='WIN' AND corporation_id=$1 AND win_target=$2 AND game_ms>$3 AND game_ms<=$4`,[id,target,now-quarter,now])).rows[0].n;
+      const base=hackPayout(level,antiFarmMultiplier(recent));
       const pay=await policy(c,id,s.member);
       const award=pay.credits===null?base:splitHackCredits(base,pay.credits);
       await c.query('UPDATE players SET personal_credits=personal_credits+$2 WHERE id=$1',[player,award.personalCredits]);
@@ -303,7 +315,8 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
           SELECT $3,id,$4,'INCIDENT_REWARD',$2,credits,$5 FROM credited`,
           [id,award.credits,randomUUID(),player,key]);
       }
-      await event(c,id,player,'WIN',now,award.credits+award.personalCredits,award.personalCredits);
+      await c.query(`INSERT INTO wave1_training_events(corporation_id,player_id,kind,game_ms,amount,personal,win_target,win_level)
+        VALUES($1,$2,'WIN',$3,$4,$5,$6,$7)`,[id,player,now,award.credits+award.personalCredits,award.personalCredits,target,level]);
       Object.assign(s,{phase:'access',owner:member.id,sessionId:randomUUID(),game:null,due:null,accessUntil:now+30*60000,message:`Шлюз открыт. Лично: ${award.personalCredits} кредитов, компании: ${award.credits}.`});
     }
   } else if(cmd.action==='decode' && s.phase==='access') {

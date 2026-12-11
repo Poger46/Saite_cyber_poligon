@@ -125,6 +125,11 @@ try {
       await checkMapRaid({db,request,company,invite,origin});
       await db.end();process.exit(0);
     }
+    if(suite==='raid-rewards') {
+      const {checkRaidRewards}=await import('./wave1-raid-rewards.mjs');
+      await checkRaidRewards({db,request,company,invite});
+      await db.end();process.exit(0);
+    }
     if(suite==='segment') {
       const {checkSegment}=await import('./wave1-segment.mjs');
       await checkSegment({db,request,company,invite,origin});

@@ -66,6 +66,7 @@ def main():
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
+    mode.add_argument("--raid-rewards-only", action="store_true", help="Verify per-gateway payouts, map raid and training raid on independent restores")
     parser.add_argument("--history-pair", choices=("fifth-error", "fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
                         help="Run just the before/after receipt history scenarios of the gateway suite")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
@@ -176,12 +177,12 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression or args.gateway_discovery_only:
+    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only:
         if not args.two_tabs:
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
-        operation = "gateway-discovery" if args.gateway_discovery_only else "transfer-regression"
+        operation = "transfer-regression" if args.transfer_regression else "gateway-discovery"
         artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
-        if args.transfer_regression == "candidate" or args.gateway_discovery_only:
+        if args.transfer_regression == "candidate" or operation == "gateway-discovery":
             for name in ("src/auction-bids.mjs","src/node-transfer.mjs","src/node-sale.mjs","src/server.mjs",
                          "src/auction-publication.mjs","src/wave1.mjs","config/mvp-economy-r5.json","sql/019_voluntary_sale.sql"):
                 artifacts[name] = back / name
@@ -198,7 +199,7 @@ def main():
     if back / "src/wave1.mjs" in artifacts.values():
         for name in ("segment.html", "segment.mjs", "segment.css"):
             artifacts["public/" + name] = back.parent / "FRONT" / name
-        for name in ("src/topology.mjs", "src/wave1-training.mjs", "src/storage-lots.mjs", "src/raid-defense.mjs", "src/migrate.mjs", "sql/022_raid_defense.sql", "sql/023_transfer_receipts.sql"):
+        for name in ("src/topology.mjs", "src/wave1-training.mjs", "src/storage-lots.mjs", "src/raid-defense.mjs", "src/migrate.mjs", "sql/022_raid_defense.sql", "sql/023_transfer_receipts.sql", "sql/024_raid_rewards.sql"):
             artifacts[name] = back / name
         for name in ("src/node-sale.mjs","src/replacement-storage.mjs","src/auction-publication.mjs","src/recovery.mjs","sql/019_voluntary_sale.sql","sql/020_sale_settlement.sql","sql/021_first_storage_start.sql","config/mvp-economy-r5.json"):
             artifacts[name] = back / name
@@ -233,6 +234,8 @@ def main():
                     command += " " + args.transfer_snapshot
                 if args.history_pair:
                     command += " " + args.history_pair
+                if args.raid_rewards_only:
+                    command += " raid-rewards"
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()

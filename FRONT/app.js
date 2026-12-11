@@ -586,7 +586,7 @@ function renderTraining() {
   if(segmentGateway) controls+=segmentLink(segmentGateway);
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
   const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
-  $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${t.phase === "unknown" || t.phase === "scanning" ? "" : " · шлюз L2"}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);
+  $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${Number.isInteger(t.rewardLevel) && !["unknown","scanning"].includes(t.phase) ? " · шлюз L"+t.rewardLevel : ""}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);
   if(t.latestTransfer) {
     const {receipt}=t.latestTransfer;
     $("#trainingRaid").insertAdjacentHTML("beforeend",`<p data-transfer-receipt role="status"><b>Квитанция переноса №${receipt.version}</b> · ${esc(transferReceiptText(receipt))}</p>`+
