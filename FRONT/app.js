@@ -196,23 +196,25 @@ function activeSegmentGateway() {
 function gatewayRaidControls(node, t) {
   if (!state.wave.online || !t.netrunner) return "";
   const control=(label,action,attrs="")=>button(label,"wave-training",`data-command="${action}" data-version="${t.version}" ${attrs}`);
+  const disconnect=t.canDisconnect && (activeSegmentGateway()===node.id || (!t.segment && t.target===node.corporation_id))
+    ? control("Отключиться","disconnect") : "";
   const fleet=t.backdoors;
   const link=fleet?.links.find(l=>l.gateway===node.id);
   if(link && ["unknown","known"].includes(t.phase)) {
     if(link.active && t.canAct) return control("Войти через игровой бэкдор","enter-backdoor",`data-gateway="${node.id}"`);
     if(!link.active) return "Игровой бэкдор приостановлен. Слот поддержки занят. "+control("Взломать шлюз","scan-gateway",`data-gateway="${node.id}"`);
   }
-  if(t.target===node.corporation_id && t.phase==="installing") return "Идёт установка игрового бэкдора.";
+  if(t.target===node.corporation_id && t.phase==="installing") return "Идёт установка игрового бэкдора. "+disconnect;
   if(!link && activeSegmentGateway()===node.id && ["access","decoded"].includes(t.phase) && t.canAct)
-    return (fleet?.supports||[]).filter(s=>s.on && s.used<s.slots).map(s=>control("Установить игровой бэкдор · поддержка "+s.id.slice(0,8)+" · 1 действие","install-backdoor",`data-gateway="${node.id}" data-support="${s.id}"`)).join("");
+    return (fleet?.supports||[]).filter(s=>s.on && s.used<s.slots).map(s=>control("Установить игровой бэкдор · поддержка "+s.id.slice(0,8)+" · 1 действие","install-backdoor",`data-gateway="${node.id}" data-support="${s.id}"`)).join("")+disconnect;
   if (t.target===node.corporation_id) {
-    if (t.phase==="scanning") return "Идёт разведка выбранного шлюза.";
+    if (t.phase==="scanning") return "Идёт разведка выбранного шлюза. "+disconnect;
     if (t.phase==="known" && t.canAct) return control("Открыть мини-игру · 2 действия","play");
     if (t.phase==="playing") return t.canAct
       ? `<p>Пакет в ${esc(t.position)}. Доведите его до EXIT. Заблокировано: ${esc(t.blocked?.join(", ")||"—")}</p>`+
-        t.choices.map(node=>control(node,"move",`data-node="${esc(node)}"`)).join("")
+        t.choices.map(node=>control(node,"move",`data-node="${esc(node)}"`)).join("")+disconnect
       : "Мини-игру проходит другой участник.";
-    if (activeSegmentGateway()===node.id) return "";
+    if (activeSegmentGateway()===node.id) return disconnect;
   }
   return t.canAct && ["unknown","known","access","decoded"].includes(t.phase)
     ? control("Взломать шлюз","scan-gateway",`data-gateway="${node.id}"`) : "";
@@ -606,6 +608,7 @@ function renderTraining() {
     }
   }
   const segmentGateway=activeSegmentGateway();
+  if(t.canDisconnect) controls+=control("Отключиться","disconnect");
   if(segmentGateway) controls+=segmentLink(segmentGateway);
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
   const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
@@ -786,6 +789,8 @@ async function action(name, element) {
     }
     if (name === "wave-training") {
       const payload = {action:element.dataset.command,version:Number(element.dataset.version)};
+      if(payload.action==="disconnect" && state.wave.training.phase==="transferring" &&
+        !confirm("Отключиться и отменить незавершённый вывоз? Данные останутся у цели, резерв на вашем складе освободится.")) return;
       if (element.dataset.gateway) {
         if(payload.action==="scan-gateway") payload.action="scan";
         payload.gateway=element.dataset.gateway;

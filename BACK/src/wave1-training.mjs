@@ -57,6 +57,10 @@ function reset(s,phase,message) {
   delete s.sessionId;
   Object.assign(s,{phase,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message});
 }
+function canDisconnect(s,member) {
+  return !!member?.netrunner && member.id===(s.owner??s.member) &&
+    (s.accessUntil!=null || s.phase==='playing' || (s.phase==='scanning' && !s.pendingGateway));
+}
 export function nextTrainingTime(s) {
   return Math.min(s.due??Infinity,s.accessUntil??Infinity);
 }
@@ -225,6 +229,7 @@ export async function trainingView(c,row,player,now,s) {
   const {rows:[latest]}=await c.query(`SELECT version,command,transfer_result FROM wave1_training_receipts
     WHERE corporation_id=$1 AND player_id=$2 AND command->>'action'='transfer' ORDER BY version DESC LIMIT 1`,[id,player]);
   return {...ch,latestTransfer:latest?{command:latest.command,receipt:transferReceipt(latest)}:null,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+    canDisconnect:canDisconnect(s,member),
     segment:member?.netrunner && row.online && s.accessUntil>now && (s.gateway || s.target)
       ? {gateway:s.gateway??null,corporation:s.target??null,expiresAt:s.accessUntil} : null,
     target:s.target??null,rewardLevel:s.rewardLevel??(s.phase==='playing' || (!s.gateway && !s.target)?2:null),protected:victim?.protected??false,capQuota:victim?.cap??30,
@@ -303,7 +308,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     if(replay.rowCount) return;
     fail(409,'STALE_TRAINING','Состояние рейда изменилось. Обновите экран.');
   }
-  if(s.member && s.member!==member.id && !['access','decoded'].includes(s.phase)) fail(409,'TRAINING_BUSY','Рейд выполняет другой участник');
+  if(cmd.action!=='disconnect' && s.member && s.member!==member.id && !['access','decoded'].includes(s.phase)) fail(409,'TRAINING_BUSY','Рейд выполняет другой участник');
   if(['decode','transfer'].includes(cmd.action) && (cmd.gateway || cmd.storage || s.storage)) {
     const gateway=uuid(cmd.gateway??s.gateway,'gateway');
     const storage=uuid(cmd.storage??s.storage,'storage');
@@ -313,7 +318,15 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     s.storage=storage;
   }
   let cost=0, external=0;
-  if(cmd.action==='install-backdoor' || cmd.action==='enter-backdoor') {
+  if(cmd.action==='disconnect') {
+    if(!canDisconnect(s,member)) fail(403,'DISCONNECT_UNAVAILABLE','Отключиться может участник, который начал подключение.');
+    if(s.phase==='transferring') {
+      s.transferOutcome='cancelled';
+      s.deliveredUnits=0;
+    }
+    reset(s,'unknown','Вы отключились от сервера.');
+    s.target=null;s.gateway=null;s.requested=null;
+  } else if(cmd.action==='install-backdoor' || cmd.action==='enter-backdoor') {
     const gateway=uuid(cmd.gateway,'gateway');
     const fleet=await backdoorFleet(c,row,meters,s);
     const link=fleet.links.find(l=>l.gateway===gateway);

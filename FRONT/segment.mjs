@@ -32,6 +32,27 @@ function render(segment) {
     card.append(label,kind);item.append(card);
     if(node.id===segment.storage && segment.raid) renderRaid(card,segment);
     if(node.id===gateway && segment.defense) renderDefense(card,segment);
+    if(node.id===gateway && segment.raid?.canDisconnect) {
+      const button=document.createElement('button');
+      button.textContent='Отключиться';
+      button.disabled=sending;
+      button.onclick=async()=>{
+        if(sending) return;
+        if(segment.raid.phase==='transferring' && !confirm('Отключиться и отменить незавершённый вывоз? Данные останутся у цели, резерв на вашем складе освободится.')) return;
+        sending=true;button.disabled=true;
+        const token=localStorage.getItem('hvdToken');
+        try {
+          const res=await fetch('/api/v1/wave1/training',{method:'POST',
+            headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+            body:JSON.stringify({action:'disconnect',version:segment.raid.version}),signal:AbortSignal.timeout(10000)});
+          if(!res.ok) throw Error((await res.json()).error?.message||'Не удалось отключиться');
+          if(token===localStorage.getItem('hvdToken')) location.assign('/#nodes');
+        } catch(error) {
+          if(token===localStorage.getItem('hvdToken')) feedback.textContent=error.message;
+        } finally {sending=false;await refresh();}
+      };
+      card.append(button);
+    }
     branches.set(node.id,item);
   }
   list.append(branches.get(segment.gateway));

@@ -352,6 +352,30 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       }
       return response.request().postDataJSON();
     }
+    if(scenario==='disconnect-raid') {
+      const page=await context.newPage();
+      const {gateway}=attempt;
+      let button;
+      if(phase==='segment') {
+        await page.goto(origin+'/segment.html?gateway='+gateway);
+        button=page.getByRole('button',{name:'Отключиться',exact:true});
+        page.once('dialog',d=>d.dismiss());
+        await button.click();
+        await button.waitFor();
+        page.once('dialog',d=>d.accept());
+      } else {
+        await page.goto(origin+'/#nodes');
+        await page.locator(`.map-node-button[data-id="${gateway}"]`).click();
+        button=page.locator('.map-inspector').getByRole('button',{name:'Отключиться',exact:true});
+      }
+      const [response]=await Promise.all([
+        page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/wave1/training') && r.request().postDataJSON().action==='disconnect'),
+        button.click()
+      ]);
+      assert.equal(response.status(),200);
+      if(phase==='segment') await page.waitForURL('**/#nodes');
+      return response.request().postDataJSON();
+    }
     if(scenario==='map-raid') {
       const {gateway,storage}=attempt;
       const page=await context.newPage(), commands=[];

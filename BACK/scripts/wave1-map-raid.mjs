@@ -5,7 +5,7 @@ import {waveActions} from './wave1-test-actions.mjs';
 import {gameTime} from '../src/wave1.mjs';
 
 export async function checkMapRaid({db,request,company,invite,origin,buyMemory=false}) {
-  const {me,one,jump}=waveActions(db,request);
+  const {me,one,jump,cmd,due}=waveActions(db,request);
   if(buyMemory) await jump((Math.floor(await gameTime(db)/900000)+1)*900000);
   const alpha=await company('Альфа · Рейд'), gamma=await company('Гамма · Рейд');
   const owner=await invite(alpha,'map_raid_director','OWNER');
@@ -62,7 +62,36 @@ export async function checkMapRaid({db,request,company,invite,origin,buyMemory=f
   for(const body of commands) await Promise.all([request('/wave1/training',body,token),request('/wave1/training',body,token)]);
   assert.deepEqual(await snapshot(),before);
   console.log(`PASS map raid: Alpha ${start.wave.storedData}->${before.alpha}, Gamma ${victim.wave.storedData}->${before.gamma}; browser discovery, route, segment, decode and delivery; one WIN 600 (150+450), one transfer 10, reserve 0 after concurrent replays`);
-  if(!buyMemory) return;
+  if(!buyMemory) {
+    const peer=await invite(alpha,'disconnect_peer','MEMBER',true);
+    const transfer=await cmd(token,'transfer',{gateway,storage,amount:10});
+    const pending=await me(token);
+    assert.equal(pending.wave.reserved,10);
+    assert.equal((await me(peer)).wave.training.canDisconnect,false);
+    await request('/wave1/training',{action:'disconnect',version:pending.wave.training.version},peer,403);
+    const disconnect=await browserRun({origin,token,scenario:'disconnect-raid',phase:'segment',attempt:{gateway}});
+    const ended=await me(token);
+    assert.equal(ended.wave.training.actions,pending.wave.training.actions);
+    assert.equal(ended.wave.training.segment,null);
+    assert.equal(ended.wave.reserved,0);
+    assert.deepEqual(await snapshot(),before);
+    const cancelled=await request('/wave1/training',transfer,token);
+    assert.deepEqual([cancelled.status,cancelled.delivered,cancelled.reserved],['cancelled',0,0]);
+    await request('/wave1/gateways/'+gateway+'/segment',null,token,404);
+    // Start a new connection to the same gateway. A late retry must not close it.
+    await db.query('UPDATE wave1_companies SET external_data=20 WHERE corporation_id=$1',[alpha.id]);
+    await cmd(token,'scan',{gateway});await jump(await due(alpha));await cmd(token,'play');
+    for (const node of ['A1','D1','G1','EXIT']) await cmd(token,'move',{node});
+    const open=await request('/wave1/gateways/'+gateway+'/segment',null,token);
+    await request('/wave1/training',disconnect,token);
+    assert.equal((await request('/wave1/gateways/'+gateway+'/segment',null,token)).expiresAt,open.expiresAt);
+    const closeMap=await browserRun({origin,token,scenario:'disconnect-raid',phase:'map',attempt:{gateway}});
+    await request('/wave1/training',closeMap,token);
+    await request('/wave1/gateways/'+gateway+'/segment',null,token,404);
+    assert.ok((await me(token)).nodes.some(n=>n.id===storage));
+    console.log('PASS disconnect: segment confirmation dismissed then accepted, 10 places released, balances and actions preserved, peer denied, old replay leaves new session open, map button closes it');
+    return;
+  }
 
   const resources=async()=>{
     const {wave,player:actor}=await me(token);
