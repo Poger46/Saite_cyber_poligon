@@ -68,9 +68,12 @@ export async function checkPlayerControls({db,request,company,invite,origin}) {
   await jump(Number(revoke.due));
   assert.equal((await request(path,null,actor)).expiresAt,expires);
   await cmd(actor,'install-backdoor',{gateway,support});await jump(await due(a));
+  const installed=(await view(actor)).training.backdoors.links[0];
+  assert.ok(installed?.active,'Installation completes on the attacking server before the defense scan starts');
   const detect=await post({action:'scan-network',gateway,requestId:randomUUID()},defender);
   await jump(Number(detect.due));
   const link=(await request(path,null,defender)).defense.backdoors[0];
+  assert.equal(link?.id,installed.id);
   const remove=await post({action:'remove-backdoor',gateway,detection:link.id,requestId:randomUUID()},defender);
   await post({...stop,operation:remove.id},defender);
   await jump(Number(remove.due));
