@@ -11,10 +11,13 @@ tags: [italon]
 | Маршрут HTTPS | Внешний Traefik → Nginx на сервере приложения → Node.js на `127.0.0.1:8080` |
 | Сервис и база | `cyber-mvp.service` и PostgreSQL `italon_cdata_8472b1a5243b` |
 | Текущий релиз на сервере | `/opt/cyber-mvp/current` |
-| Код опубликованного приложения | `/opt/cyber-mvp/releases/git_client_401_20261209210001` · клиент `app.js?v=events-session-1` |
+| Код опубликованного приложения | `/opt/cyber-mvp/releases/game_a458523a1471` · Git `a458523a1471` · опубликован 12 декабря 2026 года |
+| Предыдущая сборка | `/opt/cyber-mvp/releases/git_client_401_20261209210001` |
+| Резервная копия базы перед переключением | `/var/backups/cyber-mvp/game_a458523a1471/before.dump` |
+| Приёмка выпуска | 97 из 97 тестов на сервере. Миграции 019–025 проверены двумя последовательными прогонами на восстановленной базе. После публикации по DNS и через Traefik проверены TLS, готовность API, ответ 401 без входа и совпадение главной страницы, клиентского кода и страницы сегмента с Git. |
 | Рабочая папка | `Документы/Полигон-сайт`: клиент в `FRONT`, сервер в `BACK`, документация в `DOCS` |
 | Заметки проекта | В Git — `DOCS/Obsidian`. В рабочей папке для открытия в Obsidian — `Obsidian/Italon — новый сайт`. В основном хранилище — раздел `Italon — новый сайт`. |
-| Архив проекта на сервере | Снимок Git `af3681b` на 10 декабря. На сервере — `/opt/cyber-mvp/project-current/DOCS/Obsidian`, полный архив — `/opt/cyber-mvp/project-current/project.tar.gz`. |
+| Архив проекта на сервере | Полный снимок Git, включая код и протокол выпуска. Идентификатор снимка даёт `readlink -f /opt/cyber-mvp/project-current`. Заметки находятся в `/opt/cyber-mvp/project-current/DOCS/Obsidian`, архив — в `/opt/cyber-mvp/project-current/project.tar.gz`. |
 | Предыдущий клиент перед правкой сессий | `/var/backups/cyber-mvp/events-session.E4izxY` |
 | Копия базы перед выпуском от 9 декабря | `/var/backups/cyber-mvp/git_48af31f9c3a0_20261209203018/before.dump` |
 | Подробный план и критерии приёмки | `DOCS/specifications/ITALON_FUNCTIONAL_GAP_PLAN.md` и `DOCS/specifications/ACCEPTANCE_R5.md` в рабочем проекте |
