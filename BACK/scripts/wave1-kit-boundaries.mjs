@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {mock} from 'node:test';
 import {kitAuctionFixture} from './wave1-kit-saving-cases.mjs';
 import {advance,createProbe,rows,waitForTick} from './wave1-kit-restart-cases.mjs';
 
@@ -32,7 +33,12 @@ async function check(db,tick,log=false) {
 
 export async function beforeStart(db,phase) {
   assert.ok(['boundaries-prepare','boundaries-resume'].includes(phase));
-  if(phase==='boundaries-prepare') return;
+  if(phase==='boundaries-prepare') {
+    // Inject balances and issue commands before the next background tick. The
+    // resume process runs its real scheduler against these committed decisions.
+    mock.timers.enable({apis:['setInterval']});
+    return;
+  }
   const before=await check(db,0);
   assert.ok(before.every(r=>r.last_pid!==process.pid));
   await advance(db,Number(before[0].first_bill)+100);

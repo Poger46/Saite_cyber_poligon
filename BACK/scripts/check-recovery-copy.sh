@@ -134,7 +134,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
     done
     if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
     if [[ "${4:-}" == map-raid-memory ]]; then suites=(map-raid-memory); fi
-    if [[ -z "${4:-}" || "${4:-}" == raid-release ]]; then suites+=(raid-release); fi
+    if [[ -z "${4:-}" || "${4:-}" == raid-release ]]; then suites+=(raid-release gateway-entry-deadline); fi
     if [[ -z "${4:-}" || "${4:-}" == game-backdoor ]]; then suites+=(game-backdoor game-backdoor-restart game-backdoor-restart-early); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-shared-quota ]]; then suites+=(raid-shared-quota); fi
     if [[ -z "${4:-}" || "${4:-}" == raid-transfer-boundaries ]]; then suites+=(raid-transfer-expiry raid-transfer-sale); fi
@@ -160,6 +160,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       map-raid-memory) marker='PASS raid memory';;
       game-backdoor) marker='PASS game backdoor';;
       raid-release) marker='PASS raid release';;
+      gateway-entry-deadline) marker='PASS exact gateway deadline concurrent';;
       game-backdoor-restart) marker='PASS game backdoor restart';;
       game-backdoor-restart-early) marker='PASS game backdoor early restart';;
       raid-shared-quota) marker='PASS shared quota';;

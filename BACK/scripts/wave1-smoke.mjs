@@ -130,6 +130,11 @@ try {
       await checkGameBackdoor({db,request,company,invite});
       await db.end();process.exit(0);
     }
+    if(suite==='gateway-entry-deadline') {
+      const {checkEntryDeadline}=await import('./wave1-entry-deadline.mjs');
+      await checkEntryDeadline({db,request,company,invite});
+      await db.end();process.exit(0);
+    }
     if(suite==='raid-shared-quota') {
       const {checkSharedQuota}=await import('./wave1-shared-quota.mjs');
       await checkSharedQuota({db,request,company,invite});
