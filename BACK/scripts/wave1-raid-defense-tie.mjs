@@ -32,6 +32,8 @@ export async function checkDefenseTie(ctx) {
       now=(Math.floor(now/900000)+1)*900000;
       await runCase(ctx,first,time=>{assert.ok(time>=now);now=time;});
     }
+    const {checkHistoryPagination}=await import('./wave1-history-pagination.mjs');
+    await checkHistoryPagination(ctx,time=>{assert.ok(time>=now);now=time;});
   } finally {pg.Client.prototype.query=realQuery;}
 }
 

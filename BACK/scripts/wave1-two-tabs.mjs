@@ -13,6 +13,48 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='transfer-history-pages') {
+      const historyTab=await context.newPage(),transferTab=await context.newPage();
+      await Promise.all([historyTab.goto(origin+'/#trainingRaid'),transferTab.goto(origin+'/#trainingRaid')]);
+      const dialog=historyTab.getByRole('dialog',{name:'История квитанций'});
+      const rows=dialog.locator('details > summary');
+      async function loadPage(button,before) {
+        const [response]=await Promise.all([
+          historyTab.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/wave1/transfer-receipts'),
+          button.click()
+        ]);
+        assert.equal(response.status(),200);
+        assert.equal(new URL(response.url()).searchParams.get('before'),String(before));
+        return response.json();
+      }
+      const first=await loadPage(historyTab.getByRole('button',{name:'История квитанций'}),attempt.current);
+      await rows.nth(19).waitFor();
+      assert.equal(await rows.count(),20);
+
+      const [reply]=await Promise.all([
+        transferTab.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/wave1/training')),
+        transferTab.locator('#trainingRaid [data-command="transfer"]').click()
+      ]);
+      assert.equal(reply.status(),200);
+      const accepted=await reply.json();
+      async function reservation() {
+        const result=await context.request.get(origin+'/api/v1/me',{headers:{authorization:'Bearer '+token}});
+        assert.ok(result.ok());
+        const {wave}=await result.json();
+        return {reserved:wave.reserved,receipt:wave.training.latestTransfer.receipt,actions:wave.training.actions,stock:wave.storedData};
+      }
+      const pending=await reservation();
+      assert.equal(pending.reserved,10);
+      assert.deepEqual(pending.receipt,accepted);
+      const more=dialog.getByRole('button',{name:'Показать ещё'});
+      const second=await loadPage(more,first.nextBefore);
+      await rows.nth(20).waitFor();
+      await more.waitFor({state:'hidden'});
+      const shown=(await rows.allTextContents()).map(label=>Number(label.match(/№(\d+)/u)[1]));
+      assert.equal(new Set(shown).size,21);
+      assert.deepEqual(await reservation(),pending);
+      return {first,second,shown,accepted};
+    }
     if(scenario==='transfer-history') {
       const page=await context.newPage(),trainingPosts=[];
       page.on('request',req=>{
