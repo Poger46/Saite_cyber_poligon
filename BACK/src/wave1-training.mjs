@@ -29,10 +29,10 @@ async function character(c,player,now) {
   }
   return {actions:ch.actions,cap,memory:ch.memory};
 }
-export async function spendAction(c,player,now,fail) {
+export async function spendAction(c,player,now,fail,count=1) {
   const ch=await character(c,player,now);
-  if(ch.actions<1) fail(409,'NO_ACTIONS','Не хватает действий');
-  await c.query('UPDATE wave1_characters SET actions=actions-1 WHERE player_id=$1',[player]);
+  if(ch.actions<count) fail(409,'NO_ACTIONS','Не хватает действий');
+  await c.query('UPDATE wave1_characters SET actions=actions-$2 WHERE player_id=$1',[player,count]);
 }
 async function targetStock(c,now) {
   const period=Math.floor(now/hour);
@@ -51,10 +51,18 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
 function reset(s,phase,message) {
   delete s.pendingGateway;
   delete s.storage;
+  delete s.sessionId;
   Object.assign(s,{phase,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message});
 }
 export function nextTrainingTime(s) {
   return Math.min(s.due??Infinity,s.accessUntil??Infinity);
+}
+export async function revokeRaid(c,id,state) {
+  const released=state.reserved;
+  reset(state,'known','Защитник отозвал сеанс. Резерв освобождён.');
+  state.requested=null;
+  await save(c,id,state);
+  return released;
 }
 export async function projectedDelivery(c,row,s) {
   if(s.phase!=='transferring'||!s.reserved) return null;
@@ -88,7 +96,7 @@ function victimStock(s,victim) {
   return victim && !victim.protected && (!s.storage || s.storage===victim.storage) ? victim.stock : 0;
 }
 // The caller holds the company lock and merges this event with the hourly bills and production.
-function scanPower(meters) {
+export function scanPower(meters) {
   let free=profile.limits.gateway_power-profile.limits.gateway_base_load;
   for(const node of meters) {
     if(node.since===null) continue;
@@ -97,6 +105,9 @@ function scanPower(meters) {
     if(node.kind==='storage') free-=profile.limits.storage_base_power;
   }
   return free;
+}
+export function raidLoad(phase) {
+  return ({scanning:10,playing:20,decrypting:20,transferring:10})[phase]??0;
 }
 
 export async function finishTraining(c,row,s,time,meters) {
@@ -270,7 +281,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
           [id,award.credits,randomUUID(),player,key]);
       }
       await event(c,id,player,'WIN',now,award.credits+award.personalCredits,award.personalCredits);
-      Object.assign(s,{phase:'access',owner:member.id,game:null,due:null,accessUntil:now+30*60000,message:`Шлюз открыт. Лично: ${award.personalCredits} кредитов, компании: ${award.credits}.`});
+      Object.assign(s,{phase:'access',owner:member.id,sessionId:randomUUID(),game:null,due:null,accessUntil:now+30*60000,message:`Шлюз открыт. Лично: ${award.personalCredits} кредитов, компании: ${award.credits}.`});
     }
   } else if(cmd.action==='decode' && s.phase==='access') {
     cost=1;
@@ -284,11 +295,18 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     const n=Math.min(requested,quota,capacity-occupied,s.target?victim?.stock??0:await targetStock(c,now));
     if(n<=0) fail(409,'TRANSFER_UNAVAILABLE','Нет места, доступных данных или суточной квоты');
     cost=1;
-    Object.assign(s,{phase:'transferring',member:member.id,requested,reserved:n,due:now+120000,message:`Зарезервировано ${n} мест. Запрошено ${requested}.`});
+    Object.assign(s,{phase:'transferring',transferId:randomUUID(),member:member.id,requested,reserved:n,due:now+120000,message:`Зарезервировано ${n} мест. Запрошено ${requested}.`});
   } else {
     fail(409,'INVALID_PHASE','Действие недоступно на этом этапе рейда');
   }
   if(external && member.needsAppointment) fail(409,'LEADERSHIP_REQUIRED','Для расхода буфера организатор должен назначить директора или бухгалтера');
+  if(cost && s.due!==null) {
+    const {rows:[defense]}=await c.query(`SELECT count(*)::int AS pending,count(*) FILTER(WHERE member=$2)::int AS own
+      FROM wave1_defense_ops WHERE company=$1 AND outcome='pending'`,[id,member.id]);
+    if(defense.own>=2) fail(409,'DEFENSE_BUSY','Уже выполняются две операции');
+    if(defense.pending && scanPower(meters)-5*defense.pending<raidLoad(s.phase))
+      fail(409,'DEFENSE_POWER','Часть мощности занята защитой сети');
+  }
   if(ch.actions<cost || row.external_data<external) fail(409,'TRAINING_RESOURCES','Недостаточно действий или внешних данных');
   await c.query('INSERT INTO wave1_training_receipts(corporation_id,version,player_id,command) VALUES($1,$2,$3,$4)',[id,cmd.version,player,cmd]);
   if(cost) await c.query('UPDATE wave1_characters SET actions=actions-$2 WHERE player_id=$1',[player,cost]);

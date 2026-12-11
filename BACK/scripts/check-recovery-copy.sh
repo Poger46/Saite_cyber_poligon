@@ -48,6 +48,9 @@ live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
 apply_sale_schema(){
+  if [[ -f sql/022_raid_defense.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/022_raid_defense.sql
+  fi
   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/019_voluntary_sale.sql
   if [[ -f sql/020_sale_settlement.sql ]]; then
     runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/020_sale_settlement.sql
@@ -113,7 +116,7 @@ fi
 if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   suites=(equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery)
-  if [[ "$mode" == gateway-discovery ]]; then suites=(map-raid segment gateway-discovery raid transfers); fi
+  if [[ "$mode" == gateway-discovery ]]; then suites=(raid-defense map-raid segment gateway-discovery raid transfers); fi
   for suite in "${suites[@]}"; do
     if [[ "$suite" != equipment ]]; then
       runuser -u postgres -- dropdb "$qa"
@@ -128,6 +131,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       gateway-discovery) marker='PASS gateway discovery';;
       segment) marker='PASS internal segment';;
       map-raid) marker='PASS map raid';;
+      raid-defense) marker='PASS late revocation';;
       transfers) marker='PASS Chrome -> Kontur:';;
       equipment) marker='PASS support installments:' ;;
       raid) marker='PASS system raid' ;;
@@ -157,6 +161,9 @@ fi
 publish_verified(){
   if [[ -f sql/019_voluntary_sale.sql ]]; then
     # This historical publisher switches code only. Check the required production schema first.
+    if [[ -f sql/022_raid_defense.sql ]]; then
+      runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT outcome FROM wave1_defense_ops LIMIT 0; SELECT session_key FROM wave1_detected_sessions LIMIT 0;' >/dev/null
+    fi
     runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT accepted_by FROM wave1_sale_proposals LIMIT 0; SELECT total_paused_ms FROM wave1_sale_clock LIMIT 0;' >/dev/null
     if [[ -f sql/020_sale_settlement.sql ]]; then
       runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT amount FROM wave1_node_arrears LIMIT 0; SELECT due_ms FROM wave1_due_sale_debts LIMIT 0;' >/dev/null

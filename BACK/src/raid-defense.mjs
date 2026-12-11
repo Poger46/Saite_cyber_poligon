@@ -1,0 +1,74 @@
+import {randomUUID} from 'node:crypto';
+import {waveMember} from './wave1-authority.mjs';
+import {revokeRaid,scanPower,raidLoad,spendAction} from './wave1-training.mjs';
+import {uuid} from './uuid.mjs';
+
+// Pre-existing sessions can be recognized by their original, immutable expiry.
+const activeSessions=`SELECT t.corporation_id AS attacker,t.state,
+  coalesce(t.state->>'sessionId',t.state->>'accessUntil') AS session_key
+  FROM wave1_training t JOIN wave1_companies a ON a.corporation_id=t.corporation_id AND a.online
+  JOIN corporation_memberships m ON m.id::text=t.state->>'owner' AND m.corporation_id=a.corporation_id
+  WHERE t.state->>'target'=$1::text AND (t.state->>'accessUntil')::bigint>$2
+    AND m.status='ACTIVE' AND m.netrunner`;
+
+export async function defenseView(c,company,now) {
+  const {rows:sessions}=await c.query(`WITH active AS (${activeSessions})
+    SELECT d.id FROM wave1_detected_sessions d JOIN active a USING(attacker,session_key)
+    WHERE d.company=$1::uuid ORDER BY d.id`,[company,now]);
+  const {rows:pending}=await c.query("SELECT action,detection,due_ms FROM wave1_defense_ops WHERE company=$1 AND outcome='pending' ORDER BY due_ms,id",[company]);
+  const {rows:[latest]}=await c.query(`SELECT action,outcome,due_ms FROM wave1_defense_ops
+    WHERE company=$1 ORDER BY due_ms DESC,id LIMIT 1`,[company]);
+  return {sessions,pending:pending.map(p=>({action:p.action,detection:p.detection,due:Number(p.due_ms)})),
+    operation:latest?{action:latest.action,outcome:latest.outcome,due:Number(latest.due_ms)}:null};
+}
+
+export async function startDefense(c,row,player,cmd,now,meters,raid,fail) {
+  const company=row.corporation_id, member=await waveMember(c,company,player);
+  if(!member?.netrunner || cmd.gateway!==row.gateway_id)
+    fail(403,'DEFENSE_DENIED','Для защиты нужен допуск нетраннера в собственной сети');
+  const id=uuid(cmd.requestId,'requestId'), scan=cmd.action==='scan-network';
+  const detection=scan?null:uuid(cmd.detection,'detection');
+  const {rows:[prior]}=await c.query('SELECT * FROM wave1_defense_ops WHERE id=$1',[id]);
+  if(prior) {
+    if(prior.member!==member.id || prior.action!==cmd.action || prior.detection!==detection)
+      fail(409,'REQUEST_CONFLICT','Этот запрос уже использован');
+    return {id,due:Number(prior.due_ms)};
+  }
+  const {rows:pending}=await c.query("SELECT action,detection,member FROM wave1_defense_ops WHERE company=$1 AND outcome='pending'",[company]);
+  if(pending.some(p=>p.action===cmd.action && p.detection===detection))
+    fail(409,'DEFENSE_BUSY','Эта операция уже выполняется');
+  const ownRaid=raid.member===member.id && raid.due!==null;
+  if(pending.filter(p=>p.member===member.id).length+Number(ownRaid)>=2) fail(409,'DEFENSE_BUSY','Уже выполняются две операции');
+  if(!row.online || scanPower(meters)-raidLoad(raid.phase)-5*pending.length<5) fail(409,'DEFENSE_POWER','Для защиты нужно 5 свободной мощности');
+  if(!scan && !(await defenseView(c,company,now)).sessions.some(s=>s.id===detection))
+    fail(409,'SESSION_UNAVAILABLE','Обнаруженный сеанс уже недоступен');
+  await spendAction(c,player,now,fail,scan?1:2);
+  const due=now+(scan?60000:30000);
+  await c.query('INSERT INTO wave1_defense_ops(id,company,member,action,detection,due_ms,sequence_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+    [id,company,member.id,cmd.action,detection,due,randomUUID()]);
+  return {id,due};
+}
+
+export async function finishDefense(c,id,now,ready) {
+  const {rows:[op]}=await c.query(`SELECT o.*,m.status,m.netrunner FROM wave1_defense_ops o
+    JOIN corporation_memberships m ON m.id=o.member WHERE o.id=$1 AND o.outcome='pending' FOR UPDATE OF o`,[id]);
+  if(!op) return;
+  let outcome='unavailable';
+  if(ready && op.status==='ACTIVE' && op.netrunner) {
+    const {rows:active}=await c.query(activeSessions,[op.company,now]);
+    if(op.action==='scan-network') {
+      for(const s of active) await c.query(`INSERT INTO wave1_detected_sessions(id,company,attacker,session_key,expires_ms)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT(company,attacker,session_key) DO NOTHING`,
+        [randomUUID(),op.company,s.attacker,s.session_key,s.state.accessUntil]);
+      outcome='scanned';
+    } else {
+      const {rows:[d]}=await c.query('SELECT attacker,session_key FROM wave1_detected_sessions WHERE id=$1 AND company=$2',[op.detection,op.company]);
+      const target=active.find(s=>s.attacker===d?.attacker && s.session_key===d.session_key);
+      if(target) {
+        await revokeRaid(c,target.attacker,target.state);
+        outcome='revoked';
+      }
+    }
+  }
+  await c.query('UPDATE wave1_defense_ops SET outcome=$2 WHERE id=$1',[id,outcome]);
+}

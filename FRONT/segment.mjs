@@ -1,3 +1,4 @@
+import {clientUUID} from './live-sync.mjs';
 const gateway=new URLSearchParams(location.search).get('gateway');
 const tree=document.querySelector('#segmentTree');
 const title=document.querySelector('#segmentTitle');
@@ -30,6 +31,7 @@ function render(segment) {
     kind.textContent=node.id===segment.gateway?'Входной шлюз':types[node.server_type]||node.server_type;
     card.append(label,kind);item.append(card);
     if(node.id===segment.storage && segment.raid) renderRaid(card,segment);
+    if(node.id===gateway && segment.defense) renderDefense(card,segment);
     branches.set(node.id,item);
   }
   list.append(branches.get(segment.gateway));
@@ -40,6 +42,46 @@ function render(segment) {
     children.append(branches.get(node.id));
   }
   tree.replaceChildren(list);
+}
+
+function renderDefense(card,{defense,now}) {
+  const results={scanned:'Сканирование завершено. Обнаружено сеансов: '+defense.sessions.length,
+    revoked:'Сеанс отозван.',unavailable:'Защитная операция завершена без результата.'};
+  const operation=defense.operation;
+  if(operation && results[operation.outcome]) {
+    const result=document.createElement('p');
+    result.textContent=results[operation.outcome];card.append(result);
+  }
+  for(const p of defense.pending) {
+    const line=document.createElement('p');
+    line.textContent=(p.action==='scan-network'?'Сканирование':'Отзыв сеанса')+` · осталось ${Math.max(0,Math.ceil((p.due-now)/1000))} с.`;
+    card.append(line);
+  }
+  function button(label,action,detection=null) {
+    const el=document.createElement('button');
+    el.textContent=label;
+    el.disabled=sending || defense.pending.some(p=>p.action===action && p.detection===detection);
+    el.onclick=async()=>{
+      if(sending) return;
+      sending=true;el.disabled=true;feedback.textContent='';
+      const key=['raid-defense',gateway,action,detection].join('/');
+      const requestId=sessionStorage.getItem(key)||clientUUID();
+      sessionStorage.setItem(key,requestId);
+      const token=localStorage.getItem('hvdToken');
+      try {
+        const res=await fetch('/api/v1/wave1/training',{method:'POST',
+          headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+          body:JSON.stringify({action,gateway,requestId,detection}),signal:AbortSignal.timeout(10000)});
+        if(res.ok || res.status<500) sessionStorage.removeItem(key);
+        if(!res.ok) throw Error((await res.json()).error?.message||'Команда недоступна');
+      } catch(error) {
+        if(token===localStorage.getItem('hvdToken')) feedback.textContent=error.message;
+      } finally {sending=false;await refresh();}
+    };
+    card.append(el);
+  }
+  button('Сканировать свою сеть · 1 действие','scan-network');
+  for(const s of defense.sessions) button('Отозвать сеанс '+s.id.slice(0,8)+' · 2 действия','revoke-session',s.id);
 }
 
 function renderRaid(card,{raid,storage}) {

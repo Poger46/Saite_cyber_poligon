@@ -13,6 +13,20 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='raid-defense') {
+      const page=await context.newPage(),commands=[];
+      await page.goto(origin+'/#nodes');
+      await page.locator(`.map-node-button[data-id="${attempt.gateway}"]`).click();
+      await page.locator('.map-inspector a.segment-link').click();
+      for(const label of [/Сканировать свою сеть/,/Отозвать сеанс/]) {
+        const reply=page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/wave1/training'));
+        await page.getByRole('button',{name:label}).click();
+        const response=await reply;
+        assert.equal(response.status(),200);
+        commands.push(response.request().postDataJSON());
+      }
+      return {commands};
+    }
     if(scenario==='map-raid') {
       const {gateway,storage}=attempt;
       const page=await context.newPage(), commands=[];

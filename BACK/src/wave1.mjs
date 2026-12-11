@@ -9,8 +9,9 @@ export const waveEnabled = process.env.CYBER_WAVE1 === '1';
 const profile = waveEnabled
   ? JSON.parse(readFileSync(new URL('../config/mvp-economy-r5.json', import.meta.url), 'utf8'))
   : null;
-import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery} from './wave1-training.mjs';
+import {trainingState,nextTrainingTime,finishTraining,cancelProtectedTransfers,trainingCommand,trainingView,spendAction,projectedDelivery,scanPower} from './wave1-training.mjs';
 import {depositCorporate,withdraw} from './storage-lots.mjs';
+import {finishDefense,startDefense} from './raid-defense.mjs';
 import {hour,loadMeters,saveMeters,nextInvoice,invoice,stopMeters,startMeter,storageCycle,preview,upkeepForNextDay,storageForecast,supportPrice,equipmentUpgradePreview,storageTerms} from './recovery.mjs';
 import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './auction-publication.mjs';
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
@@ -55,13 +56,19 @@ export async function settle(c,id,options={}) {
   const saleNow=await saleTime(c,now);
   await c.query("UPDATE wave1_sale_proposals SET status='EXPIRED' WHERE status='OPEN' AND expires_ms<=$1",[saleNow]);
   // Replay cross-company transfers in game-time order, even after a scheduler outage.
-  const deliveries=(await c.query(`SELECT corporation_id,state->>'target' AS victim,(state->>'due')::bigint AS deadline,NULL::uuid AS lot,NULL::uuid AS buyer
+  const deliveries=(await c.query(`SELECT corporation_id,state->>'target' AS victim,(state->>'due')::bigint AS deadline,NULL::uuid AS lot,NULL::uuid AS buyer,NULL::uuid AS defense,coalesce((state->>'transferId')::uuid,corporation_id) AS sequence
     FROM wave1_training WHERE state->>'phase'='transferring' AND (state->>'due')::bigint <= $1
-    UNION ALL SELECT corporation_id,NULL,closes_ms,id,leader FROM wave1_auction_lots
-    WHERE status='open' AND leader IS NOT NULL AND closes_ms<=$1 ORDER BY deadline,lot NULLS FIRST,corporation_id`,[now])).rows;
+    UNION ALL SELECT corporation_id,NULL,closes_ms,id,leader,NULL,id FROM wave1_auction_lots
+    WHERE status='open' AND leader IS NOT NULL AND closes_ms<=$1
+    UNION ALL SELECT o.company,d.attacker::text,o.due_ms,NULL,NULL,o.id,o.sequence_id FROM wave1_defense_ops o
+    LEFT JOIN wave1_detected_sessions d ON d.id=o.detection WHERE o.outcome='pending' AND o.due_ms<=$1
+    ORDER BY deadline,lot NULLS FIRST,sequence`,[now])).rows;
   for(const entry of deliveries) {
     const at=Number(entry.deadline);
-    if(entry.lot) {
+    if(entry.defense) {
+      if(entry.victim) await settleCompany(c,entry.victim,at,{deferDelivery:true});
+      await settleCompany(c,entry.corporation_id,at,{deferDelivery:true,defenseDue:entry.defense});
+    } else if(entry.lot) {
       await settleCompany(c,entry.corporation_id,at);
       await settleCompany(c,entry.buyer,at);
       await awardLot(c,entry.lot,at);
@@ -88,7 +95,7 @@ export async function settle(c,id,options={}) {
   return settleCompany(c,id,now,{...options,saleNow});
 }
 
-async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,funding,sale,saleNow,fail,deferDelivery=false}={}) {
+async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,purchase,funding,sale,saleNow,fail,deferDelivery=false,defenseDue}={}) {
   const row = (await c.query(`SELECT w.*,c.credits,n.status AS storage_status,EXISTS(SELECT 1 FROM wave1_auction_lots l WHERE l.corporation_id=w.corporation_id AND l.status='open' AND l.leader IS NOT NULL) AS has_winner FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id LEFT JOIN nodes n ON n.id=w.storage_id
     WHERE w.corporation_id=$1 FOR UPDATE OF w,c`,[id])).rows[0];
   if (!row) return null;
@@ -351,6 +358,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
       [id,row.stored_data,row.external_data,row.mode,row.online,row.debt,bill,storage,row.auto_sell,row.recovery_pending,row.protection_until,row.auction_case,row.auction_state,row.auction_due,row.storage_frozen,row.gpu_id,row.storage_id]);
   }
   await saveMeters(c,id,meters);
+  if(defenseDue) return finishDefense(c,defenseDue,now,row.online && scanPower(meters)>=5);
   if(!row.debt && before!==JSON.stringify(row))
     await c.query("UPDATE wave1_auction_lots SET debt_status='paid' WHERE leader=$1 AND debt_status='overdue'",[id]);
   if(purchase?.kind==='replacement') return buyReplacement(c,row,meters,now,actorId,purchase,fail,ledger);
@@ -363,6 +371,8 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   }
   if(receipt) return receipt;
   if(command) {
+    if(['scan-network','revoke-session'].includes(command.action))
+      return startDefense(c,row,actorId,command,now,meters,raid,fail);
     await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters);
     return {ok:true};
   }

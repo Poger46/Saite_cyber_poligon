@@ -25,6 +25,7 @@ import { incidentHistorySql, incidentWinStatsSql } from "./history-queries.mjs";
 import { createSessionAuthenticator } from './session-auth.mjs';
 import { applyMinigameAction, createMission, gameOutcome, gameProgress, nextMissionStage } from "./minigames.mjs";
 import { gatewayMap, readSegment, nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
+import {defenseView} from './raid-defense.mjs';
 import { antiFarmMultiplier, calculateReward, CLI_COMMANDS, DEFAULT_LIMITS, defaultVfs, difficultyRating, difficultyTier, findCatalogItem, ITEM_CATALOG, normalizeUpgrades, parseCli, safeVfsPath, scheduleAvailable, UPGRADE_TYPES, validateSystemTemplate } from "./platform.mjs";
 
 const publicDir = fileURLToPath(new URL("../../FRONT", import.meta.url));
@@ -612,6 +613,8 @@ async function api(req, res, url) {
       if(!m) return null;
       const wave=await settle(c,m.corporation_id,{actorId:player.id});
       const segment=await readSegment(c,player.id,gateway,await gameTime(c));
+      if(segment && segment.expiresAt===null && wave.training.netrunner)
+        segment.defense=await defenseView(c,m.corporation_id,segment.now);
       if(segment?.expiresAt!=null && wave.training.target) {
         const {phase,version,canAct,message,seconds,protected:protectedTarget,availableStock,allowance}=wave.training;
         const capacity=wave.recovery?.storageUpgrade?.current.capacity??0;
@@ -973,6 +976,7 @@ async function sweepExpiredIncidents() {
       const due=await pool.query(`SELECT corporation_id FROM wave1_companies LEFT JOIN wave1_training USING(corporation_id) CROSS JOIN wave1_clock
         WHERE least((SELECT min(l.debt_due) FROM wave1_auction_lots l WHERE l.leader=wave1_companies.corporation_id AND debt_status='pending'),
           (SELECT min(d.due_ms) FROM wave1_due_sale_debts d WHERE d.buyer=wave1_companies.corporation_id),
+          (SELECT min(o.due_ms) FROM wave1_defense_ops o WHERE o.company=wave1_companies.corporation_id AND o.outcome='pending'),
           (SELECT min(m.cycle_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND m.running_since IS NOT NULL),CASE WHEN NOT storage_frozen OR auction_state='open' THEN auction_due END,next_bill,(SELECT min(m.due_ms) FROM wave1_meter m WHERE m.corporation_id=wave1_companies.corporation_id AND (m.running_since IS NOT NULL OR (auction_state<>'open' AND m.accrued>=3600000))),CASE WHEN online THEN next_storage ELSE next_bill END,CASE WHEN online THEN (SELECT min(s.next_bill) FROM wave1_support s WHERE s.corporation_id=wave1_companies.corporation_id) END,(state->>'due')::bigint,(state->>'accessUntil')::bigint) <= extract(epoch FROM (clock_timestamp()-epoch))*1000
         ORDER BY next_bill LIMIT 100`);
       for (const row of due.rows) await tx(c=>settle(c,row.corporation_id));
