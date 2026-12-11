@@ -99,6 +99,11 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
+    if(suite==='raid-defense-tie') {
+      const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
+      await checkDefenseTie({db,request,company,invite});
+      await db.end();process.exit(0);
+    }
     if(suite==='raid-defense') {
       const {checkRaidDefense}=await import('./wave1-raid-defense.mjs');
       await checkRaidDefense({db,request,company,invite,origin});
