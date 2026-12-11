@@ -125,6 +125,11 @@ try {
       await checkMapRaid({db,request,company,invite,origin,buyMemory:suite==='map-raid-memory'});
       await db.end();process.exit(0);
     }
+    if(suite==='raid-shared-quota') {
+      const {checkSharedQuota}=await import('./wave1-shared-quota.mjs');
+      await checkSharedQuota({db,request,company,invite});
+      await db.end();process.exit(0);
+    }
     if(['raid-transfer-expiry','raid-transfer-sale'].includes(suite)) {
       const {checkRaidTransferBoundary}=await import('./wave1-raid-transfer-boundaries.mjs');
       await checkRaidTransferBoundary({db,request,company,invite,origin,sale:suite==='raid-transfer-sale'});

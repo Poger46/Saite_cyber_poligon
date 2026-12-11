@@ -69,6 +69,7 @@ def main():
     mode.add_argument("--raid-rewards-only", action="store_true", help="Verify per-gateway payouts, map raid and training raid on independent restores")
     mode.add_argument("--raid-memory-only", action="store_true", help="Verify a map raid and approval of the applicant's memory upgrade on one restore")
     mode.add_argument("--raid-transfer-boundaries", action="store_true", help="Verify session expiry and warehouse sale during a transfer on separate restores")
+    mode.add_argument("--raid-shared-quota", action="store_true", help="Verify concurrent transfer reservations against one victim on a restore")
     parser.add_argument("--history-pair", choices=("fifth-error", "fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
                         help="Run just the before/after receipt history scenarios of the gateway suite")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
@@ -179,8 +180,8 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries:
-        if not args.two_tabs:
+    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries or args.raid_shared_quota:
+        if not args.two_tabs and not args.raid_shared_quota:
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
         operation = "transfer-regression" if args.transfer_regression else "gateway-discovery"
         artifacts = {path.relative_to(back).as_posix(): path for path in (back / "scripts").glob("*.mjs")}
@@ -242,6 +243,8 @@ def main():
                     command += " map-raid-memory"
                 if args.raid_transfer_boundaries:
                     command += " raid-transfer-boundaries"
+                if args.raid_shared_quota:
+                    command += (" " if args.two_tabs else " api ") + "raid-shared-quota"
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()
