@@ -273,12 +273,12 @@ async function checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,due,start,
         await c.query('SAVEPOINT before_gateway_top_up');
         await checkSaleOneMinuteBeforeBill({c,command,state,setTime,fleet,oldDebt,meters,billMinute:minute+60});
         await c.query('ROLLBACK TO before_gateway_top_up');
+        const cycle=Number((await c.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0].next_storage);
+        await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,minute+60);
         if(minute<480) {
-          const cycle=Number((await c.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0].next_storage);
-          await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,minute+60);
           await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,minute+60);
-          await c.query('ROLLBACK TO before_gateway_top_up');
         }
+        await c.query('ROLLBACK TO before_gateway_top_up');
         await c.query('RELEASE SAVEPOINT before_gateway_top_up');
       }
     }
