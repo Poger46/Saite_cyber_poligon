@@ -36,7 +36,7 @@ export async function recordGatewayDiscovery(c, corporation, gateway) {
 // Read the access decision and the reachable tree in the same database snapshot.
 export async function readSegment(c,player,gateway,now) {
   const {rows:[segment]}=await c.query(`WITH RECURSIVE permitted AS (
-    SELECT n.id,n.name,n.corporation_id,corp.name AS company,
+    SELECT n.id,n.name,n.corporation_id,corp.name AS company,target.storage_id,
       CASE WHEN n.corporation_id=m.corporation_id THEN NULL
            ELSE (t.state->>'accessUntil')::bigint END AS expires
     FROM corporation_memberships m JOIN nodes n ON n.id=$2
@@ -60,9 +60,9 @@ export async function readSegment(c,player,gateway,now) {
     UNION
     SELECT n.id,n.parent_node_id,n.name,n.server_type FROM nodes n JOIN tree parent ON n.parent_node_id=parent.id
     CROSS JOIN permitted p WHERE NOT n.is_gateway AND n.status='AVAILABLE' AND n.corporation_id IS NOT DISTINCT FROM p.corporation_id
-  ) SELECT p.id,p.name,p.company,p.expires,
+  ) SELECT p.id,p.name,p.company,p.expires,(SELECT id FROM tree WHERE id=p.storage_id) AS storage,
     coalesce((SELECT jsonb_agg(to_jsonb(tree) ORDER BY name,id) FROM tree),'[]'::jsonb) AS nodes FROM permitted p`,
     [player,gateway,now]);
   return segment ? {gateway:segment.id,name:segment.name,company:segment.company,
-    expiresAt:segment.expires===null?null:Number(segment.expires),now,nodes:segment.nodes} : null;
+    storage:segment.storage,expiresAt:segment.expires===null?null:Number(segment.expires),now,nodes:segment.nodes} : null;
 }

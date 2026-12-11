@@ -21,7 +21,7 @@ export async function withdraw(c,id,amount) {
 }
 
 export async function targetInventory(c,attacker,victim,now,pvp) {
-  const {rows:[row]}=await c.query(`SELECT v.stored_data,v.online,v.born_ms,a.born_ms AS attacker_born,v.protection_until AS victim_protection,a.protection_until AS attacker_protection,
+  const {rows:[row]}=await c.query(`SELECT v.storage_id,v.stored_data,v.online,v.born_ms,a.born_ms AS attacker_born,v.protection_until AS victim_protection,a.protection_until AS attacker_protection,
     (SELECT coalesce(sum(amount),0) FROM wave1_training_events WHERE source_id=v.corporation_id AND game_ms>$3) AS taken,
     (SELECT coalesce(sum((state->>'reserved')::int),0) FROM wave1_training WHERE state->>'phase'='transferring' AND state->>'target'=$2::text) AS held
     FROM wave1_companies a,wave1_companies v WHERE a.corporation_id=$1 AND v.corporation_id=$2::uuid`,[attacker,victim,now-pvp.quota_window_seconds*1000]);
@@ -29,5 +29,5 @@ export async function targetInventory(c,attacker,victim,now,pvp) {
   const age=now-Number(row.born_ms), immature=Math.min(age,now-Number(row.attacker_born))<pvp.new_corporation_no_economic_pvp_hours*3600000;
   const protectedNow=immature||Math.max(Number(row.victim_protection),Number(row.attacker_protection))>now;
   const cap=age<pvp.novice_until_hours*3600000?pvp.novice_loss_rolling_24h:pvp.normal_loss_rolling_24h;
-  return {stock:row.online?row.stored_data:0,protected:protectedNow,cap,allowance:protectedNow?0:Math.max(0,cap-Number(row.taken)-Number(row.held))};
+  return {storage:row.storage_id,stock:row.online?row.stored_data:0,protected:protectedNow,cap,allowance:protectedNow?0:Math.max(0,cap-Number(row.taken)-Number(row.held))};
 }

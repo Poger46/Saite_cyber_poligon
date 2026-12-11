@@ -193,16 +193,34 @@ function activeSegmentGateway() {
   return state.nodes.find(n=>n.is_gateway && (session.gateway ? n.id===session.gateway : n.corporation_id===session.corporation))?.id;
 }
 
+function gatewayRaidControls(node, t) {
+  if (!state.wave.online || !t.netrunner) return "";
+  const control=(label,action,attrs="")=>button(label,"wave-training",`data-command="${action}" data-version="${t.version}" ${attrs}`);
+  if (t.target===node.corporation_id) {
+    if (t.phase==="scanning") return "Идёт разведка выбранного шлюза.";
+    if (t.phase==="known" && t.canAct) return control("Открыть мини-игру · 2 действия","play");
+    if (t.phase==="playing") return t.canAct
+      ? `<p>Пакет в ${esc(t.position)}. Доведите его до EXIT. Заблокировано: ${esc(t.blocked?.join(", ")||"—")}</p>`+
+        t.choices.map(node=>control(node,"move",`data-node="${esc(node)}"`)).join("")
+      : "Мини-игру проходит другой участник.";
+    if (activeSegmentGateway()===node.id) return "";
+  }
+  return t.canAct && ["unknown","known","access","decoded"].includes(t.phase)
+    ? control("Взломать шлюз","scan-gateway",`data-gateway="${node.id}"`) : "";
+}
+
 function mapInspector(node, corporation) {
   const own = corporation && node.corporation_id === corporation.id; const manager = mayManageNode(node, corporation); const loot = node.loot || {};
-  const actions = targetState(node, corporation) === "attackable" ? button(node.is_gateway ? "Взломать шлюз" : "Начать атаку", "attack", `data-id="${node.id}"`) : manager && !node.is_gateway && node.status==="AVAILABLE" ? ["firewall","intrusion_detection","encryption","compute","recovery"].map((type)=>button(`${type} ${Number(node.upgrades?.[type]||0)}→${Number(node.upgrades?.[type]||0)+1}`,"upgrade-node",`data-id="${node.id}" data-upgrade-type="${type}"`,"small")).join("")+button("Архивировать","archive-node",`data-id="${node.id}"`,"danger small") : manager&&node.status==="ARCHIVED"?button("Продать сервер","sell-node",`data-id="${node.id}"`,"danger"):"";
+  const playableGateway=state.wave?.training && node.is_gateway && node.owner_type==="PLAYER" && !own;
+  const actions = playableGateway ? gatewayRaidControls(node,state.wave.training) : targetState(node, corporation) === "attackable" ? button(node.is_gateway ? "Взломать шлюз" : "Начать атаку", "attack", `data-id="${node.id}"`) : manager && !node.is_gateway && node.status==="AVAILABLE" ? ["firewall","intrusion_detection","encryption","compute","recovery"].map((type)=>button(`${type} ${Number(node.upgrades?.[type]||0)}→${Number(node.upgrades?.[type]||0)+1}`,"upgrade-node",`data-id="${node.id}" data-upgrade-type="${type}"`,"small")).join("")+button("Архивировать","archive-node",`data-id="${node.id}"`,"danger small") : manager&&node.status==="ARCHIVED"?button("Продать сервер","sell-node",`data-id="${node.id}"`,"danger"):"";
   const segment = state.wave ? (node.is_gateway && (own || activeSegmentGateway()===node.id) ? segmentLink(node.id) : "")
     : node.is_gateway && node.has_hidden_segment ? `<div class="segment-status ${node.segment_unlocked ? "open" : "locked"}"><b>${node.segment_unlocked ? "Сегмент открыт" : "Внутренняя сеть скрыта"}</b><span>${node.segment_unlocked ? "Узлы добавлены на карту вашей корпорации" : "Успешная атака откроет скрытые серверы"}</span></div>` : "";
-  const base = hackPayout(node.difficulty);
+  const base = hackPayout(playableGateway?2:node.difficulty);
   const members = corporation?.members || [];
-  const managed = members.length > 1 && members.some(m => m.role === "OWNER");
+  const managed = members.length > 1 && members.some(m => m.role === "OWNER" || (playableGateway && m.role === "DEPUTY"));
   const mine = members.find(m => m.id === state.player.id);
-  const payout = managed ? splitHackCredits(base,mine?.hack_credit_pct ?? 0) : base;
+  const payout = playableGateway && members.length===1 ? splitHackCredits(base,100) :
+    managed ? splitHackCredits(base,mine?.hack_credit_pct ?? 0) : base;
   return `<aside class="map-inspector"><div class="graph-target-title"><p class="map-node-role">${node.is_gateway ? "Пограничный шлюз" : "Сервер"}</p><h3>${esc(node.name)}</h3></div><div class="graph-target-facts"><span>Сложность<b>${node.difficulty} / 5</b></span>${node.corporation_id !== corporation?.id || node.owner_type === "SYSTEM" ? `<span>Первая победа<b>${payout.personalCredits} лично · ${payout.credits} в казну</b></span>` : ""}</div><div class="graph-target-details"><p>${node.owner_type === "SYSTEM" ? esc(node.corporation_name || "Системная цель") : esc(node.corporation_name || "Корпорация")}</p><dl><dt>Тип</dt><dd>${esc(node.server_type)}</dd><dt>Сложность</dt><dd>${node.difficulty} / 5 · ${node.difficulty_rating||node.difficulty*20}/100</dd><dt>Статус</dt><dd>${node.discovered ? "Обнаружен" : "Видим"}</dd></dl>${loot.description ? `<p class="map-loot">${esc(loot.description)}</p>` : ""}${segment}</div><div class="actions">${actions}</div>${mapGuide()}<button class="ghost graph-close" data-map-control="close" aria-label="Закрыть сведения о сервере">Закрыть</button></aside>`;
 }
 

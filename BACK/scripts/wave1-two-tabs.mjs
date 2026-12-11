@@ -13,6 +13,34 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='map-raid') {
+      const {gateway,storage}=attempt;
+      const page=await context.newPage(), commands=[];
+      page.on('request',req=>{
+        if(req.method()!=='POST' || !req.url().endsWith('/wave1/training')) return;
+        const body=req.postDataJSON();
+        if(body.node==='EXIT' || ['decode','transfer'].includes(body.action)) commands.push(body);
+      });
+      await page.goto(origin+'/#nodes');
+      await page.locator('#nodes [data-command="discover"]').click();
+      await page.locator(`.map-node-button[data-id="${gateway}"]`).click();
+      const card=page.locator('.map-inspector');
+      await card.locator('[data-command="scan-gateway"]').click();
+      await card.locator('[data-command="play"]').click();
+      for(const node of ['A1','D1','G1','EXIT']) await card.locator(`[data-node="${node}"]`).click();
+      await card.getByRole('link',{name:'Открыть внутреннюю сеть'}).click();
+      const warehouse=page.locator(`[data-node-id="${storage}"]`);
+      await warehouse.getByRole('button',{name:/Расшифровать/}).click();
+      await warehouse.getByRole('combobox').selectOption('10');
+      await warehouse.getByRole('button',{name:/Вывезти/}).click();
+      await warehouse.getByText(/Доставлено 10 из 10/).waitFor();
+      await page.reload();
+      await warehouse.getByText(/Доставлено 10 из 10/).waitFor();
+      await page.locator('#returnMap').click();
+      await page.locator(`.map-node-button[data-id="${gateway}"]`).waitFor();
+      assert.equal(await page.locator('.map-node-button:not(.gateway)').count(),0);
+      return {commands};
+    }
     if(scenario==='internal-segment') {
       const {gateway,gpu,storage}=attempt;
       const a=await context.newPage();

@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {memoryApprovals,memoryDataCost} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
 import {uuid} from './uuid.mjs';
-import {nextUnknownGateway,recordGatewayDiscovery} from './topology.mjs';
+import {nextUnknownGateway,recordGatewayDiscovery,readSegment} from './topology.mjs';
 import {createGameMode,applyMinigameAction,gameOutcome} from './minigames.mjs';
 import {hackPayout,splitHackCredits} from '../../FRONT/hack-payout.mjs';
 import {antiFarmMultiplier} from './platform.mjs';
@@ -50,6 +50,7 @@ async function event(c,id,player,kind,now,total,personal,remaining=0) {
 }
 function reset(s,phase,message) {
   delete s.pendingGateway;
+  delete s.storage;
   Object.assign(s,{phase,due:null,accessUntil:null,reserved:0,member:null,owner:null,game:null,message});
 }
 export function nextTrainingTime(s) {
@@ -63,7 +64,7 @@ export async function projectedDelivery(c,row,s) {
   let stock;
   if(s.target) {
     const victim=await targetInventory(c,row.corporation_id,s.target,at,profile.pvp);
-    stock=victim&&!victim.protected?victim.stock:0;
+    stock=victimStock(s,victim);
   } else {
     const {rows:[target]}=await c.query('SELECT least(30,stock+5*greatest(0,$1::bigint-replenished_hour))::int AS units FROM wave1_training_target WHERE singleton',[Math.floor(at/hour)]);
     stock=target.units;
@@ -82,6 +83,9 @@ export async function cancelProtectedTransfers(c,id,own) {
     reset(own,'known','Перенос отменён защитой компании. Резерв освобождён.');
     await save(c,id,own);
   }
+}
+function victimStock(s,victim) {
+  return victim && !victim.protected && (!s.storage || s.storage===victim.storage) ? victim.stock : 0;
 }
 // The caller holds the company lock and merges this event with the hourly bills and production.
 function scanPower(meters) {
@@ -113,7 +117,7 @@ export async function finishTraining(c,row,s,time,meters) {
     Object.assign(s,{phase:'decoded',due:null,message:'Хранилище расшифровано.'});
   } else if (s.phase==='transferring') {
     const victim=s.target?await targetInventory(c,id,s.target,time,profile.pvp):null;
-    const available=s.target?(victim&&!victim.protected?victim.stock:0):await targetStock(c,time);
+    const available=s.target?victimStock(s,victim):await targetStock(c,time);
     const n=Math.min(s.reserved,available);
     let debits=null;
     if(s.target) {
@@ -209,6 +213,14 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     fail(409,'STALE_TRAINING','Состояние рейда изменилось. Обновите экран.');
   }
   if(s.member && s.member!==member.id && !['access','decoded'].includes(s.phase)) fail(409,'TRAINING_BUSY','Рейд выполняет другой участник');
+  if(['decode','transfer'].includes(cmd.action) && (cmd.gateway || cmd.storage || s.storage)) {
+    const gateway=uuid(cmd.gateway??s.gateway,'gateway');
+    const storage=uuid(cmd.storage??s.storage,'storage');
+    const segment=await readSegment(c,player,gateway,now);
+    if(!s.target || segment?.expiresAt==null || segment.storage!==storage || (s.storage && s.storage!==storage))
+      fail(409,'RAID_STORAGE_CHANGED','Хранилище недоступно в текущем сеансе');
+    s.storage=storage;
+  }
   let cost=0, external=0;
   if(['discover','scan'].includes(cmd.action) && ['unknown','known','decoded','access'].includes(s.phase)) {
     let target=null;

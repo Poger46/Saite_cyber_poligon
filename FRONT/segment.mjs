@@ -4,10 +4,13 @@ const title=document.querySelector('#segmentTitle');
 const status=document.querySelector('#segmentStatus');
 const types={INFRASTRUCTURE:'Инфраструктура',INFORMATION:'Хранилище'};
 let revision=0, refreshTimer, expiryTimer;
+let sending=false, requested=10;
+const feedback=document.querySelector('#raidFeedback');
 
 function clear(message) {
   title.textContent='Внутренняя сеть';
   tree.replaceChildren();
+  feedback.textContent='';
   status.textContent=message;
 }
 
@@ -26,6 +29,7 @@ function render(segment) {
     label.textContent=node.name;
     kind.textContent=node.id===segment.gateway?'Входной шлюз':types[node.server_type]||node.server_type;
     card.append(label,kind);item.append(card);
+    if(node.id===segment.storage && segment.raid) renderRaid(card,segment);
     branches.set(node.id,item);
   }
   list.append(branches.get(segment.gateway));
@@ -36,6 +40,50 @@ function render(segment) {
     children.append(branches.get(node.id));
   }
   tree.replaceChildren(list);
+}
+
+function renderRaid(card,{raid,storage}) {
+  const message=document.createElement('p');
+  message.textContent=raid.message+(raid.seconds===null?'':` Осталось ${raid.seconds} с.`);
+  card.append(message);
+  if(!raid.canAct || !['access','decoded'].includes(raid.phase)) return;
+  const decode=raid.phase==='access';
+  if(!decode && !raid.limit) {
+    const reason=document.createElement('small');
+    reason.textContent=raid.protectedTarget?'Действует защита компании.':'Для вывоза нужны данные, свободное место и квота.';
+    card.append(reason);
+    return;
+  }
+  const action=document.createElement('button');
+  let amount;
+  if(!decode) {
+    amount=document.createElement('select');
+    amount.setAttribute('aria-label','Количество данных для вывоза');
+    for(let n=1;n<=raid.limit;n++) amount.add(new Option(String(n),String(n)));
+    amount.value=String(Math.min(requested,raid.limit));
+    amount.onchange=()=>{requested=Number(amount.value);};
+    card.append(amount);
+  }
+  action.textContent=decode?'Расшифровать хранилище · 1 действие':'Вывезти данные · 1 действие';
+  action.disabled=sending;
+  action.onclick=async()=>{
+    if(sending) return;
+    sending=true;
+    action.disabled=true;
+    const token=localStorage.getItem('hvdToken');
+    const payload={action:decode?'decode':'transfer',gateway,storage,version:raid.version};
+    if(amount) payload.amount=Number(amount.value);
+    feedback.textContent='';
+    try {
+      const response=await fetch('/api/v1/wave1/training',{method:'POST',
+        headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+      if(!response.ok) throw Error((await response.json()).error?.message||'Действие недоступно');
+    } catch(error) {
+      if(token===localStorage.getItem('hvdToken')) feedback.textContent=error.message;
+    } finally {sending=false;await refresh();}
+  };
+  card.append(action);
 }
 
 function suspend() {

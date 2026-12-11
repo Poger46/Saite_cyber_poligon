@@ -610,8 +610,15 @@ async function api(req, res, url) {
     const segment=await tx(async c=>{
       const m=await membership(c,player.id);
       if(!m) return null;
-      await settle(c,m.corporation_id);
-      return readSegment(c,player.id,gateway,await gameTime(c));
+      const wave=await settle(c,m.corporation_id,{actorId:player.id});
+      const segment=await readSegment(c,player.id,gateway,await gameTime(c));
+      if(segment?.expiresAt!=null && wave.training.target) {
+        const {phase,version,canAct,message,seconds,protected:protectedTarget,availableStock,allowance}=wave.training;
+        const capacity=wave.recovery?.storageUpgrade?.current.capacity??0;
+        segment.raid={phase,version,canAct,message,seconds,protectedTarget,
+          limit:Math.max(0,Math.min(10,availableStock,allowance,capacity-wave.occupied-wave.reserved))};
+      }
+      return segment;
     });
     if(!segment) fail(404,'SEGMENT_UNAVAILABLE','Доступ к внутренней сети закрыт');
     return json(res,200,segment);
