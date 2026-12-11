@@ -28,12 +28,14 @@ export async function checkDefenseTie(ctx) {
     return realQuery.call(this,sql,...args);
   };
   try {
+    const setTime=time=>{assert.ok(time>=now);now=time;};
+    const {checkHistoryPagination}=await import('./wave1-history-pagination.mjs');
+    if(ctx.reopenHistory) return await checkHistoryPagination(ctx,setTime,true);
     for(const first of ['revoke','delivery']) {
       now=(Math.floor(now/900000)+1)*900000;
-      await runCase(ctx,first,time=>{assert.ok(time>=now);now=time;});
+      await runCase(ctx,first,setTime);
     }
-    const {checkHistoryPagination}=await import('./wave1-history-pagination.mjs');
-    await checkHistoryPagination(ctx,time=>{assert.ok(time>=now);now=time;});
+    await checkHistoryPagination(ctx,setTime,false);
   } finally {pg.Client.prototype.query=realQuery;}
 }
 

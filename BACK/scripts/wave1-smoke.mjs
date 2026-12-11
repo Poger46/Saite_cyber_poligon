@@ -99,9 +99,9 @@ try {
   }
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
-    if(suite==='raid-defense-tie') {
+    if(['raid-defense-tie','raid-history-reopen'].includes(suite)) {
       const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
-      await checkDefenseTie({db,request,company,invite,origin});
+      await checkDefenseTie({db,request,company,invite,origin,reopenHistory:suite==='raid-history-reopen'});
       await db.end();process.exit(0);
     }
     if(suite==='raid-defense') {

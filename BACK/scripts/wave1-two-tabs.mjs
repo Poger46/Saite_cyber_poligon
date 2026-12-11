@@ -18,6 +18,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await Promise.all([historyTab.goto(origin+'/#trainingRaid'),transferTab.goto(origin+'/#trainingRaid')]);
       const dialog=historyTab.getByRole('dialog',{name:'История квитанций'});
       const rows=dialog.locator('details > summary');
+      const shownVersions=async()=>(await rows.allTextContents()).map(label=>Number(label.match(/№(\d+)/u)[1]));
       const historyRequest=req=>new URL(req.url()).pathname==='/api/v1/wave1/transfer-receipts';
       const [initial]=await Promise.all([
         historyTab.waitForResponse(historyRequest),
@@ -67,6 +68,9 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       assert.equal(await failed.response(),null);
       assert.deepEqual(await rows.allTextContents(),firstLabels);
       assert.deepEqual(await reservation(),pending);
+      if(attempt.reopen) {
+        await historyTab.locator('[data-transfer-receipt]').filter({hasText:'№'+accepted.version}).waitFor({state:'attached'});
+      }
       const retryRequests=[];
       historyTab.on('request',req=>{
         if(historyRequest(req)) retryRequests.push([req.method(),req.url()]);
@@ -82,6 +86,23 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await more.click({force:true});
       assert.deepEqual(await rows.allTextContents(),firstLabels);
       assert.deepEqual(await reservation(),pending);
+      assert.deepEqual(retryRequests,[['GET',failed.url()]]);
+      let oldButton,reopened;
+      if(attempt.reopen) {
+        oldButton=await more.elementHandle();
+        await dialog.getByRole('button',{name:'Закрыть'}).click();
+        await historyTab.locator('#transferHistory').waitFor({state:'detached'});
+        const [fresh]=await Promise.all([
+          historyTab.waitForResponse(historyRequest),
+          historyTab.getByRole('button',{name:'История квитанций'}).click()
+        ]);
+        assert.equal(fresh.status(),200);
+        assert.equal(new URL(fresh.url()).searchParams.get('before'),String(accepted.version));
+        reopened=await fresh.json();
+        await rows.nth(19).waitFor();
+        assert.deepEqual(await shownVersions(),[attempt.current,...first.receipts.slice(0,19).map(r=>r.version)]);
+        assert.deepEqual(await reservation(),pending);
+      }
       const [response]=await Promise.all([
         historyTab.waitForResponse(historyRequest),
         route.fulfill({response:upstream})
@@ -91,12 +112,27 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       assert.equal(response.url(),failed.url());
       const second=await response.json();
       assert.deepEqual(second,lostPage);
-      await rows.nth(20).waitFor();
+      if(attempt.reopen) {
+        // The detached button is re-enabled in the old request's finally block.
+        await historyTab.waitForFunction(button=>!button.isConnected && !button.disabled,oldButton);
+        await oldButton.dispose();
+        assert.deepEqual(await shownVersions(),reopened.receipts.map(r=>r.version));
+        assert.equal(await more.isEnabled(),true);
+        assert.deepEqual(await reservation(),pending);
+        const [last]=await Promise.all([historyTab.waitForResponse(historyRequest),more.click()]);
+        assert.equal(last.status(),200);
+        assert.equal(new URL(last.url()).searchParams.get('before'),String(reopened.nextBefore));
+        const tail=await last.json();
+        assert.equal(tail.nextBefore,null);
+        assert.equal(tail.receipts.length,2);
+      }
+      const total=attempt.reopen?22:21;
+      await rows.nth(total-1).waitFor();
       await more.waitFor({state:'hidden'});
-      const shown=(await rows.allTextContents()).map(label=>Number(label.match(/№(\d+)/u)[1]));
-      assert.equal(new Set(shown).size,21);
+      const shown=await shownVersions();
+      assert.equal(new Set(shown).size,total);
       assert.deepEqual(await reservation(),pending);
-      assert.deepEqual(retryRequests,[['GET',failed.url()]]);
+      assert.equal(retryRequests.length,attempt.reopen?3:1);
       return {first,second,shown,accepted};
     }
     if(scenario==='transfer-history') {

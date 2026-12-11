@@ -3,7 +3,7 @@ import {browserRun} from './copy-browser.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
 
 // Called only by the disposable-copy suite with a frozen game clock.
-export async function checkHistoryPagination({db,request,company,invite,origin},setTime) {
+export async function checkHistoryPagination({db,request,company,invite,origin},setTime,reopen) {
   const {view,one,cmd,due}=waveActions(db,request);
   const alpha=await company('Альфа · страницы истории'),gamma=await company('Гамма · страницы истории');
   const token=await invite(alpha,'history_pages_alpha','OWNER',true);
@@ -33,12 +33,12 @@ export async function checkHistoryPagination({db,request,company,invite,origin},
   assert.equal(before.reserved,0);
   assert.equal(before.training.latestTransfer.receipt.version,current);
 
-  const {first,second,shown,accepted}=await browserRun({origin,token,scenario:'transfer-history-pages',attempt:{current}});
+  const {first,second,shown,accepted}=await browserRun({origin,token,scenario:'transfer-history-pages',attempt:{current,reopen}});
   assert.deepEqual(first.receipts.map(r=>r.version),expected.slice(0,20));
   assert.equal(first.nextBefore,expected[19]);
   assert.deepEqual(second.receipts.map(r=>r.version),expected.slice(20));
   assert.equal(second.nextBefore,null);
-  assert.deepEqual(shown,expected);
+  assert.deepEqual(shown,reopen?[current,...expected]:expected);
   const versions=await readVersions();
   assert.deepEqual(versions,[accepted.version,current,...expected]);
   const after=await view(token);
@@ -52,6 +52,10 @@ export async function checkHistoryPagination({db,request,company,invite,origin},
   assert.equal(settled.reserved,0);
   assert.equal(settled.storedData,before.storedData+10);
   assert.deepEqual(settled.training.latestTransfer.receipt,{...accepted,status:'delivered',delivered:10,reserved:0});
+  if(reopen) {
+    console.log('PASS reopened history: late retry left first 20 rows intact, own continuation added 2, all 22 match database, reserve=10 until delivery');
+    return;
+  }
   console.log(`PASS transfer history pagination: pages=20+1, 21 unique in database order, current=${current}, new=${accepted.version}, reserve=0->10->10->0, delivered=10`);
   console.log('PASS lost history response: upstream HTTP 200, tab received no response, 20 rows after reset, same cursor and receipt on retry, pending reserve=10 throughout');
   console.log('PASS double retry during held response: two presses, one retry GET, 20 rows while waiting, all 21 match database after response, reserve=10');
