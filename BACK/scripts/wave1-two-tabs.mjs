@@ -295,6 +295,32 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       }
       return {commands};
     }
+    if(scenario==='raid-memory-request' || scenario==='raid-memory-approve') {
+      const page=await context.newPage();
+      await page.goto(origin);
+      const applying=scenario==='raid-memory-request';
+      await page.locator(applying?'[data-tab="profile"]':'[data-tab="corporation"]').click();
+      const action=applying?'request-memory':'approve-memory';
+      const button=applying?page.locator('#trainingMemory [data-action="data-request"]'):
+        page.locator(`#memoryQueue [data-command="approve-memory"][data-id="${attempt.requestId}"]`);
+      const [response]=await Promise.all([
+        page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith('/wave1/training') && r.request().postDataJSON().action===action),
+        button.click()
+      ]);
+      assert.equal(response.status(),200);
+      if(applying) {
+        await page.locator('#trainingMemory').getByText('Заявка на согласовании').waitFor();
+      } else {
+        await page.locator('#memoryReceipts').getByText(/Согласовал\(а\): map_raid_director/).waitFor();
+        const applicant=await browser.newContext();
+        await applicant.addInitScript(value=>localStorage.setItem('hvdToken',value),change.token);
+        const profile=await applicant.newPage();
+        await profile.goto(origin);
+        await profile.locator('[data-tab="profile"]').click();
+        await profile.locator('#trainingMemory').getByText(/Установлена · предел 22 действия/).waitFor();
+      }
+      return response.request().postDataJSON();
+    }
     if(scenario==='map-raid') {
       const {gateway,storage}=attempt;
       const page=await context.newPage(), commands=[];

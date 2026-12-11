@@ -67,6 +67,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
     mode.add_argument("--raid-rewards-only", action="store_true", help="Verify per-gateway payouts, map raid and training raid on independent restores")
+    mode.add_argument("--raid-memory-only", action="store_true", help="Verify a map raid and approval of the applicant's memory upgrade on one restore")
     parser.add_argument("--history-pair", choices=("fifth-error", "fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
                         help="Run just the before/after receipt history scenarios of the gateway suite")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
@@ -177,7 +178,7 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only:
+    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only:
         if not args.two_tabs:
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
         operation = "transfer-regression" if args.transfer_regression else "gateway-discovery"
@@ -236,6 +237,8 @@ def main():
                     command += " " + args.history_pair
                 if args.raid_rewards_only:
                     command += " raid-rewards"
+                if args.raid_memory_only:
+                    command += " map-raid-memory"
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
                 stdin.write(password + "\n")
                 stdin.flush()

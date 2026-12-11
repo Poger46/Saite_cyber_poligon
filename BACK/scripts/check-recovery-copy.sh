@@ -130,9 +130,10 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       fi
     done
     if [[ "${4:-}" == raid-rewards ]]; then suites=(raid-rewards map-raid raid); fi
+    if [[ "${4:-}" == map-raid-memory ]]; then suites=(map-raid-memory); fi
     (( ${#suites[@]} > 0 ))
     if [[ -z "${4:-}" ]]; then
-      suites+=(raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense raid-rewards map-raid segment gateway-discovery raid transfers)
+      suites+=(raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense raid-rewards map-raid map-raid-memory segment gateway-discovery raid transfers)
     fi
   fi
   for suite in "${suites[@]}"; do
@@ -149,6 +150,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       gateway-discovery) marker='PASS gateway discovery';;
       segment) marker='PASS internal segment';;
       map-raid) marker='PASS map raid';;
+      map-raid-memory) marker='PASS raid memory';;
       raid-rewards) marker='PASS raid rewards';;
       raid-defense) marker='PASS late revocation';;
       raid-defense-tie) marker='PASS raid defense tie: first=delivery';;

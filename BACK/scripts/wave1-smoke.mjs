@@ -120,9 +120,9 @@ try {
       await checkRaidDefense({db,request,company,invite,origin});
       await db.end();process.exit(0);
     }
-    if(suite==='map-raid') {
+    if(suite==='map-raid' || suite==='map-raid-memory') {
       const {checkMapRaid}=await import('./wave1-map-raid.mjs');
-      await checkMapRaid({db,request,company,invite,origin});
+      await checkMapRaid({db,request,company,invite,origin,buyMemory:suite==='map-raid-memory'});
       await db.end();process.exit(0);
     }
     if(suite==='raid-rewards') {

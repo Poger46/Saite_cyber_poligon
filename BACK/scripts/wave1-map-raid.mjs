@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {browserRun} from './copy-browser.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
+import {gameTime} from '../src/wave1.mjs';
 
-export async function checkMapRaid({db,request,company,invite,origin}) {
+export async function checkMapRaid({db,request,company,invite,origin,buyMemory=false}) {
   const {me,one,jump}=waveActions(db,request);
+  if(buyMemory) await jump((Math.floor(await gameTime(db)/900000)+1)*900000);
   const alpha=await company('Альфа · Рейд'), gamma=await company('Гамма · Рейд');
   const owner=await invite(alpha,'map_raid_director','OWNER');
   const token=await invite(alpha,'map_raid_alpha','MEMBER',true);
@@ -14,6 +16,15 @@ export async function checkMapRaid({db,request,company,invite,origin}) {
   await db.query('UPDATE wave1_companies SET born_ms=born_ms-49*3600000::bigint WHERE corporation_id IN ($1,$2)',[alpha.id,gamma.id]);
   await db.query("UPDATE nodes SET difficulty=2,created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
   const player=(await me(token)).player.id;
+  if(buyMemory) {
+    // Start with an empty warehouse so FIFO can only spend the lot brought back from Gamma.
+    const empty=await one(`WITH opening AS (
+      UPDATE wave1_training_events SET corporate_remaining=0
+      WHERE corporation_id=$1 AND kind='OPENING' AND corporate_remaining=amount RETURNING amount
+    ) UPDATE wave1_companies SET stored_data=stored_data-(SELECT sum(amount) FROM opening)
+      WHERE corporation_id=$1 RETURNING stored_data`,[alpha.id]);
+    assert.equal(empty.stored_data,0);
+  }
   const member=(await me(owner)).corporation.members.find(m=>m.id===player);
   await request('/corporations/members/'+player+'/payroll',{version:member.payroll_version,hack_credit_pct:25},owner,200,'PATCH');
   const start=await me(token), victim=await me(defender);
@@ -51,4 +62,39 @@ export async function checkMapRaid({db,request,company,invite,origin}) {
   for(const body of commands) await Promise.all([request('/wave1/training',body,token),request('/wave1/training',body,token)]);
   assert.deepEqual(await snapshot(),before);
   console.log(`PASS map raid: Alpha ${start.wave.storedData}->${before.alpha}, Gamma ${victim.wave.storedData}->${before.gamma}; browser discovery, route, segment, decode and delivery; one WIN 600 (150+450), one transfer 10, reserve 0 after concurrent replays`);
+  if(!buyMemory) return;
+
+  const resources=async()=>{
+    const {wave,player:actor}=await me(token);
+    const lot=await one(`SELECT count(*)::int AS lots,sum(corporate_remaining)::int AS remaining
+      FROM wave1_training_events WHERE corporation_id=$1 AND kind='TRANSFER' AND source_id=$2`,[alpha.id,gamma.id]);
+    const {count}=await one("SELECT count(*)::int FROM wave1_training_events WHERE corporation_id=$1 AND player_id=$2 AND kind='MEMORY'",[alpha.id,player]);
+    return {stock:wave.storedData,reserved:wave.reserved,credits:Number(actor.personalCredits),actions:wave.training.actions,
+      cap:wave.training.cap,memory:wave.training.memory,treasury:wave.credits,gamma:(await me(defender)).wave.storedData,lot,installs:count};
+  };
+  const delivered=await resources();
+  assert.equal(delivered.stock,10);
+  assert.deepEqual(delivered.lot,{lots:1,remaining:10});
+  assert.equal(delivered.memory,false);
+  assert.equal(delivered.cap,20);
+  assert.equal(delivered.installs,0);
+  const command=await browserRun({origin,token,scenario:'raid-memory-request'});
+  const send=(body,as)=>request('/wave1/training',body,as);
+  assert.equal(command.action,'request-memory');
+  await send(command,token);
+  const director=await me(owner);
+  assert.deepEqual(director.wave.training.pendingMemory.map(r=>r.id),[command.requestId]);
+  assert.deepEqual(await resources(),delivered);
+  const approve=await browserRun({origin,token:owner,scenario:'raid-memory-approve',attempt:{requestId:command.requestId},change:{token}});
+  assert.deepEqual(approve,{action:'approve-memory',requestId:command.requestId});
+  const installed={...delivered,stock:0,credits:delivered.credits-300,actions:delivered.actions-1,
+    lot:{lots:1,remaining:0},cap:22,memory:true,installs:1};
+  assert.deepEqual(await resources(),installed);
+  await Promise.all([send(approve,owner),send(approve,owner)]);
+  await send(commands[2],token);
+  assert.deepEqual(await resources(),installed);
+  const approvals=(await me(owner)).wave.training.recentApprovals;
+  assert.equal(approvals.length,1);
+  assert.deepEqual([approvals[0].id,approvals[0].applicantId,approvals[0].approvedById],[command.requestId,player,director.player.id]);
+  console.log('PASS raid memory: Alpha 0 -> 10 -> 10 pending -> 0 approved, exactly one Gamma lot consumed, credits -300, actions -1, cap 20 -> 22; director recorded once, approval and transfer replays preserved balances and installation');
 }
