@@ -66,7 +66,7 @@ def main():
     parser.add_argument("--user", required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
-    parser.add_argument("--history-pair", choices=("fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
+    parser.add_argument("--history-pair", choices=("fifth-error", "fourth-retry", "fourth-error", "third-retry", "third-error", "final-retry", "second-error", "retry", "error"),
                         help="Run just the before/after receipt history scenarios of the gateway suite")
     mode.add_argument("--sale-proposals-only", action="store_true", help="Verify proposal migration, creation, concurrency, withdrawal and expiry on a restore")
     mode.add_argument("--transfer-regression", choices=("installed", "candidate"),
