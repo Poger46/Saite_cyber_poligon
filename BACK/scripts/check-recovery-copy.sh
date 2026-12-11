@@ -91,6 +91,9 @@ if [[ "$mode" == sale-proposals ]]; then
       grep -q "^PASS AT-63 first bills: originalDebt=$debt, shortBy=$shortage," "$log"
     done
   done
+  for debt in 9 8; do
+    grep -q "^PASS AT-63 recovery after 300: debt=$debt," "$log"
+  done
   echo "Evidence: $state"
   exit 0
 fi
