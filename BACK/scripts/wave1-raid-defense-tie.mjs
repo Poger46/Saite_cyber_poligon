@@ -51,6 +51,8 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
   const quota=(await view(a)).training.allowance;
   const shipment=await cmd(a,'transfer',{amount:10}),transferDue=await due(alpha);
   const send=(body,token)=>request('/wave1/training',body,token);
+  const accepted={ok:true,version:shipment.version,status:'pending',requested:10,delivered:0,reserved:10};
+  assert.deepEqual(await send(shipment,a),accepted);
   const scan=await send({action:'scan-network',gateway,requestId:randomUUID()},g);
   await setTime(scan.due);
   const segment='/wave1/gateways/'+gateway+'/segment';
@@ -71,6 +73,7 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
     (t.state->>'due')::bigint=o.due_ms AS tied,(t.state->>'transferId')::uuid<o.sequence_id AS delivers_first
     FROM wave1_training t JOIN wave1_defense_ops o ON o.id=$2 WHERE t.corporation_id=$1`,[alpha.id,revoke.requestId]);
   const delivered=first==='delivery';
+  const transferReceipt={...accepted,status:delivered?'delivered':'revoked',delivered:delivered?10:0,reserved:0};
   assert.equal(order.tied,true);assert.equal(order.delivers_first,delivered);
   const snapshot=async()=>{
     const [attacker,defender]=await Promise.all([me(a),me(g)]);
@@ -93,7 +96,7 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
     const target={alpha:alpha.id,gamma:gamma.id,operation:receipt.id,deadline,checkpoint:'after-commit',
       commandCompany:isRevoke?gamma.id:alpha.id,command:isRevoke?revoke:shipment};
     await loseCommittedReply({db,origin,crashAfter,target,token:isRevoke?g:a,delivered,
-      expectedReceipt:isRevoke?receipt:{ok:true}});
+      expectedReceipt:isRevoke?receipt:transferReceipt});
   } else if(restart) {
     await recoverAfterDowntime({db,restart,crashBetween,setTime,deadline,alpha,gamma,receipt,order});
   } else await setTime(deadline);
@@ -106,7 +109,15 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
     if(restart && round===1) await restart();
     if(!restart) await setTime(deadline+round);
     const replies=await Promise.all([send(revoke,g),send(shipment,a),send(revoke,g),send(shipment,a)]);
-    assert.deepEqual(replies,[receipt,{ok:true},receipt,{ok:true}]);
+    assert.deepEqual(replies,[receipt,transferReceipt,receipt,transferReceipt]);
+    assert.deepEqual(await snapshot(),final);
+  }
+  assert.deepEqual((await view(a)).training.latestTransfer,{command:shipment,receipt:transferReceipt});
+  assert.equal((await view(g)).training.latestTransfer,null);
+  if(crashAfter && lost==='transfer') {
+    const {browserRun}=await import('./copy-browser.mjs');
+    const result=await browserRun({origin,token:a,scenario:'transfer-receipt',attempt:{gateway,delivered}});
+    assert.deepEqual(result,{command:shipment,receipt:transferReceipt});
     assert.deepEqual(await snapshot(),final);
   }
   const {revokes}=await one("SELECT count(*)::int AS revokes FROM wave1_defense_ops WHERE company=$1 AND action='revoke-session'",[gamma.id]);

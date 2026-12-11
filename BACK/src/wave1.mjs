@@ -373,8 +373,7 @@ async function settleCompany(c,id,now,{newMode,actorId,command,recovery,offer,pu
   if(command) {
     if(['scan-network','revoke-session'].includes(command.action))
       return startDefense(c,row,actorId,command,now,meters,raid,fail);
-    await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters);
-    return {ok:true};
+    return (await trainingCommand(c,row,raid,actorId,command,now,fail,row.stored_data,capacity,meters)) ?? {ok:true};
   }
   const training=actorId ? await trainingView(c,row,actorId,now,raid) : null;
   const recoveryView=actorId?preview(row,meters,now,raid.reserved):null;

@@ -48,6 +48,9 @@ live_url="$DATABASE_URL"
 export DATABASE_URL="${DATABASE_URL%/*}/$qa" WAVE1_TEST_PG_URL="${DATABASE_URL%/*}/$qa"
 printf '%s\n' "QA=$qa source=$base"
 apply_sale_schema(){
+  if [[ -f sql/023_transfer_receipts.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/023_transfer_receipts.sql
+  fi
   if [[ -f sql/022_raid_defense.sql ]]; then
     runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/022_raid_defense.sql
   fi
@@ -164,6 +167,9 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
 fi
 publish_verified(){
   if [[ -f sql/019_voluntary_sale.sql ]]; then
+    if [[ -f sql/023_transfer_receipts.sql ]]; then
+      runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT transfer_result FROM wave1_training_receipts LIMIT 0' >/dev/null
+    fi
     # This historical publisher switches code only. Check the required production schema first.
     if [[ -f sql/022_raid_defense.sql ]]; then
       runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT outcome FROM wave1_defense_ops LIMIT 0; SELECT session_key FROM wave1_detected_sessions LIMIT 0;' >/dev/null

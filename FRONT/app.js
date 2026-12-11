@@ -7,7 +7,7 @@ import { graphMarkup, targetState } from "./graph-map.mjs";
 let token = localStorage.getItem("hvdToken") || "";
 let state = null;
 let events = null;
-let activeTab = location.hash==="#nodes" ? "game" : sessionStorage.getItem("hvdTab") || "game";
+let activeTab = ["#nodes","#trainingRaid"].includes(location.hash) ? "game" : sessionStorage.getItem("hvdTab") || "game";
 let mapQuery = "";
 let mapKind = "all";
 let mapSelected = null;
@@ -499,6 +499,15 @@ function render() {
 
 let trainingRequest=10;
 function transferLabel(amount) { return `Перенести до ${amount} ед. · 1 действие`; }
+function transferReceiptText(r) {
+  switch(r.status) {
+    case "pending": return `Перенос ожидает доставки. Зарезервировано мест: ${r.reserved}.`;
+    case "delivered": return `Доставлено ${r.delivered} из ${r.requested}. Резерв снят.`;
+    case "revoked": return `Защитник отозвал сеанс до доставки. Доставлено 0 из ${r.requested}. Резерв снят.`;
+    case "cancelled": return `Перенос отменён. Доставлено 0 из ${r.requested}. Резерв снят.`;
+    default: return "Перенос принят до обновления. Точный итог не записан.";
+  }
+}
 function renderTraining() {
   const wave = state.wave, t = wave?.training;
   const own=state.memoryApproval;
@@ -537,6 +546,11 @@ function renderTraining() {
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
   const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
   $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${t.phase === "unknown" || t.phase === "scanning" ? "" : " · шлюз L2"}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);
+  if(t.latestTransfer) {
+    const {receipt}=t.latestTransfer;
+    $("#trainingRaid").insertAdjacentHTML("beforeend",`<p data-transfer-receipt role="status"><b>Квитанция переноса №${receipt.version}</b> · ${esc(transferReceiptText(receipt))}</p>`+
+      button("Проверить результат переноса","wave-transfer-receipt",`data-version="${receipt.version}"`));
+  }
   const req=t.memoryRequest, waiting=req?.status==='pending';
   const statusText={pending:'Заявка на согласовании',rejected:'Заявка отклонена',cancelled:'Заявка отменена'};
   const requestButton=waiting
@@ -689,6 +703,15 @@ async function action(name, element) {
       await api("/wave1/training",{method:"POST",body:JSON.stringify(command)});
       await refresh();
       notice({"request-memory":"Заявка отправлена компании","approve-memory":"Улучшение установлено","reject-memory":"Заявка отклонена","cancel-memory":"Заявка отменена"}[command.action]);
+      return;
+    }
+    if (name === "wave-transfer-receipt") {
+      const transfer=state.wave?.training?.latestTransfer;
+      if(!transfer || Number(element.dataset.version)!==transfer.command.version) return;
+      const session=token,company=state.wave.corporationId;
+      const receipt=await api("/wave1/training",{method:"POST",body:JSON.stringify(transfer.command)});
+      await refresh();
+      if(token===session && state.wave?.corporationId===company) notice(transferReceiptText(receipt));
       return;
     }
     if (name === "wave-training") {

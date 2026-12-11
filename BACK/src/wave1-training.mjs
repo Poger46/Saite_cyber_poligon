@@ -59,6 +59,7 @@ export function nextTrainingTime(s) {
 }
 export async function revokeRaid(c,id,state) {
   const released=state.reserved;
+  if(state.phase==='transferring') state.transferOutcome='revoked';
   reset(state,'known','Защитник отозвал сеанс. Резерв освобождён.');
   state.requested=null;
   await save(c,id,state);
@@ -143,13 +144,17 @@ export async function finishTraining(c,row,s,time,meters) {
     const message=n
       ? `Доставлено ${n} из ${requested}. В хранилище компании поступило ${n} ед.`
       : `Запрошено ${requested}. К моменту доставки запас цели исчерпан. Добычи нет, резерв освобождён.`;
-    Object.assign(s,{phase:'decoded',due:null,reserved:0,requested:null,message});
+    Object.assign(s,{phase:'decoded',transferOutcome:'delivered',deliveredUnits:n,due:null,reserved:0,requested:null,message});
   }
   await save(c,id,s);
 }
 async function dailyTaken(c,id,now) {
   return (await c.query("SELECT coalesce(sum(amount),0)::int n FROM wave1_training_events WHERE kind='TRANSFER' AND source_id IS NULL AND corporation_id=$1 AND game_ms>$2",[id,now-24*hour])).rows[0].n;
 }
+function transferReceipt(record) {
+  return record.transfer_result ?? {ok:true,version:record.version,status:'unknown',requested:record.command.amount,delivered:null,reserved:0};
+}
+
 export async function trainingView(c,row,player,now,s) {
   const id=row.corporation_id;
   const ch=await character(c,player,now);
@@ -167,7 +172,9 @@ export async function trainingView(c,row,player,now,s) {
     requested:pending.length*memoryDataCost,unitCost:memoryDataCost
   }:null;
   const recentApprovals=member?await memoryApprovals(c,id,'company'):[];
-  return {...ch,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+  const {rows:[latest]}=await c.query(`SELECT version,command,transfer_result FROM wave1_training_receipts
+    WHERE corporation_id=$1 AND player_id=$2 AND command->>'action'='transfer' ORDER BY version DESC LIMIT 1`,[id,player]);
+  return {...ch,latestTransfer:latest?{command:latest.command,receipt:transferReceipt(latest)}:null,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
     segment:member?.netrunner && row.online && s.accessUntil>now && (s.gateway || s.target)
       ? {gateway:s.gateway??null,corporation:s.target??null,expiresAt:s.accessUntil} : null,
     target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
@@ -214,6 +221,11 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     }
     await c.query('UPDATE wave1_memory_requests SET status=$2,decided_at=now(),decided_by=$3 WHERE id=$1',[request.id,status,player]);
     return;
+  }
+  if(cmd.action==='transfer' && Number.isInteger(cmd.version) && cmd.version>=0 && cmd.version<=2147483647 && cmd.version!==s.version) {
+    const {rows:[prior]}=await c.query(`SELECT version,command,transfer_result FROM wave1_training_receipts
+      WHERE corporation_id=$1 AND version=$2 AND player_id=$3 AND command=$4::jsonb`,[id,cmd.version,player,cmd]);
+    if(prior) return transferReceipt(prior);
   }
   if(!member.netrunner) fail(403,'NETRUNNER_REQUIRED','Нужен допуск нетраннера');
   if(!row.online) fail(409,'OFFLINE','Оборудование отключено');
@@ -295,6 +307,8 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     const n=Math.min(requested,quota,capacity-occupied,s.target?victim?.stock??0:await targetStock(c,now));
     if(n<=0) fail(409,'TRANSFER_UNAVAILABLE','Нет места, доступных данных или суточной квоты');
     cost=1;
+    delete s.transferOutcome;
+    delete s.deliveredUnits;
     Object.assign(s,{phase:'transferring',transferId:randomUUID(),member:member.id,requested,reserved:n,due:now+120000,message:`Зарезервировано ${n} мест. Запрошено ${requested}.`});
   } else {
     fail(409,'INVALID_PHASE','Действие недоступно на этом этапе рейда');
@@ -308,8 +322,11 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
       fail(409,'DEFENSE_POWER','Часть мощности занята защитой сети');
   }
   if(ch.actions<cost || row.external_data<external) fail(409,'TRAINING_RESOURCES','Недостаточно действий или внешних данных');
-  await c.query('INSERT INTO wave1_training_receipts(corporation_id,version,player_id,command) VALUES($1,$2,$3,$4)',[id,cmd.version,player,cmd]);
+  const receipt=cmd.action==='transfer'
+    ? {ok:true,version:cmd.version,status:'pending',requested:cmd.amount,delivered:0,reserved:s.reserved} : null;
+  await c.query('INSERT INTO wave1_training_receipts(corporation_id,version,player_id,command,transfer_result) VALUES($1,$2,$3,$4,$5)',[id,cmd.version,player,cmd,receipt]);
   if(cost) await c.query('UPDATE wave1_characters SET actions=actions-$2 WHERE player_id=$1',[player,cost]);
   if(external) await c.query('UPDATE wave1_companies SET external_data=external_data-$2 WHERE corporation_id=$1',[id,external]);
   await save(c,id,s);
+  return receipt;
 }
