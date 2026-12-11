@@ -170,4 +170,44 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   await jump(checkedAt+31000);
   await verifyOpenSession();
   console.log('PASS game backdoor old removal during replacement session: original receipt, 0 Gamma actions spent; same session, expiry and link immediately and after 31s, segment 200, active slot 1/4, no pending removal');
+
+  const startingActions=await gammaActions();
+  const newRemoval={action:'remove-backdoor',gateway,detection:replacementId,requestId:randomUUID()};
+  const earliestStart=(await segment(g)).now;
+  const newReceipt=await training(newRemoval,g);
+  const started=await segment(g);
+  assert.equal(newReceipt.id,newRemoval.requestId);
+  assert.notEqual(newReceipt.id,receipt.id);
+  assert.ok(newReceipt.due>=earliestStart+30000 && newReceipt.due<=started.now+30000);
+  assert.ok(newSession.expiresAt>newReceipt.due);
+  assert.equal(await gammaActions(),startingActions-2);
+  assert.deepEqual(await training(command,g),receipt);
+  const onlyNewRemoval=[{action:'remove-backdoor',detection:replacementId,due:newReceipt.due}];
+  assert.deepEqual((await segment(g)).defense.pending,onlyNewRemoval);
+  assert.equal(await gammaActions(),startingActions-2);
+
+  await jump(newReceipt.due-1000);
+  const stillOpen=await segment(a);
+  assert.ok(stillOpen.now>=newReceipt.due-1000 && stillOpen.now<newReceipt.due);
+  assert.equal(stillOpen.expiresAt,newSession.expiresAt);
+  assert.deepEqual(await readSession(),activeRaid);
+  assert.equal(await verifySlot(1,true,true),replacementId);
+  await jump(newReceipt.due);
+  const completed=await segment(g);
+  assert.ok(completed.now>=newReceipt.due && completed.now<newReceipt.due+1000);
+  assert.deepEqual(completed.defense.operation,{action:'remove-backdoor',outcome:'removed',due:newReceipt.due});
+  assert.deepEqual(completed.defense.pending,[]);
+  assert.deepEqual(completed.defense.backdoors,[]);
+  await denied();
+  assert.deepEqual(await readSession(),{id:null,link:null});
+  await verifySlot(0,true,false);
+  assert.deepEqual(await training(newRemoval,g),newReceipt);
+  assert.deepEqual(await training(command,g),receipt);
+  const removedLinks=(await db.query("SELECT id,backdoor,outcome FROM wave1_defense_ops WHERE company=$1 AND backdoor=ANY($2::uuid[]) AND action='remove-backdoor' ORDER BY due_ms",[gamma.id,[suspendedId,replacementId]])).rows;
+  assert.deepEqual(removedLinks,[
+    {id:receipt.id,backdoor:suspendedId,outcome:'removed'},
+    {id:newReceipt.id,backdoor:replacementId,outcome:'removed'}
+  ]);
+  assert.equal(await gammaActions(),startingActions-2);
+  console.log('PASS game backdoor pending replacement removal plus old replay: old receipt returned; only new removal pending; t=29s same session and 1/4 slots, t=30s session closed and 0/4 slots, entry denied; 1 new removal, 2 actions total including retries');
 }
