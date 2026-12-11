@@ -172,13 +172,23 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
             second=await finishRetry();
             await checkRetryAvailable();
           }
-          const [retried]=await Promise.all([
-            historyTab.waitForResponse(r=>continuation(new URL(r.url()))),retry.click()
-          ]);
-          assert.equal(retried.status(),200);
-          assert.equal(retried.request().method(),'GET');
-          assert.deepEqual(retryRequests.slice(-2),[['GET',retried.url()],['GET',retried.url()]]);
-          tail=await retried.json();
+          const releaseCurrentRetry=await holdPage(retry,continuation);
+          const [failedGet,retryGet]=retryRequests.slice(-2);
+          assert.equal(retryGet[0],'GET');
+          assert.deepEqual(retryGet,failedGet);
+          if(attempt.responseOrder.endsWith('-retry')) {
+            assert.deepEqual(arrivals,['error']);
+            assert.deepEqual(await shownVersions(),initialVersions);
+            assert.equal(await more.isDisabled(),true);
+            assert.deepEqual(await reservation(),pending);
+          }
+          if(attempt.responseOrder==='old-before-retry') {
+            second=await finishRetry();
+            assert.deepEqual(arrivals,['error','old']);
+            assert.deepEqual(await shownVersions(),initialVersions);
+            assert.equal(await more.isDisabled(),true);
+          }
+          tail=await releaseCurrentRetry();
         }
         assert.equal(tail.nextBefore,null);
         assert.equal(tail.receipts.length,2);
@@ -186,13 +196,16 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         const completed=[...initialVersions,...tail.receipts.map(r=>r.version)];
         assert.deepEqual(await shownVersions(),completed);
         assert.deepEqual(await reservation(),pending);
-        if(attempt.responseOrder==='new-first' && !attempt.failContinuation) {
+        if((attempt.responseOrder==='new-first' && !attempt.failContinuation) || attempt.responseOrder==='old-after-retry') {
           second=await finishRetry();
           assert.deepEqual(await shownVersions(),completed);
           assert.equal(await more.isVisible(),false);
         }
         if(attempt.failContinuation) {
-          assert.deepEqual(arrivals,attempt.responseOrder==='old-first'?['old','error','new']:['error','old','new']);
+          assert.equal(await retry.isVisible(),false);
+          const expectedOrder={'old-first':['old','error','new'],'new-first':['error','old','new'],
+            'old-before-retry':['error','old','new'],'old-after-retry':['error','new','old']};
+          assert.deepEqual(arrivals,expectedOrder[attempt.responseOrder]);
         } else if(attempt.responseOrder) {
           assert.deepEqual(arrivals,attempt.responseOrder==='old-first'?['old','new']:['new','old']);
         }

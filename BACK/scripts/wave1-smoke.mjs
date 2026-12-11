@@ -100,11 +100,12 @@ try {
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
     const historyOrder={'raid-history-old-first':'old-first','raid-history-new-first':'new-first',
+      'raid-history-old-before-retry':'old-before-retry','raid-history-old-after-retry':'old-after-retry',
       'raid-history-old-before-error':'old-first','raid-history-old-after-error':'new-first'}[suite];
     if(historyOrder || ['raid-defense-tie','raid-history-reopen'].includes(suite)) {
       const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
       await checkDefenseTie({db,request,company,invite,origin,reopenHistory:suite!=='raid-defense-tie',
-        responseOrder:historyOrder,failContinuation:suite.endsWith('-error')});
+        responseOrder:historyOrder,failContinuation:suite.endsWith('-error') || suite.endsWith('-retry')});
       await db.end();process.exit(0);
     }
     if(suite==='raid-defense') {
