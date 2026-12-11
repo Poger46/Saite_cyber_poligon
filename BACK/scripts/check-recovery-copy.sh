@@ -121,7 +121,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   suites=(equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery)
   if [[ "$mode" == gateway-discovery ]]; then
     suites=()
-    for pair in fourth-error third-retry third-error final-retry second-error retry error; do
+    for pair in fourth-retry fourth-error third-retry third-error final-retry second-error retry error; do
       if [[ -z "${4:-}" || "$4" == "$pair" ]]; then
         suites+=("raid-history-old-before-$pair" "raid-history-old-after-$pair")
       fi
@@ -148,6 +148,8 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       raid-defense) marker='PASS late revocation';;
       raid-defense-tie) marker='PASS raid defense tie: first=delivery';;
       raid-history-reopen) marker='PASS reopened history:';;
+      raid-history-old-before-fourth-retry) marker='PASS history error: old-before-fourth-retry';;
+      raid-history-old-after-fourth-retry) marker='PASS history error: old-after-fourth-retry';;
       raid-history-old-before-fourth-error) marker='PASS history error: old-before-fourth-error';;
       raid-history-old-after-fourth-error) marker='PASS history error: old-after-fourth-error';;
       raid-history-old-before-third-retry) marker='PASS history error: old-before-third-retry';;

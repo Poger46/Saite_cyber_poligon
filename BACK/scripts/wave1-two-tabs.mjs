@@ -136,7 +136,8 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       let second;
       const overlapFinalRetry=attempt.responseOrder?.endsWith('-final-retry')===true;
       const retryAfterThirdError=attempt.responseOrder?.endsWith('-third-retry')===true;
-      const fourthError=attempt.responseOrder?.endsWith('-fourth-error')===true;
+      const retryAfterFourthError=attempt.responseOrder?.endsWith('-fourth-retry')===true;
+      const fourthError=retryAfterFourthError || attempt.responseOrder?.endsWith('-fourth-error')===true;
       const thirdError=fourthError || retryAfterThirdError || attempt.responseOrder?.endsWith('-third-error')===true;
       const secondError=thirdError || overlapFinalRetry || attempt.responseOrder?.endsWith('-second-error')===true;
       if(attempt.reopen) {
@@ -165,6 +166,11 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         }
         let tail=await releaseNew();
         if(attempt.failContinuation) {
+          async function checkRetryInFlight() {
+            assert.deepEqual(await shownVersions(),initialVersions);
+            assert.equal(await more.isDisabled(),true);
+            assert.deepEqual(await reservation(),pending);
+          }
           async function checkRetryAvailable() {
             await retry.waitFor();
             assert.equal(await retry.isEnabled(),true);
@@ -183,9 +189,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
           assert.deepEqual(retryGet,failedGet);
           if(attempt.responseOrder.endsWith('-retry') || secondError) {
             assert.deepEqual(arrivals,['error']);
-            assert.deepEqual(await shownVersions(),initialVersions);
-            assert.equal(await more.isDisabled(),true);
-            assert.deepEqual(await reservation(),pending);
+            await checkRetryInFlight();
           }
           if(['old-before-retry','old-before-second-error'].includes(attempt.responseOrder)) {
             second=await finishRetry();
@@ -205,9 +209,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
             assert.deepEqual(retryRequests.at(-1),failedGet);
             if(overlapFinalRetry || thirdError) {
               assert.deepEqual(arrivals,['error','error']);
-              assert.deepEqual(await shownVersions(),initialVersions);
-              assert.equal(await more.isDisabled(),true);
-              assert.deepEqual(await reservation(),pending);
+              await checkRetryInFlight();
               if(['old-before-final-retry','old-before-third-error'].includes(attempt.responseOrder)) {
                 second=await finishRetry();
                 assert.deepEqual(arrivals,['error','error','old']);
@@ -227,9 +229,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
               assert.deepEqual(retryRequests.at(-1),failedGet);
               if(retryAfterThirdError || fourthError) {
                 assert.deepEqual(arrivals,['error','error','error']);
-                assert.deepEqual(await shownVersions(),initialVersions);
-                assert.equal(await more.isDisabled(),true);
-                assert.deepEqual(await reservation(),pending);
+                await checkRetryInFlight();
                 if(['old-before-third-retry','old-before-fourth-error'].includes(attempt.responseOrder)) {
                   second=await finishRetry();
                   assert.deepEqual(await shownVersions(),initialVersions);
@@ -248,6 +248,14 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
             }
             const releaseAfterFourth=await holdPage(retry,continuation);
             assert.deepEqual(retryRequests.at(-1),failedGet);
+            if(retryAfterFourthError) {
+              assert.deepEqual(arrivals,['error','error','error','error']);
+              await checkRetryInFlight();
+              if(attempt.responseOrder==='old-before-fourth-retry') {
+                second=await finishRetry();
+                await checkRetryInFlight();
+              }
+            }
             tail=await releaseAfterFourth();
           }
         }
@@ -257,7 +265,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         const completed=[...initialVersions,...tail.receipts.map(r=>r.version)];
         assert.deepEqual(await shownVersions(),completed);
         assert.deepEqual(await reservation(),pending);
-        if((attempt.responseOrder==='new-first' && !attempt.failContinuation) || ['old-after-retry','old-after-final-retry','old-after-third-retry'].includes(attempt.responseOrder)) {
+        if((attempt.responseOrder==='new-first' && !attempt.failContinuation) || ['old-after-retry','old-after-final-retry','old-after-third-retry','old-after-fourth-retry'].includes(attempt.responseOrder)) {
           second=await finishRetry();
           assert.deepEqual(await shownVersions(),completed);
           assert.equal(await more.isVisible(),false);
@@ -265,6 +273,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         if(attempt.failContinuation) {
           assert.equal(await retry.isVisible(),false);
           const expectedOrder={'old-first':['old','error','new'],'new-first':['error','old','new'],
+            'old-before-fourth-retry':['error','error','error','error','old','new'],'old-after-fourth-retry':['error','error','error','error','new','old'],
             'old-before-fourth-error':['error','error','error','old','error','new'],'old-after-fourth-error':['error','error','error','error','old','new'],
             'old-before-third-retry':['error','error','error','old','new'],'old-after-third-retry':['error','error','error','new','old'],
             'old-before-third-error':['error','error','old','error','new'],'old-after-third-error':['error','error','error','old','new'],
