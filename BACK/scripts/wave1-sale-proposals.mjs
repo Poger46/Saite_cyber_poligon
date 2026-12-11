@@ -4,7 +4,55 @@ import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { withdraw,depositCorporate } from '../src/storage-lots.mjs';
 
-async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart}) {
+// Two L1 fleets share the same deadlines. Only the opening treasury differs.
+async function outageFleet(db,company,since,freeAtStop) {
+  const {id}=await company('Простой '+freeAtStop+' '+randomUUID().slice(0,8));
+  const {rows:[w]}=await db.query('SELECT gpu_id,storage_id,stored_data FROM wave1_companies WHERE corporation_id=$1',[id]);
+  await withdraw(db,id,w.stored_data);
+  await db.query('UPDATE wave1_companies SET stored_data=0,next_storage=$2 WHERE corporation_id=$1',[id,since+3600000]);
+  await db.query('UPDATE corporations SET credits=$2 WHERE id=$1',[id,freeAtStop+10]);
+  for(const [kind,node,from] of [['gpu',w.gpu_id,since-20*60000],['storage',w.storage_id,since]]) {
+    await db.query(`INSERT INTO wave1_meter(corporation_id,node_id,kind,due_ms,running_since)
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT(node_id) DO UPDATE SET due_ms=excluded.due_ms,running_since=excluded.running_since`,
+      [id,node,kind,from+3600000,from]);
+  }
+  return {id,since,freeAtStop};
+}
+
+async function shortageState(db,{id}) {
+  const {rows:[w]}=await db.query(`SELECT c.credits,w.stored_data,w.debt,w.reserved_credits,w.online,w.auction_case,w.auction_state,w.auction_due
+    FROM wave1_companies w JOIN corporations c ON c.id=w.corporation_id WHERE c.id=$1`,[id]);
+  const nodes=(await db.query(`SELECT m.kind,m.running_since,d.amount AS arrears FROM wave1_meter m
+    LEFT JOIN wave1_node_arrears d ON d.node_id=m.node_id AND d.company=m.corporation_id
+    WHERE m.corporation_id=$1 ORDER BY m.kind`,[id])).rows;
+  const bills=(await db.query(`SELECT m.kind,e.type,e.amount,e.balance_after,e.idempotency_key FROM economy_transactions e
+    JOIN wave1_meter m ON m.node_id=e.entity_id WHERE e.corporation_id=$1 AND e.type IN ('NODE_UPKEEP','UPKEEP_DEBT')
+    ORDER BY split_part(e.idempotency_key,':',4)::bigint`,[id])).rows;
+  const batches=(await db.query("SELECT game_ms,amount FROM wave1_training_events WHERE corporation_id=$1 AND kind='PRODUCTION' ORDER BY game_ms",[id])).rows;
+  return {w,nodes,bills,batches};
+}
+
+async function checkOutageDefault(db,fleet) {
+  const {since,freeAtStop}=fleet;
+  const low=freeAtStop===6,stop=low?120:160;
+  const timeout=Date.now()+20000;
+  let state=await shortageState(db,fleet);
+  while(!state.w.auction_case && Date.now()<timeout) {await delay(200);state=await shortageState(db,fleet);}
+  const {w,nodes,bills,batches}=state;
+  assert.ok(w.auction_case);assert.equal(w.auction_state,'awaiting');
+  assert.equal(Number(w.auction_due),since+(stop+7*24*60)*60000);
+  assert.equal(Number(w.credits),0);assert.equal(w.debt,low?6:8);assert.equal(w.stored_data,10);assert.equal(w.online,false);
+  assert.deepEqual(nodes.map(n=>[n.kind,n.running_since,Number(n.arrears)]),[['gpu',null,low?2:6],['storage',null,low?4:2]]);
+  const entries=bills.map(e=>[(Number(e.idempotency_key.split(':').at(-1))-since)/60000,e.kind,e.type,Number(e.amount),Number(e.balance_after)]);
+  const expected=[[40,'gpu','NODE_UPKEEP',-6,freeAtStop+4],[60,'storage','NODE_UPKEEP',-4,freeAtStop],[100,'gpu','NODE_UPKEEP',-6,freeAtStop-6]];
+  if(low) expected.push([120,'storage','UPKEEP_DEBT',0,0],[160,'gpu','UPKEEP_DEBT',0,0]);
+  else expected.push([120,'storage','NODE_UPKEEP',-4,0],[160,'gpu','UPKEEP_DEBT',0,0],[180,'storage','UPKEEP_DEBT',0,0]);
+  assert.deepEqual(entries,expected);
+  assert.deepEqual(batches.map(b=>[(Number(b.game_ms)-since)/60000,b.amount]),[[60,5],[120,5]]);
+  return state;
+}
+
+async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart,company}) {
   const hour=3600000;
   const wave=async()=>(await request('/me',null,owner)).wave;
   const at=t=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[t]);
@@ -41,6 +89,8 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   const started=await recover(storageStart);
   const m=(await db.query('SELECT running_since,due_ms FROM wave1_meter WHERE node_id=$1',[r.node])).rows[0];
   const since=Number(m.running_since),due=since+hour;
+  const fleets=[];
+  for(const balance of [6,10]) fleets.push(await outageFleet(db,company,since,balance));
   await db.query(migrate);assert.equal(Number(await pendingBill()),due);
   console.log('AT-63 cold start: scheduled first invoice '+Math.round((Number(m.due_ms)-since)/60000)+' minutes after storage start');
   const schedule=async()=>(await db.query(`SELECT w.stored_data,w.online,w.next_storage,m.running_since,m.due_ms
@@ -77,10 +127,21 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   console.log('PASS AT-63 cold start: offline purchase, no production or upkeep for 130 min, GPU_REQUIRED before GPU start; 75 min GPU only with independent billing and no storage activity; storage +59 min zero, +60 min one batch of 5 and one charge of 4; start and purchase replay stable');
   // Two consecutive deadlines pass with no worker attached to this restored database.
   await at(since+90*60000);
+  const prior=[];
+  for(const fleet of fleets) {
+    const timeout=Date.now()+20000;
+    let state=await shortageState(db,fleet);
+    while(!state.w.stored_data && Date.now()<timeout) {await delay(200);state=await shortageState(db,fleet);}
+    assert.equal(Number(state.w.credits),fleet.freeAtStop);assert.equal(Number(state.w.reserved_credits),0);
+    assert.equal(state.w.debt,0);assert.equal(state.w.auction_case,null);assert.equal(state.w.stored_data,5);
+    assert.ok(state.w.online && state.nodes.every(n=>n.running_since!==null));
+    prior.push(state);
+  }
   const downtime=await restart(async()=>{
     await at(since+185*60000);
     assert.deepEqual(await schedule(),first);
     assert.equal((await batches()).length,1);assert.equal((await bills()).length,1);
+    for(const [i,fleet] of fleets.entries()) assert.deepEqual(await shortageState(db,fleet),prior[i]);
   });
   async function checkCycles(count) {
     const deadline=Date.now()+20000;
@@ -99,11 +160,19 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
     assert.deepEqual(charges,expected.map(t=>[t,-4]));
   }
   await checkCycles(3);
+  const defaults=[];
+  for(const fleet of fleets) defaults.push(await checkOutageDefault(db,fleet));
   await restart();
   await delay(2500); // Let the new scheduler poll again before checking for duplicate entries.
+  for(const [i,fleet] of fleets.entries()) assert.deepEqual(await shortageState(db,fleet),defaults[i]);
   await checkCycles(3);
   await at(since+4*hour);
   await checkCycles(4);
+  for(const [i,fleet] of fleets.entries()) {
+    const result=await checkOutageDefault(db,fleet);
+    assert.deepEqual(result,defaults[i]);
+    console.log(`PASS AT-63 outage default: free=${fleet.freeAtStop}, stop=+${fleet.freeAtStop===6?120:160}, stock=${result.w.stored_data}, debt=${result.w.debt}, cash=${result.w.credits}, single case=${result.w.auction_case} and original deadline/entries preserved after restart at +185 and settlement to +240`);
+  }
   console.log(`PASS AT-63 storage outage: stopped PID ${downtime.before} at +90, resumed PID ${downtime.after} at +185; missed cycles +120/+180 posted once without a player request; second restart preserved 15 units and 3 bills; +240 yielded 20 units and 4 bills of 4`);
 }
 
@@ -231,7 +300,7 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun,rest
   const nextSale={companyId:buyer.id,proposalId:again.id};
   const q=await sale(recipient,{...nextSale,action:'preview'});
   await sale(recipient,{...nextSale,action:'accept',price:q.price,units:q.units,debt:q.debt,requestId:randomUUID()});
-  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu,restart});
+  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu,restart,company});
 }
 
 export async function checkSaleProposals({db,request,company,invite,origin,browserRun,restart}) {

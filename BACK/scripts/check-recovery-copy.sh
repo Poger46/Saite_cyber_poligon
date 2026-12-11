@@ -80,6 +80,8 @@ if [[ "$mode" == sale-proposals ]]; then
   grep -q '^PASS AT-63 cold start:' "$log"
   grep -q '^PASS AT-63 storage restart:' "$log"
   grep -q '^PASS AT-63 storage outage:' "$log"
+  grep -q '^PASS AT-63 outage default: free=6,' "$log"
+  grep -q '^PASS AT-63 outage default: free=10,' "$log"
   echo "Evidence: $state"
   exit 0
 fi
