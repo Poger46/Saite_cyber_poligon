@@ -52,7 +52,43 @@ async function checkOutageDefault(db,fleet) {
   return state;
 }
 
-async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart,company}) {
+async function checkOutageRecovery(db,request,fleet) {
+  const {id,owner,freeAtStop}=fleet;
+  const debt=freeAtStop===6?6:8;
+  const view=async()=>(await request('/me',null,owner)).wave;
+  const act=(action,fields={},status=200)=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},owner,status);
+  const before=await view();
+  assert.deepEqual([before.credits,before.recovery.free,before.debt,before.storedData,before.mode],['0','0',debt,10,'accumulate']);
+  const nodes=Object.fromEntries(before.recovery.nodes.map(n=>[n.kind,n.id]));
+  assert.deepEqual(Object.keys(nodes).sort(),['gpu','storage']);
+  assert.ok(before.recovery.nodes.every(n=>!n.on));
+  const needed=before.debt-Number(before.recovery.free); // The gateway pays one credit per unit.
+  assert.ok(before.externalData>=needed);
+  const partial=await act('sell',{amount:needed-1});
+  assert.equal(partial.credits,String(debt-1));
+  assert.equal((await act('pay',{},409)).error.code,'DEBT_PAYMENT');
+  assert.equal((await act('start',{node:nodes.gpu},409)).error.code,'START_UNAVAILABLE');
+  const short=await view();
+  assert.deepEqual([short.debt,short.credits,short.externalData,short.storedData],[debt,String(debt-1),before.externalData-needed+1,10]);
+  const covered=await act('sell',{amount:1});
+  assert.equal(covered.credits,String(debt));
+  const paid=await act('pay');
+  assert.deepEqual([paid.debt,paid.credits,paid.online,paid.auctionState],[0,before.recovery.afterDebt,false,'none']);
+  assert.equal((await act('start',{node:nodes.storage},409)).error.code,'GPU_REQUIRED');
+  await act('start',{node:nodes.gpu});
+  await act('start',{node:nodes.storage});
+  const final=await view(), snapshot=await shortageState(db,fleet);
+  assert.deepEqual([final.debt,final.credits,final.online,final.storedData,final.externalData],[0,'0',true,10,before.externalData-needed]);
+  assert.ok(final.recovery.nodes.every(n=>n.on));
+  assert.equal(snapshot.w.auction_case,null);
+  assert.ok(snapshot.nodes.every(n=>n.running_since!==null && n.arrears===null));
+  const entries=(await db.query(`SELECT type,amount::int AS value FROM economy_transactions
+    WHERE corporation_id=$1 AND type IN ('GATEWAY_SALE','UPKEEP_REPAYMENT') ORDER BY type,amount`,[id])).rows;
+  assert.deepEqual(entries,[{type:'GATEWAY_SALE',value:1},{type:'GATEWAY_SALE',value:needed-1},{type:'UPKEEP_REPAYMENT',value:-debt}]);
+  console.log(`PASS AT-63 outage recovery: debt=${debt}, predicted=${needed}, sold=${before.externalData-final.externalData}, one unit short refused, case cleared, nodes=2 online, cash=0, stock=10, gateway=${before.externalData}->${final.externalData}`);
+}
+
+async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart,company,invite}) {
   const hour=3600000;
   const wave=async()=>(await request('/me',null,owner)).wave;
   const at=t=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[t]);
@@ -91,6 +127,12 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   const since=Number(m.running_since),due=since+hour;
   const fleets=[];
   for(const balance of [6,10]) fleets.push(await outageFleet(db,company,since,balance));
+  const recoveryFleets=[];
+  for(const balance of [6,10]) {
+    const fleet=await outageFleet(db,company,since,balance);
+    fleet.owner=await invite(fleet,'recover_'+randomUUID().slice(0,8),'OWNER');
+    recoveryFleets.push(fleet);
+  }
   await db.query(migrate);assert.equal(Number(await pendingBill()),due);
   console.log('AT-63 cold start: scheduled first invoice '+Math.round((Number(m.due_ms)-since)/60000)+' minutes after storage start');
   const schedule=async()=>(await db.query(`SELECT w.stored_data,w.online,w.next_storage,m.running_since,m.due_ms
@@ -166,6 +208,10 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   await delay(2500); // Let the new scheduler poll again before checking for duplicate entries.
   for(const [i,fleet] of fleets.entries()) assert.deepEqual(await shortageState(db,fleet),defaults[i]);
   await checkCycles(3);
+  for(const fleet of recoveryFleets) {
+    await checkOutageDefault(db,fleet);
+    await checkOutageRecovery(db,request,fleet);
+  }
   await at(since+4*hour);
   await checkCycles(4);
   for(const [i,fleet] of fleets.entries()) {
@@ -300,7 +346,7 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun,rest
   const nextSale={companyId:buyer.id,proposalId:again.id};
   const q=await sale(recipient,{...nextSale,action:'preview'});
   await sale(recipient,{...nextSale,action:'accept',price:q.price,units:q.units,debt:q.debt,requestId:randomUUID()});
-  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu,restart,company});
+  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu,restart,company,invite});
 }
 
 export async function checkSaleProposals({db,request,company,invite,origin,browserRun,restart}) {
