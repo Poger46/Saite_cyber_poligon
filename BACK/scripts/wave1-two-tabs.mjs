@@ -75,12 +75,27 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       historyTab.on('request',req=>{
         if(historyRequest(req)) retryRequests.push([req.method(),req.url()]);
       });
-      const held=Promise.withResolvers();
-      await historyTab.route(isContinuation,route=>held.resolve(route),{times:1});
-      await retry.click();
-      const route=await held.promise;
-      const upstream=await route.fetch();
-      assert.equal(upstream.status(),200);
+      async function holdPage(button,matches) {
+        const held=Promise.withResolvers(),release=Promise.withResolvers();
+        await historyTab.route(matches,async route=>{
+          const upstream=await route.fetch();
+          held.resolve({url:route.request().url(),status:upstream.status()});
+          await release.promise;
+          await route.fulfill({response:upstream});
+          await upstream.dispose();
+        });
+        await button.click();
+        const {url,status}=await held.promise;
+        assert.equal(status,200);
+        return async()=>{
+          const arrival=historyTab.waitForResponse(r=>r.url()===url);
+          release.resolve();
+          const response=await arrival;
+          assert.equal(response.status(),200);
+          return response.json();
+        };
+      }
+      const releaseRetry=await holdPage(retry,isContinuation);
       assert.equal(await more.isDisabled(),true);
       // Use physical mouse input so the driver does not wait for the button to become enabled.
       await more.click({force:true});
@@ -103,28 +118,59 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         assert.deepEqual(await shownVersions(),[attempt.current,...first.receipts.slice(0,19).map(r=>r.version)]);
         assert.deepEqual(await reservation(),pending);
       }
-      const [response]=await Promise.all([
-        historyTab.waitForResponse(historyRequest),
-        route.fulfill({response:upstream})
-      ]);
-      await upstream.dispose();
-      assert.equal(response.status(),200);
-      assert.equal(response.url(),failed.url());
-      const second=await response.json();
-      assert.deepEqual(second,lostPage);
-      if(attempt.reopen) {
-        // The detached button is re-enabled in the old request's finally block.
-        await historyTab.waitForFunction(button=>!button.isConnected && !button.disabled,oldButton);
-        await oldButton.dispose();
-        assert.deepEqual(await shownVersions(),reopened.receipts.map(r=>r.version));
-        assert.equal(await more.isEnabled(),true);
+      async function finishRetry() {
+        const page=await releaseRetry();
+        assert.deepEqual(page,lostPage);
+        if(oldButton) {
+          // Wait until the old dialog's finally block has run.
+          await historyTab.waitForFunction(button=>!button.isConnected && !button.disabled,oldButton);
+          await oldButton.dispose();
+        }
         assert.deepEqual(await reservation(),pending);
-        const [last]=await Promise.all([historyTab.waitForResponse(historyRequest),more.click()]);
-        assert.equal(last.status(),200);
-        assert.equal(new URL(last.url()).searchParams.get('before'),String(reopened.nextBefore));
-        const tail=await last.json();
+        return page;
+      }
+      let second;
+      if(attempt.reopen) {
+        const initialVersions=reopened.receipts.map(r=>r.version);
+        const continuation=url=>url.pathname==='/api/v1/wave1/transfer-receipts' && url.searchParams.get('before')===String(reopened.nextBefore);
+        if(!attempt.responseOrder) {
+          second=await finishRetry();
+          assert.deepEqual(await shownVersions(),initialVersions);
+          assert.equal(await more.isEnabled(),true);
+        }
+        assert.notEqual(reopened.nextBefore,first.nextBefore);
+        const arrivals=[];
+        historyTab.on('response',response=>{
+          const url=new URL(response.url());
+          if(isContinuation(url)) arrivals.push('old');
+          if(continuation(url)) arrivals.push('new');
+        });
+        const releaseNew=await holdPage(more,continuation);
+        assert.deepEqual(arrivals,[]);
+        assert.equal(await more.isDisabled(),true);
+        assert.deepEqual(await shownVersions(),initialVersions);
+        if(attempt.responseOrder==='old-first') {
+          second=await finishRetry();
+          assert.deepEqual(await shownVersions(),initialVersions);
+          assert.equal(await more.isDisabled(),true);
+        }
+        const tail=await releaseNew();
         assert.equal(tail.nextBefore,null);
         assert.equal(tail.receipts.length,2);
+        await more.waitFor({state:'hidden'});
+        const completed=[...initialVersions,...tail.receipts.map(r=>r.version)];
+        assert.deepEqual(await shownVersions(),completed);
+        assert.deepEqual(await reservation(),pending);
+        if(attempt.responseOrder==='new-first') {
+          second=await finishRetry();
+          assert.deepEqual(await shownVersions(),completed);
+          assert.equal(await more.isVisible(),false);
+        }
+        if(attempt.responseOrder) {
+          assert.deepEqual(arrivals,attempt.responseOrder==='old-first'?['old','new']:['new','old']);
+        }
+      } else {
+        second=await finishRetry();
       }
       const total=attempt.reopen?22:21;
       await rows.nth(total-1).waitFor();
