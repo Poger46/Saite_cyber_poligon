@@ -119,7 +119,7 @@ fi
 if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   suites=(equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery)
-  if [[ "$mode" == gateway-discovery ]]; then suites=(raid-history-old-before-retry raid-history-old-after-retry raid-history-old-before-error raid-history-old-after-error raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense map-raid segment gateway-discovery raid transfers); fi
+  if [[ "$mode" == gateway-discovery ]]; then suites=(raid-history-old-before-second-error raid-history-old-after-second-error raid-history-old-before-retry raid-history-old-after-retry raid-history-old-before-error raid-history-old-after-error raid-history-old-first raid-history-new-first raid-history-reopen raid-after-commit raid-defense-crash raid-defense-restart raid-defense-tie raid-defense map-raid segment gateway-discovery raid transfers); fi
   for suite in "${suites[@]}"; do
     if [[ "$suite" != equipment ]]; then
       runuser -u postgres -- dropdb "$qa"
@@ -137,6 +137,8 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       raid-defense) marker='PASS late revocation';;
       raid-defense-tie) marker='PASS raid defense tie: first=delivery';;
       raid-history-reopen) marker='PASS reopened history:';;
+      raid-history-old-before-second-error) marker='PASS history error: old-before-second-error';;
+      raid-history-old-after-second-error) marker='PASS history error: old-after-second-error';;
       raid-history-old-before-retry) marker='PASS history error: old-before-retry';;
       raid-history-old-after-retry) marker='PASS history error: old-after-retry';;
       raid-history-old-before-error) marker='PASS history error: old-first';;

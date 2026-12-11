@@ -54,7 +54,7 @@ export async function checkHistoryPagination({db,request,company,invite,origin,r
   assert.deepEqual(settled.training.latestTransfer.receipt,{...accepted,status:'delivered',delivered:10,reserved:0});
   if(reopen) {
     if(failContinuation) {
-      console.log(`PASS history error: ${responseOrder}, retry enabled with 20 rows; same cursor retried once, all 22 in database order, reserve=10`);
+      console.log(`PASS history error: ${responseOrder}, retry enabled after each error with 20 rows; same cursor on every GET, all 22 in database order, reserve=10`);
       return;
     }
     if(responseOrder) console.log(`PASS overlapping history: ${responseOrder}, both requests pending before first reply, all 22 in database order, reserve=10 after each reply`);

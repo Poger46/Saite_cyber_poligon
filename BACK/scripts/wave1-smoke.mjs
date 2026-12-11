@@ -100,6 +100,7 @@ try {
   if(process.argv.includes('--economy-audit-copy')) {
     const suite=process.env.ECONOMY_SUITE;
     const historyOrder={'raid-history-old-first':'old-first','raid-history-new-first':'new-first',
+      'raid-history-old-before-second-error':'old-before-second-error','raid-history-old-after-second-error':'old-after-second-error',
       'raid-history-old-before-retry':'old-before-retry','raid-history-old-after-retry':'old-after-retry',
       'raid-history-old-before-error':'old-first','raid-history-old-after-error':'new-first'}[suite];
     if(historyOrder || ['raid-defense-tie','raid-history-reopen'].includes(suite)) {
