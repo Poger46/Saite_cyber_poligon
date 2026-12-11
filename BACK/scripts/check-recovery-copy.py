@@ -212,8 +212,12 @@ def main():
     if "src/auction-bids.mjs" in artifacts:
         artifacts["src/node-transfer.mjs"] = back / "src/node-transfer.mjs"
     if args.release_check:
+        # Both endpoints serve the current UI in release verification. The historical
+        # "installed" phase expected the generic error from the pre-shortage build.
+        if operation=="support-shortage":
+            operation="published-shortage"
         if operation not in {"sale-proposals","gateway-discovery","transfer-regression","economy-audit","verify",
-                             "support-shortage","gateway-matrix","kit-boundaries","kit-decisions"}:
+                             "published-shortage","gateway-matrix","kit-boundaries","kit-decisions"}:
             parser.error("--release-check requires a copy-only suite")
         for folder in ("src","sql","config","scripts","test"):
             for path in (back / folder).rglob("*"):
