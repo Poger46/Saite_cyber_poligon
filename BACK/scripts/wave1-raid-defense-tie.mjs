@@ -4,6 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import pg from 'pg';
 import {gameTime} from '../src/wave1.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
+import {queueState} from './wave1-raid-crash-probe.mjs';
 
 export async function checkDefenseTie(ctx) {
   const {db}=ctx;
@@ -31,7 +32,7 @@ export async function checkDefenseTie(ctx) {
   } finally {pg.Client.prototype.query=realQuery;}
 }
 
-async function runCase({db,request,company,invite,restart},first,setTime) {
+async function runCase({db,request,company,invite,restart,crashBetween},first,setTime) {
   const {me,view,one,due,cmd}=waveActions(db,request);
   const alpha=await company('Альфа · совпадение · '+first),gamma=await company('Гамма · совпадение · '+first);
   const a=await invite(alpha,'tie_alpha_'+first,'OWNER',true),g=await invite(gamma,'tie_gamma_'+first,'OWNER',true);
@@ -84,7 +85,7 @@ async function runCase({db,request,company,invite,restart},first,setTime) {
   assert.deepEqual(pending.events,[]);assert.equal(pending.allowance,quota-10);
 
   if(restart) {
-    await recoverAfterDowntime({db,one,restart,setTime,deadline,alpha,gamma,receipt,order});
+    await recoverAfterDowntime({db,restart,crashBetween,setTime,deadline,alpha,gamma,receipt,order});
   } else await setTime(deadline);
   const final=await snapshot();
   assert.deepEqual(final,{...pending,stocks:delivered?[50,30]:[40,40],reserved:0,phase:'known',
@@ -100,22 +101,33 @@ async function runCase({db,request,company,invite,restart},first,setTime) {
   }
   const {revokes}=await one("SELECT count(*)::int AS revokes FROM wave1_defense_ops WHERE company=$1 AND action='revoke-session'",[gamma.id]);
   assert.equal(revokes,1);
-  console.log(`PASS raid defense tie${restart?' restart':''}: first=${first}, game_ms=${deadline}, transferId=${order.transfer}, sequence_id=${order.revoke}, Alpha/Gamma=${final.stocks.join('/')}, reserve=10->0, deliveries=${final.events.length}, session revoked, concurrent retries stable`);
+  const mode=crashBetween?' crash':restart?' restart':'';
+  console.log(`PASS raid defense tie${mode}: first=${first}, game_ms=${deadline}, transferId=${order.transfer}, sequence_id=${order.revoke}, Alpha/Gamma=${final.stocks.join('/')}, reserve=10->0, deliveries=${final.events.length}, session revoked, concurrent retries stable`);
 }
 
-async function recoverAfterDowntime({db,one,restart,setTime,deadline,alpha,gamma,receipt,order}) {
-  const read=()=>one(`SELECT t.state->>'phase' AS phase,(t.state->>'reserved')::int AS reserve,
-    t.state->>'transferId' AS transfer,o.sequence_id AS revoke,(t.state->>'due')::bigint AS transfer_due,
-    o.due_ms,o.outcome,a.stored_data AS alpha,g.stored_data AS gamma,
-    (SELECT count(*)::int FROM wave1_training_events WHERE corporation_id=a.corporation_id AND kind='TRANSFER') AS shipments
-    FROM wave1_training t JOIN wave1_companies a USING(corporation_id)
-    JOIN wave1_companies g ON g.corporation_id=$2 JOIN wave1_defense_ops o ON o.id=$3
-    WHERE a.corporation_id=$1`,[alpha.id,gamma.id,receipt.id]);
-  const {before,after}=await restart(async()=>{
+async function recoverAfterDowntime({db,restart,crashBetween,setTime,deadline,alpha,gamma,receipt,order}) {
+  const target={alpha:alpha.id,gamma:gamma.id,operation:receipt.id,deadline,deliversFirst:order.delivers_first};
+  const read=()=>queueState(db,target);
+  const pending={phase:'transferring',reserve:10,transfer:order.transfer,revoke:order.revoke,
+    transfer_due:String(deadline),due_ms:String(deadline),outcome:'pending',alpha:40,gamma:40,shipments:0};
+  const delivered=order.delivers_first;
+  async function inspect(state) {
+    assert.deepEqual([state.phase,state.outcome,state.reserve,state.shipments,state.alpha,state.gamma],delivered?
+      ['decoded','pending',0,1,50,30]:['known','revoked',0,0,40,40]);
+    assert.deepEqual(await read(),pending,'uncommitted first event visible to another connection');
+  }
+  async function afterKill(backend) {
+    const timeout=Date.now()+10000;
+    while((await db.query('SELECT pid FROM pg_stat_activity WHERE pid=$1',[backend])).rowCount) {
+      assert.ok(Date.now()<timeout,'transaction connection survived SIGKILL');await delay(50);
+    }
+    assert.deepEqual(await read(),pending,'after crash both operations must be pending again');
+  }
+  const {before,after}=crashBetween?
+    await crashBetween(target,()=>setTime(deadline+10000),inspect,afterKill):
+    await restart(async()=>{
     assert.ok(await gameTime(db)<deadline,'worker must exit before the shared deadline');
-    const pending=await read();
-    assert.deepEqual(pending,{phase:'transferring',reserve:10,transfer:order.transfer,revoke:order.revoke,
-      transfer_due:String(deadline),due_ms:String(deadline),outcome:'pending',alpha:40,gamma:40,shipments:0});
+    assert.deepEqual(await read(),pending);
     await setTime(deadline+10000);
     assert.ok(await gameTime(db)>deadline);
     assert.deepEqual(await read(),pending);
@@ -126,8 +138,7 @@ async function recoverAfterDowntime({db,one,restart,setTime,deadline,alpha,gamma
   while(state.outcome==='pending' && Date.now()<timeout) {
     await delay(100);state=await read();
   }
-  const delivered=order.delivers_first;
   assert.deepEqual([state.outcome,state.phase,state.reserve,state.shipments,state.alpha,state.gamma],
     ['revoked','known',0,delivered?1:0,delivered?50:40,delivered?30:40]);
-  console.log(`Worker ${before} -> ${after}: pending across deadline while stopped; background settlement at startup verified via SQL`);
+  console.log(`Worker ${before} -> ${after}: ${crashBetween?'first event verified inside transaction, killed before second, rollback observed':'pending across deadline while stopped'}; background settlement at startup verified via SQL`);
 }
