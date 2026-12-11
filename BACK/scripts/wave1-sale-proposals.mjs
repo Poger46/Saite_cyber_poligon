@@ -273,14 +273,11 @@ async function checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,due,start,
         await c.query('SAVEPOINT before_gateway_top_up');
         await checkSaleOneMinuteBeforeBill({c,command,state,setTime,fleet,oldDebt,meters,billMinute:minute+60});
         await c.query('ROLLBACK TO before_gateway_top_up');
-        await c.query('RELEASE SAVEPOINT before_gateway_top_up');
-      }
-      if(minute===360 && shortBy && m.kind==='gpu') {
-        await c.query('SAVEPOINT after_gpu_400');
         const cycle=Number((await c.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0].next_storage);
-        await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,420);
-        await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,420);
-        await c.query('ROLLBACK TO after_gpu_400');
+        await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,minute+60);
+        if(minute===360) await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,420);
+        await c.query('ROLLBACK TO before_gateway_top_up');
+        await c.query('RELEASE SAVEPOINT before_gateway_top_up');
       }
     }
     const {bills}=await shortageState(c,fleet);
