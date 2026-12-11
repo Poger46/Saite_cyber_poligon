@@ -3,7 +3,7 @@ import {browserRun} from './copy-browser.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
 
 // Called only by the disposable-copy suite with a frozen game clock.
-export async function checkHistoryPagination({db,request,company,invite,origin,responseOrder},setTime,reopen) {
+export async function checkHistoryPagination({db,request,company,invite,origin,responseOrder,failContinuation},setTime,reopen) {
   const {view,one,cmd,due}=waveActions(db,request);
   const alpha=await company('Альфа · страницы истории'),gamma=await company('Гамма · страницы истории');
   const token=await invite(alpha,'history_pages_alpha','OWNER',true);
@@ -33,7 +33,7 @@ export async function checkHistoryPagination({db,request,company,invite,origin,r
   assert.equal(before.reserved,0);
   assert.equal(before.training.latestTransfer.receipt.version,current);
 
-  const {first,second,shown,accepted}=await browserRun({origin,token,scenario:'transfer-history-pages',attempt:{current,reopen,responseOrder}});
+  const {first,second,shown,accepted}=await browserRun({origin,token,scenario:'transfer-history-pages',attempt:{current,reopen,responseOrder,failContinuation}});
   assert.deepEqual(first.receipts.map(r=>r.version),expected.slice(0,20));
   assert.equal(first.nextBefore,expected[19]);
   assert.deepEqual(second.receipts.map(r=>r.version),expected.slice(20));
@@ -53,6 +53,10 @@ export async function checkHistoryPagination({db,request,company,invite,origin,r
   assert.equal(settled.storedData,before.storedData+10);
   assert.deepEqual(settled.training.latestTransfer.receipt,{...accepted,status:'delivered',delivered:10,reserved:0});
   if(reopen) {
+    if(failContinuation) {
+      console.log(`PASS history error: ${responseOrder}, retry enabled with 20 rows; same cursor retried once, all 22 in database order, reserve=10`);
+      return;
+    }
     if(responseOrder) console.log(`PASS overlapping history: ${responseOrder}, both requests pending before first reply, all 22 in database order, reserve=10 after each reply`);
     console.log('PASS reopened history: late retry left first 20 rows intact, own continuation added 2, all 22 match database, reserve=10 until delivery');
     return;

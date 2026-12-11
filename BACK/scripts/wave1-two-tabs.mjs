@@ -75,13 +75,17 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       historyTab.on('request',req=>{
         if(historyRequest(req)) retryRequests.push([req.method(),req.url()]);
       });
-      async function holdPage(button,matches) {
+      async function holdPage(button,matches,failOnce=false) {
         const held=Promise.withResolvers(),release=Promise.withResolvers();
+        let intercepted=false;
         await historyTab.route(matches,async route=>{
+          if(intercepted) return route.continue();
+          intercepted=true;
           const upstream=await route.fetch();
           held.resolve({url:route.request().url(),status:upstream.status()});
           await release.promise;
-          await route.fulfill({response:upstream});
+          if(failOnce) await route.fulfill({status:503,json:{error:{message:'Догрузка временно недоступна'}}});
+          else await route.fulfill({response:upstream});
           await upstream.dispose();
         });
         await button.click();
@@ -91,7 +95,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
           const arrival=historyTab.waitForResponse(r=>r.url()===url);
           release.resolve();
           const response=await arrival;
-          assert.equal(response.status(),200);
+          assert.equal(response.status(),failOnce?503:200);
           return response.json();
         };
       }
@@ -143,9 +147,9 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         historyTab.on('response',response=>{
           const url=new URL(response.url());
           if(isContinuation(url)) arrivals.push('old');
-          if(continuation(url)) arrivals.push('new');
+          if(continuation(url)) arrivals.push(response.status()===503?'error':'new');
         });
-        const releaseNew=await holdPage(more,continuation);
+        const releaseNew=await holdPage(more,continuation,attempt.failContinuation);
         assert.deepEqual(arrivals,[]);
         assert.equal(await more.isDisabled(),true);
         assert.deepEqual(await shownVersions(),initialVersions);
@@ -154,19 +158,42 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
           assert.deepEqual(await shownVersions(),initialVersions);
           assert.equal(await more.isDisabled(),true);
         }
-        const tail=await releaseNew();
+        let tail=await releaseNew();
+        if(attempt.failContinuation) {
+          async function checkRetryAvailable() {
+            await retry.waitFor();
+            assert.equal(await retry.isEnabled(),true);
+            assert.equal(await dialog.getByRole('status').textContent(),'Догрузка временно недоступна');
+            assert.deepEqual(await shownVersions(),initialVersions);
+            assert.deepEqual(await reservation(),pending);
+          }
+          await checkRetryAvailable();
+          if(attempt.responseOrder==='new-first') {
+            second=await finishRetry();
+            await checkRetryAvailable();
+          }
+          const [retried]=await Promise.all([
+            historyTab.waitForResponse(r=>continuation(new URL(r.url()))),retry.click()
+          ]);
+          assert.equal(retried.status(),200);
+          assert.equal(retried.request().method(),'GET');
+          assert.deepEqual(retryRequests.slice(-2),[['GET',retried.url()],['GET',retried.url()]]);
+          tail=await retried.json();
+        }
         assert.equal(tail.nextBefore,null);
         assert.equal(tail.receipts.length,2);
         await more.waitFor({state:'hidden'});
         const completed=[...initialVersions,...tail.receipts.map(r=>r.version)];
         assert.deepEqual(await shownVersions(),completed);
         assert.deepEqual(await reservation(),pending);
-        if(attempt.responseOrder==='new-first') {
+        if(attempt.responseOrder==='new-first' && !attempt.failContinuation) {
           second=await finishRetry();
           assert.deepEqual(await shownVersions(),completed);
           assert.equal(await more.isVisible(),false);
         }
-        if(attempt.responseOrder) {
+        if(attempt.failContinuation) {
+          assert.deepEqual(arrivals,attempt.responseOrder==='old-first'?['old','error','new']:['error','old','new']);
+        } else if(attempt.responseOrder) {
           assert.deepEqual(arrivals,attempt.responseOrder==='old-first'?['old','new']:['new','old']);
         }
       } else {
@@ -178,7 +205,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       const shown=await shownVersions();
       assert.equal(new Set(shown).size,total);
       assert.deepEqual(await reservation(),pending);
-      assert.equal(retryRequests.length,attempt.reopen?3:1);
+      assert.equal(retryRequests.length,(attempt.reopen?3:1)+(attempt.failContinuation?1:0));
       return {first,second,shown,accepted};
     }
     if(scenario==='transfer-history') {
