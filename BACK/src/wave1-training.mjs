@@ -153,6 +153,8 @@ export async function trainingView(c,row,player,now,s) {
   }:null;
   const recentApprovals=member?await memoryApprovals(c,id,'company'):[];
   return {...ch,actingDirector:!!member?.actingDirector,canSpend:canApprove,needsAppointment:!!member?.needsAppointment,memoryRequest:ownRequest,pendingMemory:pending,memoryBudget,recentApprovals,netrunner:!!member?.netrunner,canAct:!s.member||member?.id===s.member||['access','decoded'].includes(s.phase),
+    segment:member?.netrunner && row.online && s.accessUntil>now && (s.gateway || s.target)
+      ? {gateway:s.gateway??null,corporation:s.target??null,expiresAt:s.accessUntil} : null,
     target:s.target??null,protected:victim?.protected??false,capQuota:victim?.cap??30,
     availableStock:s.target?(['decoded','transferring'].includes(s.phase)?victim?.stock??0:0):availableStock,phase:s.phase,version:s.version,message:s.message,seconds:s.due===null?null:Math.max(0,Math.ceil((s.due-now)/1000)),
     position:game?.position,choices:game?.graph[game.position],blocked:game?.blocked,
@@ -227,6 +229,7 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     if(s.owner && s.owner!==member.id) fail(409,'TRAINING_BUSY','Сеанс открыт другим игроком');
     reset(s,'unknown','');
     s.target=target;
+    s.gateway=cmd.action==='scan' && cmd.gateway ? cmd.gateway.toLowerCase() : null;
     if(pendingGateway) s.pendingGateway=pendingGateway;
     cost=1; external=2;
     Object.assign(s,{phase:'scanning',member:member.id,due:now+60000,message:'Идёт разведка.'});

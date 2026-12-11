@@ -1,6 +1,6 @@
 import {memoryApprovals} from './memory-approvals.mjs';
 import {waveMember} from './wave1-authority.mjs';
-import {waveEnabled, createCompany, issueInvitation, admit, settle} from './wave1.mjs';
+import {waveEnabled, createCompany, issueInvitation, admit, settle, gameTime} from './wave1.mjs';
 import { activePayroll, awardComponents, payServerWork } from "./payroll.mjs";
 import { walletValue } from "../../FRONT/credits.mjs";
 import { hackPayout, splitHackCredits } from "../../FRONT/hack-payout.mjs";
@@ -24,7 +24,7 @@ import { admissionCountsSql, createEventWriter, createReadinessProbe } from "./l
 import { incidentHistorySql, incidentWinStatsSql } from "./history-queries.mjs";
 import { createSessionAuthenticator } from './session-auth.mjs';
 import { applyMinigameAction, createMission, gameOutcome, gameProgress, nextMissionStage } from "./minigames.mjs";
-import { gatewayMap, nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
+import { gatewayMap, readSegment, nodeVisibleToCorporation, segmentShouldReveal } from "./topology.mjs";
 import { antiFarmMultiplier, calculateReward, CLI_COMMANDS, DEFAULT_LIMITS, defaultVfs, difficultyRating, difficultyTier, findCatalogItem, ITEM_CATALOG, normalizeUpgrades, parseCli, safeVfsPath, scheduleAvailable, UPGRADE_TYPES, validateSystemTemplate } from "./platform.mjs";
 
 const publicDir = fileURLToPath(new URL("../../FRONT", import.meta.url));
@@ -604,6 +604,18 @@ async function api(req, res, url) {
   }
 
   const player = await playerAuth(req);
+  const segmentRoute=waveEnabled && method==='GET' && path.match(/^\/api\/v1\/wave1\/gateways\/([^/]+)\/segment$/);
+  if(segmentRoute) {
+    const gateway=uuid(segmentRoute[1]);
+    const segment=await tx(async c=>{
+      const m=await membership(c,player.id);
+      if(!m) return null;
+      await settle(c,m.corporation_id);
+      return readSegment(c,player.id,gateway,await gameTime(c));
+    });
+    if(!segment) fail(404,'SEGMENT_UNAVAILABLE','Доступ к внутренней сети закрыт');
+    return json(res,200,segment);
+  }
   if(waveEnabled && path==='/api/v1/cli' && method==='POST') {
     const data=await body(req);
     const source=String(data.input??'').trim();

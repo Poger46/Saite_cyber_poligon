@@ -16,7 +16,7 @@ import {advanceCase,beginCase,clearCase,lotTerms,publishLot,publicLots} from './
 import {awardLot,auctionEntry,bid} from './auction-bids.mjs';
 import {saleTime,saleCommand,saleView,acceptSale,addNodeArrears,repayNodeArrears} from './node-sale.mjs';
 const clockSql = 'SELECT floor(extract(epoch FROM (clock_timestamp()-epoch))*1000)::bigint AS ms FROM wave1_clock';
-async function gameTime(client) {
+export async function gameTime(client) {
   return Number((await client.query(clockSql)).rows[0].ms);
 }
 

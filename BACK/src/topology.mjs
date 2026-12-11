@@ -32,3 +32,37 @@ export async function recordGatewayDiscovery(c, corporation, gateway) {
     ON CONFLICT DO NOTHING RETURNING node_id`,[corporation,gateway]);
   return rows.length===1;
 }
+
+// Read the access decision and the reachable tree in the same database snapshot.
+export async function readSegment(c,player,gateway,now) {
+  const {rows:[segment]}=await c.query(`WITH RECURSIVE permitted AS (
+    SELECT n.id,n.name,n.corporation_id,corp.name AS company,
+      CASE WHEN n.corporation_id=m.corporation_id THEN NULL
+           ELSE (t.state->>'accessUntil')::bigint END AS expires
+    FROM corporation_memberships m JOIN nodes n ON n.id=$2
+    LEFT JOIN corporations corp ON corp.id=n.corporation_id
+    LEFT JOIN wave1_companies attacker ON attacker.corporation_id=m.corporation_id
+    LEFT JOIN wave1_training t ON t.corporation_id=m.corporation_id
+    LEFT JOIN wave1_companies target ON target.gateway_id=n.id
+    WHERE m.player_id=$1 AND m.status='ACTIVE' AND ${publicGateway}
+      AND (n.corporation_id=m.corporation_id OR (
+        m.netrunner AND attacker.online AND (t.state->>'accessUntil')::bigint>$3
+        AND t.state->>'phase' IN ('access','decrypting','decoded','transferring')
+        AND (t.state->>'gateway'=n.id::text OR
+          (t.state->>'gateway' IS NULL AND t.state->>'target'=target.corporation_id::text))
+        AND EXISTS (SELECT 1 FROM node_discoveries d WHERE d.corporation_id=m.corporation_id AND d.node_id=n.id)
+        AND EXISTS (SELECT 1 FROM corporation_memberships initiator WHERE initiator.id::text=t.state->>'owner'
+          AND initiator.corporation_id=m.corporation_id AND initiator.status='ACTIVE' AND initiator.netrunner)
+      ))
+  ), tree(id,parent_node_id,name,server_type) AS (
+    SELECT n.id,n.parent_node_id,n.name,n.server_type FROM nodes n JOIN permitted p ON n.parent_node_id=p.id
+    WHERE NOT n.is_gateway AND n.status='AVAILABLE' AND n.corporation_id IS NOT DISTINCT FROM p.corporation_id
+    UNION
+    SELECT n.id,n.parent_node_id,n.name,n.server_type FROM nodes n JOIN tree parent ON n.parent_node_id=parent.id
+    CROSS JOIN permitted p WHERE NOT n.is_gateway AND n.status='AVAILABLE' AND n.corporation_id IS NOT DISTINCT FROM p.corporation_id
+  ) SELECT p.id,p.name,p.company,p.expires,
+    coalesce((SELECT jsonb_agg(to_jsonb(tree) ORDER BY name,id) FROM tree),'[]'::jsonb) AS nodes FROM permitted p`,
+    [player,gateway,now]);
+  return segment ? {gateway:segment.id,name:segment.name,company:segment.company,
+    expiresAt:segment.expires===null?null:Number(segment.expires),now,nodes:segment.nodes} : null;
+}

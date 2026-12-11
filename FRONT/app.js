@@ -7,7 +7,7 @@ import { graphMarkup, targetState } from "./graph-map.mjs";
 let token = localStorage.getItem("hvdToken") || "";
 let state = null;
 let events = null;
-let activeTab = sessionStorage.getItem("hvdTab") || "game";
+let activeTab = location.hash==="#nodes" ? "game" : sessionStorage.getItem("hvdTab") || "game";
 let mapQuery = "";
 let mapKind = "all";
 let mapSelected = null;
@@ -183,10 +183,21 @@ document.addEventListener("click", (event) => {
   mapOverview=false;applyGraphZoom(mapZoom*(control.dataset.mapControl==='in'?1.2:1/1.2));
 });
 
+function segmentLink(id) {
+  return `<a class="segment-link" href="/segment.html?gateway=${encodeURIComponent(id)}">Открыть внутреннюю сеть</a>`;
+}
+
+function activeSegmentGateway() {
+  const session=state.wave?.training?.segment;
+  if(!session) return null;
+  return state.nodes.find(n=>n.is_gateway && (session.gateway ? n.id===session.gateway : n.corporation_id===session.corporation))?.id;
+}
+
 function mapInspector(node, corporation) {
   const own = corporation && node.corporation_id === corporation.id; const manager = mayManageNode(node, corporation); const loot = node.loot || {};
   const actions = targetState(node, corporation) === "attackable" ? button(node.is_gateway ? "Взломать шлюз" : "Начать атаку", "attack", `data-id="${node.id}"`) : manager && !node.is_gateway && node.status==="AVAILABLE" ? ["firewall","intrusion_detection","encryption","compute","recovery"].map((type)=>button(`${type} ${Number(node.upgrades?.[type]||0)}→${Number(node.upgrades?.[type]||0)+1}`,"upgrade-node",`data-id="${node.id}" data-upgrade-type="${type}"`,"small")).join("")+button("Архивировать","archive-node",`data-id="${node.id}"`,"danger small") : manager&&node.status==="ARCHIVED"?button("Продать сервер","sell-node",`data-id="${node.id}"`,"danger"):"";
-  const segment = node.is_gateway && node.has_hidden_segment ? `<div class="segment-status ${node.segment_unlocked ? "open" : "locked"}"><b>${node.segment_unlocked ? "Сегмент открыт" : "Внутренняя сеть скрыта"}</b><span>${node.segment_unlocked ? "Узлы добавлены на карту вашей корпорации" : "Успешная атака откроет скрытые серверы"}</span></div>` : "";
+  const segment = state.wave ? (node.is_gateway && (own || activeSegmentGateway()===node.id) ? segmentLink(node.id) : "")
+    : node.is_gateway && node.has_hidden_segment ? `<div class="segment-status ${node.segment_unlocked ? "open" : "locked"}"><b>${node.segment_unlocked ? "Сегмент открыт" : "Внутренняя сеть скрыта"}</b><span>${node.segment_unlocked ? "Узлы добавлены на карту вашей корпорации" : "Успешная атака откроет скрытые серверы"}</span></div>` : "";
   const base = hackPayout(node.difficulty);
   const members = corporation?.members || [];
   const managed = members.length > 1 && members.some(m => m.role === "OWNER");
@@ -503,6 +514,8 @@ function renderTraining() {
       if(t.target) controls+=control("Разведать учебный шлюз","scan");
     }
   }
+  const segmentGateway=activeSegmentGateway();
+  if(segmentGateway) controls+=segmentLink(segmentGateway);
   const status = !wave.online ? "Оборудование отключено." : !t.netrunner ? "Требуется допуск нетраннера от организатора." : !t.canAct ? "Учебный сеанс занят другим участником." : "";
   const position = t.phase === "playing" ? `<p>Пакет в ${esc(t.position)}. Выберите соседний узел и дойдите до EXIT.${t.blocked?.length ? " Заблокировано: "+esc(t.blocked.join(", ")) : ""}</p>` : "";
   $("#incidents").insertAdjacentHTML("afterbegin", `<div id="trainingRaid" class="item"><b>${t.target?"Операция против компании":"Учебная операция"}${t.phase === "unknown" || t.phase === "scanning" ? "" : " · шлюз L2"}</b><p>Действия: ${t.actions}/${t.cap} · Доступно по квоте: ${t.allowance}/${t.capQuota??30}</p><p>${esc(t.message)} ${t.seconds===null?"":`Осталось ${t.seconds} с.`}</p>${position}<div class="actions">${controls}</div>${esc(status)}</div>`);

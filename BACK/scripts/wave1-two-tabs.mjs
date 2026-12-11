@@ -13,6 +13,38 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       localStorage.setItem('hvdToken',token);
       sessionStorage.setItem('hvdTab','corporation');
     },token);
+    if(scenario==='internal-segment') {
+      const {gateway,gpu,storage}=attempt;
+      const a=await context.newPage();
+      const url=origin+'/segment.html?gateway='+gateway;
+      if(phase==='open') {
+        await a.goto(origin);
+        await a.locator('[data-tab="game"]').click();
+        await a.locator(`.map-node-button[data-id="${gateway}"]`).click();
+        await a.locator('#nodes a.segment-link').click();
+      } else await a.goto(url);
+      assert.equal(a.url(),url);
+      const nodes=a.locator('#segmentTree [data-node-id]');
+      await a.locator(`[data-node-id="${gpu}"]`).waitFor();
+      assert.deepEqual((await nodes.evaluateAll(els=>els.map(e=>e.dataset.nodeId))).sort(),[gateway,gpu,storage].sort());
+      if(phase==='open') {
+        await a.reload();
+        await a.locator(`[data-node-id="${storage}"]`).waitFor();
+        const beta=await browser.newContext();
+        await beta.addInitScript(value=>localStorage.setItem('hvdToken',value),change.token);
+        const b=await beta.newPage();await b.goto(url);
+        await b.getByText('Доступ к внутренней сети закрыт',{exact:true}).waitFor();
+        assert.equal(await b.locator('[data-node-id]').count(),0);
+      } else {
+        await a.getByText('Доступ к внутренней сети закрыт',{exact:true}).waitFor({timeout:35000});
+        assert.equal(await nodes.count(),0);
+        await a.reload();await a.getByText('Доступ к внутренней сети закрыт',{exact:true}).waitFor();
+      }
+      await a.locator('#returnMap').click();
+      await a.locator(`.map-node-button[data-id="${gateway}"]`).waitFor();
+      assert.equal(await a.locator('.map-node-button:not(.gateway)').count(),0);
+      return {passed:true};
+    }
     if(scenario==='gateway-discovery') {
       const {ownA,ownB,foreign}=attempt;
       const beta=await browser.newContext();
@@ -29,6 +61,11 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         };
       });
       const [a,b]=await Promise.all([context.newPage(),beta.newPage()]);
+      const diagnostics=[];
+      for (const page of [a,b]) {
+        page.on('pageerror',err=>diagnostics.push(err.name+': '+err.message.slice(0,160)));
+        page.on('response',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')) diagnostics.push(r.status()+' '+path);});
+      }
       async function map(page,expected) {
         await page.locator('[data-tab="game"]').click();
         await page.locator('#mapSearch').fill('');
@@ -48,9 +85,10 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         assert.equal((await page.locator('#cliOutput').innerText()).includes(foreign),expected.includes(foreign));
         await page.locator('[data-tab="game"]').click();
       }
-      await Promise.all([a.goto(origin),b.goto(origin)]);
       for(const [page,own] of [[a,ownA],[b,ownB]]) {
-        await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'));
+        await page.goto(origin);
+        try { await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'),null,{polling:100}); }
+        catch(error) { throw new Error('Missing initial map snapshot. '+diagnostics.slice(-16).join(', '),{cause:error}); }
         const snapshot=await page.evaluate(()=>window.discoveryEvents.find(e=>e.type==='state.snapshot').payload.nodes);
         assert.deepEqual(snapshot.map(n=>n.id),[own]);
         await map(page,[own]);

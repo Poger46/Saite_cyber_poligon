@@ -192,6 +192,8 @@ def main():
         artifacts = {name: back / name for name in names}
         artifacts["public/app.js"] = back.parent / "FRONT/app.js"
     if back / "src/wave1.mjs" in artifacts.values():
+        for name in ("segment.html", "segment.mjs", "segment.css"):
+            artifacts["public/" + name] = back.parent / "FRONT" / name
         for name in ("src/topology.mjs", "src/wave1-training.mjs"):
             artifacts[name] = back / name
         for name in ("src/node-sale.mjs","src/replacement-storage.mjs","src/auction-publication.mjs","src/recovery.mjs","sql/019_voluntary_sale.sql","sql/020_sale_settlement.sql","sql/021_first_storage_start.sql","config/mvp-economy-r5.json"):
