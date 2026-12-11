@@ -1,6 +1,60 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { withdraw,depositCorporate } from '../src/storage-lots.mjs';
+
+async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu}) {
+  const hour=3600000;
+  const wave=async()=>(await request('/me',null,owner)).wave;
+  const at=t=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[t]);
+  const {cmd,receipt:r}=await browserRun({origin,token:owner,scenario:'replacement-storage',node:sale});
+  assert.equal(r.online,false);assert.equal(r.firstCycle,null);assert.equal(r.firstBill,null);
+  const pendingBill=async()=>(await db.query('SELECT due_ms FROM wave1_meter WHERE node_id=$1',[r.node])).rows[0].due_ms;
+  assert.equal(await pendingBill(),null);
+  const migrate=await readFile(new URL('../sql/021_first_storage_start.sql',import.meta.url),'utf8');
+  // Recreate a pre-021 purchase on the disposable restore and verify its original receipt still works.
+  await db.query('UPDATE wave1_meter SET due_ms=acquired_ms+3600000 WHERE node_id=$1',[r.node]);
+  await db.query(migrate);assert.equal(await pendingBill(),null);
+  assert.deepEqual(await request('/wave1/replacement-storage',cmd,owner),r);
+  const recover=(command,status=200)=>request('/wave1/recovery',command,owner,status);
+  const start=node=>({action:'start',node,requestId:randomUUID()});
+  const storageStart=start(r.node);
+  assert.equal((await recover(storageStart,409)).error.code,'GPU_REQUIRED');
+  const bills=async()=>(await db.query("SELECT amount,idempotency_key FROM economy_transactions WHERE entity_id=$1 AND type='NODE_UPKEEP'",[r.node])).rows;
+  const batches=async()=>(await db.query("SELECT game_ms,amount FROM wave1_training_events WHERE corporation_id=$1 AND kind='PRODUCTION' AND game_ms>=$2",[seller.id,r.at])).rows;
+  const empty=async(on)=>{
+    const w=await wave();
+    assert.equal(w.storedData,0);assert.equal(w.online,on);assert.equal(w.debt,0);
+    assert.equal(w.recovery.nodes.find(n=>n.primary).id,r.node);
+    assert.equal((await bills()).length,0);assert.equal((await batches()).length,0);return w;
+  };
+  const paid=await empty(false);
+  await at(r.at+2*hour+10*60000);
+  assert.equal((await empty(false)).credits,paid.credits);
+  await recover(start(gpu.id));
+  await at(r.at+3*hour+25*60000);
+  const gpuOnly=await empty(false);
+  assert.equal(gpuOnly.recovery.nodes.find(n=>n.id===gpu.id).on,true);
+  const gpuBills=(await db.query("SELECT count(*)::int AS n FROM economy_transactions WHERE entity_id=$1 AND type='NODE_UPKEEP' AND created_at >= (SELECT created_at FROM economy_transactions WHERE entity_id=$2 AND type='SERVER_PURCHASE')",[gpu.id,r.node])).rows[0].n;
+  assert.ok(gpuBills>0);
+  const started=await recover(storageStart);
+  const m=(await db.query('SELECT running_since,due_ms FROM wave1_meter WHERE node_id=$1',[r.node])).rows[0];
+  const since=Number(m.running_since),due=since+hour;
+  await db.query(migrate);assert.equal(Number(await pendingBill()),due);
+  console.log('AT-63 cold start: scheduled first invoice '+Math.round((Number(m.due_ms)-since)/60000)+' minutes after storage start');
+  await at(due-60000);
+  await empty(true);
+  assert.equal(Number(m.due_ms),due);
+  assert.deepEqual(await recover(storageStart),started);
+  await at(due);
+  const w=await wave();assert.equal(w.storedData,5);assert.equal(w.online,true);assert.equal(w.debt,0);
+  assert.deepEqual(await request('/wave1/replacement-storage',cmd,owner),r);
+  await wave();
+  assert.deepEqual((await batches()).map(b=>[Number(b.game_ms),b.amount]),[[due,5]]);
+  const invoices=await bills();assert.equal(invoices.length,1);assert.equal(Number(invoices[0].amount),-4);
+  assert.ok(invoices[0].idempotency_key.endsWith(':'+due));
+  console.log('PASS AT-63 cold start: offline purchase, no production or upkeep for 130 min, GPU_REQUIRED before GPU start; 75 min GPU only with independent billing and no storage activity; storage +59 min zero, +60 min one batch of 5 and one charge of 4; start and purchase replay stable');
+}
 
 async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
   const suffix=randomUUID().slice(0,8),seller=await company('Склад '+suffix),buyer=await company('Приёмка '+suffix);
@@ -112,6 +166,21 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
   assert.ok(invoices[0].idempotency_key.endsWith(':'+r.firstBill));
   assert.deepEqual((await db.query('SELECT corporation_id,units FROM wave1_meter WHERE node_id=$1',[last])).rows[0],target);
   console.log('PASS AT-63 replacement: browser purchase 800 credits, 0 data; two simultaneous confirmations and retries returned one receipt, one node and one debit; primary L1 0/100, unchanged gateway and buffer, sold stock 6 retained by buyer; at +59 min 0 units and 0 invoices, at +60 min 5 units and one invoice of 4');
+  // Use the same players for a second sale. The ordinary unpaid invoice stops both nodes.
+  await db.query('UPDATE corporations SET credits=0 WHERE id=$1',[seller.id]);
+  await db.query("UPDATE wave1_clock SET epoch=epoch-interval '1 hour'");
+  const stopped=await view(owner);
+  assert.ok(stopped.debt>0);assert.equal(stopped.online,false);
+  assert.equal(stopped.recovery.nodes.find(n=>n.id===gpu.id).on,false);
+  await db.query('UPDATE corporations SET credits=1800 WHERE id=$1',[seller.id]);
+  await request('/wave1/recovery',{action:'pay',requestId:randomUUID()},owner);
+  const stock=(await view(owner)).sales.nodes.find(n=>n.node===r.node);
+  const again=await sale(owner,{action:'create',companyId:seller.id,node:r.node,buyerName:buyer.name,
+    price:stock.price,units:stock.units,requestId:randomUUID()});
+  const nextSale={companyId:buyer.id,proposalId:again.id};
+  const q=await sale(recipient,{...nextSale,action:'preview'});
+  await sale(recipient,{...nextSale,action:'accept',price:q.price,units:q.units,debt:q.debt,requestId:randomUUID()});
+  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu});
 }
 
 export async function checkSaleProposals({db,request,company,invite,origin,browserRun}) {

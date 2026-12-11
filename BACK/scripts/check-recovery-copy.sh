@@ -52,6 +52,9 @@ apply_sale_schema(){
   if [[ -f sql/020_sale_settlement.sql ]]; then
     runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/020_sale_settlement.sql
   fi
+  if [[ -f sql/021_first_storage_start.sql ]]; then
+    runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$qa" -c 'SET ROLE cyber_mvp' -f - < sql/021_first_storage_start.sql
+  fi
 }
 if [[ -f sql/019_voluntary_sale.sql && "$mode" != sale-proposals && "$mode" != transfer-regression ]]; then
   apply_sale_schema > "$state/sale-schema.log"
@@ -74,6 +77,7 @@ if [[ "$mode" == sale-proposals ]]; then
   grep -q '^PASS sale proposal expiry' "$log"
   grep -q '^PASS AT-63 acceptance:' "$log"
   grep -q '^PASS AT-63 replacement:' "$log"
+  grep -q '^PASS AT-63 cold start:' "$log"
   echo "Evidence: $state"
   exit 0
 fi
@@ -121,6 +125,9 @@ publish_verified(){
     runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT accepted_by FROM wave1_sale_proposals LIMIT 0; SELECT total_paused_ms FROM wave1_sale_clock LIMIT 0;' >/dev/null
     if [[ -f sql/020_sale_settlement.sql ]]; then
       runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT amount FROM wave1_node_arrears LIMIT 0; SELECT due_ms FROM wave1_due_sale_debts LIMIT 0;' >/dev/null
+    fi
+    if [[ -f sql/021_first_storage_start.sql ]]; then
+      [[ "$(runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$db" -c "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='wave1_meter' AND column_name='due_ms'")" == YES ]]
     fi
   fi
   root=/opt/cyber-mvp

@@ -46,13 +46,13 @@ export async function loadMeters(c,row) {
   ), fleet AS (
     SELECT * FROM legacy UNION ALL SELECT m.node_id,m.kind,m.due_ms FROM wave1_meter m
     WHERE m.corporation_id=$1 AND NOT EXISTS(SELECT 1 FROM legacy l WHERE l.node_id=m.node_id)
-  ) SELECT l.node_id AS id,l.kind,coalesce(m.due_ms,l.due) AS due,
+  ) SELECT l.node_id AS id,l.kind,CASE WHEN m.node_id IS NULL THEN l.due ELSE m.due_ms END AS due,
     CASE WHEN m.node_id IS NULL AND $2 THEN l.due-3600000 ELSE m.running_since END AS since,
     coalesce(m.accrued,0) AS accrued,m.node_id IS NULL AS fresh,coalesce(m.units,0) AS units,m.cycle_ms,coalesce(m.selling,false) AS selling,
     coalesce(m.equipment_level,1) AS level,m.upgrade_project AS project
     FROM fleet l LEFT JOIN wave1_meter m USING(node_id)
     ORDER BY CASE l.kind WHEN 'support' THEN 0 WHEN 'gpu' THEN 1 ELSE 2 END,l.node_id`,[row.corporation_id,row.online]);
-  return rows.map(m=>({...m,due:Number(m.due),cycle:m.cycle_ms===null?null:Number(m.cycle_ms),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
+  return rows.map(m=>({...m,due:m.due===null?null:Number(m.due),cycle:m.cycle_ms===null?null:Number(m.cycle_ms),since:m.since===null?null:Number(m.since),accrued:Number(m.accrued)}));
 }
 export async function saveMeters(c,id,meters) {
   for(const m of meters.filter(m=>m.dirty||m.fresh)) {
@@ -80,7 +80,8 @@ export function stopMeters(meters,at) {
   for(const m of meters.filter(running)) {accrue(m,at);m.since=null;m.cycle=null;m.dirty=true;}
 }
 export function startMeter(m,at) {
-  if(m.due<=at) m.due+=hour*(1+Math.floor((at-m.due)/hour));
+  if(m.due===null) m.due=at+hour;
+  else if(m.due<=at) m.due+=hour*(1+Math.floor((at-m.due)/hour));
   m.since=at;m.dirty=true;
 }
 export function nextInvoice(meters) {

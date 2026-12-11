@@ -46,7 +46,7 @@ export async function buyReplacement(c,row,meters,now,actor,cmd,fail,ledger) {
   await c.query(`INSERT INTO nodes(id,corporation_id,owner_type,name,server_type,difficulty,parent_node_id,visibility)
     VALUES($1,$2,'PLAYER','Хранилище L1','INFORMATION',1,$3,'BEHIND_GATEWAY')`,[node,company,row.gateway_id]);
   await c.query(`INSERT INTO wave1_meter(node_id,corporation_id,kind,due_ms,running_since,acquired_ms,bought_basis)
-    VALUES($1,$2,'storage',$3,$4,$5,$6)`,[node,company,due,online?now:null,now,price]);
+    VALUES($1,$2,'storage',$3,$4,$5,$6)`,[node,company,online?due:null,online?now:null,now,price]);
   await c.query(`UPDATE wave1_companies SET storage_id=$2,stored_data=0,mode='accumulate',auto_sell=false,
     online=$3,next_storage=$4 WHERE corporation_id=$1`,[company,node,online,due]);
   const {rows:[balance]}=await c.query('UPDATE corporations SET credits=credits-$2 WHERE id=$1 RETURNING credits',[company,price]);
