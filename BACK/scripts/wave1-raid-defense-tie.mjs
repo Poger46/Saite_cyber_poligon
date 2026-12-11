@@ -124,6 +124,42 @@ async function runCase({db,request,company,invite,origin,restart,crashBetween,cr
   assert.equal(revokes,1);
   const mode=crashAfter?' after-commit':crashBetween?' crash':restart?' restart':'';
   console.log(`PASS raid defense tie${mode}: first=${first}, ${lost?'lost HTTP reply='+lost+', ':''}game_ms=${deadline}, transferId=${order.transfer}, sequence_id=${order.revoke}, Alpha/Gamma=${final.stocks.join('/')}, reserve=10->0, deliveries=${final.events.length}, session revoked, concurrent retries stable`);
+  if(!restart) {
+    // Keep the new transfer pending at a fixed game time while retrying the old version.
+    await cmd(a,'play');
+    for(const node of ['A1','D1','G1','EXIT']) await cmd(a,'move',{node});
+    await cmd(a,'decode');await setTime(await due(alpha));
+    const next=await cmd(a,'transfer',{amount:shipment.amount});
+    assert.ok(next.version>shipment.version);
+    assert.deepEqual(next,{...shipment,version:next.version});
+    const nextReceipt={...accepted,version:next.version};
+    const latest=async()=>(await view(a)).training.latestTransfer;
+    const transferState=()=>one("SELECT state->>'transferId' AS id,state->>'due' AS due FROM wave1_training WHERE corporation_id=$1",[alpha.id]);
+    const active=await transferState();
+    assert.ok(active.id && Number(active.due)>deadline);
+    const before=await snapshot();
+    assert.equal(before.phase,'transferring');
+    assert.deepEqual(before.stocks,final.stocks);
+    assert.deepEqual(before.events,final.events);
+    assert.equal(before.reserved,10);
+    assert.deepEqual(await latest(),{command:next,receipt:nextReceipt});
+
+    const replies=await Promise.all([send(shipment,a),send(next,a),send(shipment,a)]);
+    assert.deepEqual(replies,[transferReceipt,nextReceipt,transferReceipt]);
+    assert.deepEqual(await snapshot(),before);
+    assert.deepEqual(await transferState(),active);
+    assert.deepEqual(await latest(),{command:next,receipt:nextReceipt});
+
+    await setTime(Number(active.due));
+    const settled=await snapshot();
+    assert.deepEqual(settled.stocks,[before.stocks[0]+10,before.stocks[1]-10]);
+    assert.equal(settled.reserved,0);
+    assert.deepEqual(settled.events,[...before.events,{amount:10,game_ms:active.due,source_id:gamma.id}]);
+    assert.deepEqual(await send(next,a),{...nextReceipt,status:'delivered',delivered:10,reserved:0});
+    assert.deepEqual(await send(shipment,a),transferReceipt);
+    assert.deepEqual(await snapshot(),settled);
+    console.log(`PASS historical transfer: old=${shipment.version}/${transferReceipt.status}/${transferReceipt.delivered}, new=${next.version}/pending, active reservation=10, stocks=${before.stocks.join('/')}, after new delivery=${settled.stocks.join('/')}, reserve=0, delivery records=${settled.events.length}`);
+  }
 }
 
 // Use a fresh socket to distinguish zero response bytes from a truncated response body.
