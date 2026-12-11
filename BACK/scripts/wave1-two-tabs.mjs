@@ -377,7 +377,7 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await warehouse.getByText(/Доставлено 10 из 10/).waitFor();
       await page.locator('#returnMap').click();
       await page.locator(`.map-node-button[data-id="${gateway}"]`).waitFor();
-      assert.equal(await page.locator('.map-node-button:not(.gateway)').count(),0);
+      await page.locator(`.map-node-button[data-id="${storage}"]`).waitFor();
       return {commands};
     }
     if(scenario==='internal-segment') {
@@ -409,11 +409,12 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       }
       await a.locator('#returnMap').click();
       await a.locator(`.map-node-button[data-id="${gateway}"]`).waitFor();
-      assert.equal(await a.locator('.map-node-button:not(.gateway)').count(),0);
+      await a.locator(`.map-node-button[data-id="${storage}"]`).waitFor();
       return {passed:true};
     }
     if(scenario==='gateway-discovery') {
-      const {ownA,ownB,foreign}=attempt;
+      const {ownA,ownB,gamma}=attempt;
+      const [foreign,,storage]=gamma;
       const beta=await browser.newContext();
       await beta.addInitScript(value=>localStorage.setItem('hvdToken',value),change.token);
       for (const ctx of [context,beta]) await ctx.addInitScript(()=>{
@@ -440,7 +441,12 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         await nodes.first().waitFor();
         assert.deepEqual((await nodes.evaluateAll(els=>els.map(e=>e.dataset.id))).sort(),expected.toSorted());
         await page.locator('#mapSearch').fill('Гамма QA');
-        assert.equal(await nodes.count(),expected.includes(foreign)?1:0);
+        assert.equal(await nodes.count(),expected.includes(foreign)?gamma.length:0);
+        if(expected.includes(foreign)) {
+          await page.locator(`.map-node-button[data-id="${storage}"]`).click();
+          await page.getByText('Для действий внутри сети откройте сеанс через её шлюз.').waitFor();
+          assert.equal(await page.locator('.map-inspector [data-action="attack"]').count(),0);
+        }
         await page.locator('#mapSearch').fill('');
         await page.locator('[data-tab="terminal"]').click();
         await page.locator('#cliInput').fill('nodes');
@@ -457,15 +463,15 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
         try { await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'),null,{polling:100}); }
         catch(error) { throw new Error('Missing initial map snapshot. '+diagnostics.slice(-16).join(', '),{cause:error}); }
         const snapshot=await page.evaluate(()=>window.discoveryEvents.find(e=>e.type==='state.snapshot').payload.nodes);
-        assert.deepEqual(snapshot.map(n=>n.id),[own]);
-        await map(page,[own]);
+        assert.deepEqual(snapshot.map(n=>n.id).sort(),own.toSorted());
+        await map(page,own);
       }
       await a.locator('#nodes [data-command="discover"]').click();
       await a.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='gateway-discovery'));
       await a.locator(`.map-node-button[data-id="${foreign}"]`).waitFor();
-      await map(a,[ownA,foreign]);await map(b,[ownB]);
+      await map(a,[...ownA,...gamma]);await map(b,ownB);
       assert.equal(await b.evaluate(()=>window.discoveryEvents.filter(e=>e.type==='gateway-discovery').length),0);
-      for(const [page,expected] of [[a,[ownA,foreign]],[b,[ownB]]]) {
+      for(const [page,expected] of [[a,[...ownA,...gamma]],[b,ownB]]) {
         await page.reload();
         await page.waitForFunction(()=>window.discoveryEvents.some(e=>e.type==='state.snapshot'));
         const ids=await page.evaluate(()=>window.discoveryEvents[0].payload.nodes.map(n=>n.id));

@@ -25,7 +25,7 @@ export async function checkSegment({db,request,company,invite,origin}) {
   for(const [corp,token] of [[alpha,a],[beta,b]]) {
     await cmd(token,'discover');await jump(await due(corp));
     const map=(await me(token)).nodes;
-    assert.ok(map.every(n=>n.is_gateway) && map.some(n=>n.id===gateway));
+    assert.deepEqual(map.filter(n=>n.corporation_id===gamma.id).map(n=>n.id).sort(),[gateway,gpu,storage].sort());
     await denied(token);
   }
   await cmd(a,'scan',{gateway});await jump(await due(alpha));
@@ -53,7 +53,7 @@ export async function checkSegment({db,request,company,invite,origin}) {
   await denied(a);await denied(peer);await denied(b);
   for(const token of [a,b]) {
     const map=(await me(token)).nodes;
-    assert.ok(map.every(n=>n.is_gateway) && map.some(n=>n.id===gateway));
+    assert.deepEqual(map.filter(n=>n.corporation_id===gamma.id).map(n=>n.id).sort(),[gateway,gpu,storage].sort());
   }
-  console.log('PASS internal segment: two discoveries, only Alpha won; eligible Alpha members saw Gamma GPU and storage; Beta denied via URL and API; expiry WIN+1800000ms, final millisecond allowed, deadline denied, open page cleared, global maps gateways only');
+  console.log('PASS internal segment: two discoveries, only Alpha won; eligible Alpha members saw Gamma GPU and storage; Beta denied via URL and API; expiry WIN+1800000ms, final millisecond allowed, deadline denied, open page cleared, discovered topology remains on both maps');
 }

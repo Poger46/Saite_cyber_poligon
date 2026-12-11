@@ -10,12 +10,14 @@ export async function checkDiscovery({db,request,company,invite,origin}) {
   const alpha=await company('Альфа QA'), beta=await company('Бета QA'), target=await company('Гамма QA');
   const a=await invite(alpha,'qa_scan_alpha','OWNER',true), b=await invite(beta,'qa_scan_beta','OWNER',true);
   const member=await invite(alpha,'qa_scan_member','MEMBER');
-  const gateway=async corp=>(await one('SELECT gateway_id FROM wave1_companies WHERE corporation_id=$1',[corp.id])).gateway_id;
-  const foreign=await gateway(target), ownA=await gateway(alpha), ownB=await gateway(beta);
+  const network=async corp=>Object.values(await one('SELECT gateway_id,gpu_id,storage_id FROM wave1_companies WHERE corporation_id=$1',[corp.id]));
+  const ownA=await network(alpha), ownB=await network(beta), gamma=await network(target);
+  const [foreign,gpu,storage]=gamma;
+  await db.query('UPDATE nodes SET parent_node_id=$2 WHERE id=$1',[storage,gpu]);
   // Give the test target the earliest creation time without changing any restored discoveries.
   await db.query("UPDATE nodes SET created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[foreign]);
   const before=await me(a), ids=state=>state.nodes.map(n=>n.id).sort();
-  assert.deepEqual(ids(before),[ownA]);assert.deepEqual(ids(await me(b)),[ownB]);
+  assert.deepEqual(ids(before),ownA.toSorted());assert.deepEqual(ids(await me(b)),ownB.toSorted());
   const command={action:'discover',version:before.wave.training.version};
   await request('/wave1/training',command,member,403);
   await request('/incidents',{targetNodeId:foreign,version:command.version},a,404);
@@ -31,20 +33,25 @@ export async function checkDiscovery({db,request,company,invite,origin}) {
     assert.ok(deadline,'The map button must start a scan');
     await request('/wave1/training',command,a);
     const active=await me(a);
-    assert.deepEqual(ids(active),[ownA]);
+    assert.deepEqual(ids(active),ownA.toSorted());
     assert.equal(active.wave.externalData,before.wave.externalData-2);
     assert.equal(active.wave.training.actions,before.wave.training.actions-1);
     assert.ok(!JSON.stringify(active).includes(foreign));
     await jump(deadline-1000);
     const nearing=await me(a);
     assert.ok(nearing.wave.recovery.now<deadline);
-    assert.deepEqual(ids(nearing),[ownA]);
+    assert.deepEqual(ids(nearing),ownA.toSorted());
     await jump(deadline);
     assert.ok((await request('/cli',{input:'nodes'},a)).output.some(line=>line.startsWith(foreign)));
   }
-  await Promise.all([browserRun({origin,token:a,change:{token:b},scenario:'gateway-discovery',attempt:{ownA,ownB,foreign}}),advanceAfterPurchase()]);
-  assert.deepEqual(ids(await me(member)),[ownA,foreign].sort());
-  assert.deepEqual(ids(await me(b)),[ownB]);
+  await Promise.all([browserRun({origin,token:a,change:{token:b},scenario:'gateway-discovery',attempt:{ownA,ownB,gamma}}),advanceAfterPurchase()]);
+  const learned=await me(member);
+  assert.deepEqual(ids(learned),[...ownA,...gamma].sort());
+  assert.equal(learned.nodes.find(n=>n.id===storage).parent_node_id,gpu);
+  assert.equal(learned.nodes.find(n=>n.id===storage).map_gateway_id,foreign);
+  await request('/wave1/gateways/'+foreign+'/segment',null,a,404);
+  await request('/cli',{input:'connect '+storage},a,404);
+  assert.deepEqual(ids(await me(b)),ownB.toSorted());
   const events=await db.query("SELECT player_id FROM event_log WHERE event_type='gateway-discovery' ORDER BY player_id");
   const members=[before.player.id,(await me(member)).player.id];
   assert.deepEqual(events.rows.filter(e=>members.includes(e.player_id)).map(e=>e.player_id),members.sort());

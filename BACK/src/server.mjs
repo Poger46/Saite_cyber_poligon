@@ -634,7 +634,7 @@ async function api(req, res, url) {
     const args=source.split(/\s+/);
     if(args[0]==='nodes') return json(res,200,{output:rows.map(n=>`${n.id} ${n.name} · ${n.corporation_name||'Системная цель'}`),currentPath:'/'});
     if(args[0]==='connect') {
-      if(!rows.some(n=>n.id===args[1] && n.corporation_id!==corporation?.id)) fail(404,'NODE_NOT_DISCOVERED','Выберите обнаруженный чужой шлюз');
+      if(!rows.some(n=>n.id===args[1] && n.is_gateway && n.corporation_id!==corporation?.id)) fail(404,'NODE_NOT_DISCOVERED','Выберите обнаруженный чужой шлюз');
       return json(res,200,{action:{type:'ATTACK',targetNodeId:args[1]},currentPath:'/'});
     }
     if(args[0]==='help') return json(res,200,{output:['nodes · connect <ID>'],currentPath:'/'});

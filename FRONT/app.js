@@ -219,6 +219,15 @@ function gatewayRaidControls(node, t) {
 }
 
 function mapInspector(node, corporation) {
+  if (state.wave && node.map_internal) {
+    const own=node.corporation_id===corporation?.id;
+    const gateway=node.map_gateway_id;
+    const parent=state.nodes.find(n=>n.id===node.parent_node_id);
+    const open=gateway && (own || activeSegmentGateway()===gateway);
+    return `<aside class="map-inspector"><h3>${esc(node.name)}</h3><p>${esc(node.corporation_name||'Системная сеть')}</p>
+      ${parent?`<p>Подключён к узлу «${esc(parent.name)}»</p>`:''}
+      ${open?segmentLink(gateway):!own?'<p>Для действий внутри сети откройте сеанс через её шлюз.</p>':''}</aside>`;
+  }
   const own = corporation && node.corporation_id === corporation.id; const manager = mayManageNode(node, corporation); const loot = node.loot || {};
   const playableGateway=state.wave?.training && node.is_gateway && node.owner_type==="PLAYER" && !own;
   const actions = playableGateway ? gatewayRaidControls(node,state.wave.training) : targetState(node, corporation) === "attackable" ? button(node.is_gateway ? "Взломать шлюз" : "Начать атаку", "attack", `data-id="${node.id}"`) : manager && !node.is_gateway && node.status==="AVAILABLE" ? ["firewall","intrusion_detection","encryption","compute","recovery"].map((type)=>button(`${type} ${Number(node.upgrades?.[type]||0)}→${Number(node.upgrades?.[type]||0)+1}`,"upgrade-node",`data-id="${node.id}" data-upgrade-type="${type}"`,"small")).join("")+button("Архивировать","archive-node",`data-id="${node.id}"`,"danger small") : manager&&node.status==="ARCHIVED"?button("Продать сервер","sell-node",`data-id="${node.id}"`,"danger"):"";

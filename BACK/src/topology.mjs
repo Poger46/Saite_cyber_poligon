@@ -12,10 +12,22 @@ const discoveryJoin = "LEFT JOIN node_discoveries d ON d.node_id=n.id AND d.corp
 
 export async function gatewayMap(c, corporation) {
   if (!corporation) return {rows:[]};
-  return c.query(`SELECT n.id,n.name,n.corporation_id,n.owner_type,n.server_type,n.difficulty,
-      n.difficulty_rating,n.status,n.is_gateway,c.name AS corporation_name,d.node_id IS NOT NULL AS discovered
-    FROM nodes n LEFT JOIN corporations c ON c.id=n.corporation_id ${discoveryJoin}
-    WHERE ${publicGateway} AND (n.corporation_id=$1 OR d.node_id IS NOT NULL)
+  return c.query(`WITH RECURSIVE visible(id,corp,gateway) AS (
+      SELECT n.id,n.corporation_id,n.id FROM nodes n ${discoveryJoin}
+      WHERE ${publicGateway} AND (n.corporation_id=$1 OR d.node_id IS NOT NULL)
+      UNION
+      SELECT n.id,n.corporation_id,v.gateway FROM visible v JOIN nodes n ON n.parent_node_id=v.id
+      WHERE NOT n.is_gateway AND n.status NOT IN ('SOLD','ARCHIVED')
+        AND n.corporation_id IS NOT DISTINCT FROM v.corp
+    ) SELECT n.id,n.name,n.corporation_id,n.owner_type,n.server_type,n.difficulty,
+      n.difficulty_rating,n.status,n.is_gateway,c.name AS corporation_name,
+      v.gateway AS map_gateway_id,NOT n.is_gateway AS map_internal,
+      CASE WHEN parent.corporation_id IS NOT DISTINCT FROM n.corporation_id AND
+        (n.corporation_id=$1 OR parent.id IN (SELECT id FROM visible)) THEN parent.id END AS parent_node_id,
+      v.id IS NOT NULL AND n.corporation_id IS DISTINCT FROM $1 AS discovered
+    FROM nodes n LEFT JOIN corporations c ON c.id=n.corporation_id
+    LEFT JOIN visible v ON v.id=n.id LEFT JOIN nodes parent ON parent.id=n.parent_node_id
+    WHERE (n.corporation_id=$1 AND n.status<>'SOLD') OR v.id IS NOT NULL
     ORDER BY n.created_at,n.id`,[corporation]);
 }
 

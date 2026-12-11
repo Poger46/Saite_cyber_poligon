@@ -67,6 +67,7 @@ def main():
     parser.add_argument("--release-check", action="store_true", help="Exercise the full local runtime and frontend on a restored copy")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gateway-discovery-only", action="store_true", help="Verify paid gateway discovery and two independent maps on a restore")
+    mode.add_argument("--map-visibility-only", action="store_true", help="Check own and discovered topology, temporary access and map raid")
     mode.add_argument("--raid-rewards-only", action="store_true", help="Verify per-gateway payouts, map raid and training raid on independent restores")
     mode.add_argument("--raid-memory-only", action="store_true", help="Verify a map raid and approval of the applicant's memory upgrade on one restore")
     mode.add_argument("--raid-transfer-boundaries", action="store_true", help="Verify session expiry and warehouse sale during a transfer on separate restores")
@@ -183,7 +184,7 @@ def main():
         if args.equipment_buyer_default_only:
             operation = "equipment-buyer-default"
             artifacts["scripts/wave1-funded-default.mjs"] = back / "scripts/wave1-funded-default.mjs"
-    if args.transfer_regression or args.gateway_discovery_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries or args.raid_shared_quota or args.game_backdoor or args.raid_release_only:
+    if args.transfer_regression or args.gateway_discovery_only or args.map_visibility_only or args.raid_rewards_only or args.raid_memory_only or args.raid_transfer_boundaries or args.raid_shared_quota or args.game_backdoor or args.raid_release_only:
         if not args.two_tabs and not (args.raid_shared_quota or args.game_backdoor):
             parser.error("Transfer regression needs --two-tabs for browser confirmations")
         operation = "transfer-regression" if args.transfer_regression else "gateway-discovery"
@@ -265,6 +266,8 @@ def main():
                     command += (" " if args.two_tabs else " api ") + "game-backdoor"
                 if args.raid_release_only:
                     command += " raid-release"
+                if args.map_visibility_only:
+                    command += " map-visibility"
                 if args.raid_shared_quota:
                     command += (" " if args.two_tabs else " api ") + "raid-shared-quota"
                 stdin, stdout, stderr = ssh.exec_command(command, timeout=300)
