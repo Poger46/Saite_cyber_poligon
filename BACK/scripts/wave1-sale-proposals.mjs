@@ -268,14 +268,14 @@ async function checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,due,start,
       const left=last && !missed?0:fees[1]-shortBy;
       assert.deepEqual([current.debt,Number(current.credits),current.online,current.storedData],[missed?fees[1]:0,left,!missed,15]);
       assert.ok(current.recovery.nodes.every(n=>n.on===!missed));
-      if(shortBy && m.kind==='gpu') {
+      if(minute<480 && shortBy && m.kind==='gpu') {
         assert.deepEqual([units,fees[0],current.credits],[9,6,'3']);
         await c.query('SAVEPOINT before_gateway_top_up');
         await checkSaleOneMinuteBeforeBill({c,command,state,setTime,fleet,oldDebt,meters,billMinute:minute+60});
         await c.query('ROLLBACK TO before_gateway_top_up');
         const cycle=Number((await c.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[fleet.id])).rows[0].next_storage);
         await verifyExactStorageSale(c,timed,opts,fleet,oldDebt,cycle,storageDue,setTime,minute+60);
-        if(minute===360) await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,420);
+        await checkRecoveryAfterExactSale(c,timed,opts,fleet,oldDebt,storageDue,cycle+1,setTime,minute+60);
         await c.query('ROLLBACK TO before_gateway_top_up');
         await c.query('RELEASE SAVEPOINT before_gateway_top_up');
       }
