@@ -3,6 +3,10 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
 import {createServer as createHttpServer} from 'node:http';
 import {readFile,readdir} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import pg from 'pg';
 
 // The normal demo requires an empty database. Recovery can also run on an explicitly named restored copy.
@@ -39,7 +43,8 @@ const restartScenario=process.env.KIT_RESTART_PHASE?.split('-')[0];
 const restartModule={boundaries:'./wave1-kit-boundaries.mjs',decision:'./wave1-kit-decisions.mjs',lower:'./wave1-kit-lower.mjs'}[restartScenario]??'./wave1-kit-restart-cases.mjs';
 const kitRestart=process.argv.includes('--kit-restart-copy')?await import(restartModule):null;
 if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
-await import('../src/server.mjs');
+const saleCopy=process.argv.includes('--economy-audit-copy') && process.env.ECONOMY_SUITE==='sale-proposals';
+if(!saleCopy) await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
   const body=await res.json();
@@ -97,7 +102,40 @@ try {
     if(suite==='sale-proposals') {
       const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
       const {browserRun}=await import('./copy-browser.mjs');
-      await checkSaleProposals({db,request,company,invite,origin,browserRun});
+      let worker;
+      async function launch() {
+        worker=spawn(process.execPath,[fileURLToPath(new URL('../src/server.mjs',import.meta.url))],{stdio:['ignore','inherit','inherit']});
+        await once(worker,'spawn');
+        const deadline=Date.now()+15000;
+        while(Date.now()<deadline && worker.exitCode===null && !worker.signalCode) {
+          const ready=await fetch(origin+'/api/v1/ready',{signal:AbortSignal.timeout(1500)}).catch(()=>null);
+          if(ready?.ok) {
+            const runtime=await request('/operator/runtime',null,admin);
+            assert.equal(runtime.workerPid,worker.pid);assert.equal(runtime.sweepLeader,true);
+            return worker.pid;
+          }
+          await delay(100);
+        }
+        throw Error('Restored game server did not become ready');
+      }
+      async function stop() {
+        if(!worker?.pid || worker.exitCode!==null || worker.signalCode) return;
+        const finished=once(worker,'exit');
+        worker.kill('SIGTERM');
+        const [code]=await finished;
+        assert.equal(code,0,'Restored game server did not stop cleanly');
+      }
+      async function restart() {
+        const before=worker.pid;
+        await stop();
+        const after=await launch();
+        assert.notEqual(after,before);
+        return {before,after};
+      }
+      try {
+        await launch();
+        await checkSaleProposals({db,request,company,invite,origin,browserRun,restart});
+      } finally {await stop();}
       await db.end();process.exit(0);
     }
     if(['equipment-lot','unsold-equipment','unsold-variations','equipment-relot','equipment-buyer-default'].includes(suite)) {

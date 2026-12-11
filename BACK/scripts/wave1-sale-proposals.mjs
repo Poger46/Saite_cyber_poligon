@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { withdraw,depositCorporate } from '../src/storage-lots.mjs';
 
-async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu}) {
+async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gpu,restart}) {
   const hour=3600000;
   const wave=async()=>(await request('/me',null,owner)).wave;
   const at=t=>db.query("UPDATE wave1_clock SET epoch=clock_timestamp()-($1::bigint*interval '1 millisecond')",[t]);
@@ -42,21 +43,41 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   const since=Number(m.running_since),due=since+hour;
   await db.query(migrate);assert.equal(Number(await pendingBill()),due);
   console.log('AT-63 cold start: scheduled first invoice '+Math.round((Number(m.due_ms)-since)/60000)+' minutes after storage start');
+  const schedule=async()=>(await db.query(`SELECT w.stored_data,w.online,w.next_storage,m.running_since,m.due_ms
+    FROM wave1_companies w JOIN wave1_meter m ON w.storage_id=m.node_id
+    WHERE w.corporation_id=$1 AND m.node_id=$2`,[seller.id,r.node])).rows[0];
+  await at(since+30*60000);
+  const before=await schedule();
+  assert.equal(before.online,true);assert.equal(before.stored_data,0);
+  assert.equal(Number(before.running_since),since);assert.equal(Number(before.next_storage),due);assert.equal(Number(before.due_ms),due);
+  assert.equal((await batches()).length,0);assert.equal((await bills()).length,0);
+  const processes=await restart();
+  assert.deepEqual(await schedule(),before);
   await at(due-60000);
-  await empty(true);
-  assert.equal(Number(m.due_ms),due);
-  assert.deepEqual(await recover(storageStart),started);
+  assert.deepEqual(await schedule(),before);
+  assert.equal((await batches()).length,0);assert.equal((await bills()).length,0);
   await at(due);
+  // Only the background scheduler may process the deadline. GET /me also settles the company.
+  const timeout=Date.now()+20000;
+  while((await schedule()).stored_data===0 && Date.now()<timeout) await delay(200);
+  const first=await schedule();
+  assert.equal(first.stored_data,5);assert.equal(Number(first.next_storage),due+hour);assert.equal(Number(first.due_ms),due+hour);
+  assert.deepEqual((await batches()).map(b=>[Number(b.game_ms),b.amount]),[[due,5]]);
+  const scheduledBills=await bills();
+  assert.equal(scheduledBills.length,1);assert.equal(Number(scheduledBills[0].amount),-4);
+  assert.ok(scheduledBills[0].idempotency_key.endsWith(':'+due));
+  assert.deepEqual(await recover(storageStart),started);
   const w=await wave();assert.equal(w.storedData,5);assert.equal(w.online,true);assert.equal(w.debt,0);
   assert.deepEqual(await request('/wave1/replacement-storage',cmd,owner),r);
   await wave();
   assert.deepEqual((await batches()).map(b=>[Number(b.game_ms),b.amount]),[[due,5]]);
   const invoices=await bills();assert.equal(invoices.length,1);assert.equal(Number(invoices[0].amount),-4);
   assert.ok(invoices[0].idempotency_key.endsWith(':'+due));
+  console.log(`PASS AT-63 storage restart: +30 min PID ${processes.before} -> ${processes.after}; original deadlines retained; +59 min zero batches and bills; +60 min scheduler posted 5 units and one 4-credit bill without a player request; replay did not duplicate either`);
   console.log('PASS AT-63 cold start: offline purchase, no production or upkeep for 130 min, GPU_REQUIRED before GPU start; 75 min GPU only with independent billing and no storage activity; storage +59 min zero, +60 min one batch of 5 and one charge of 4; start and purchase replay stable');
 }
 
-async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
+async function checkAcceptance({db,request,company,invite,origin,browserRun,restart}) {
   const suffix=randomUUID().slice(0,8),seller=await company('Склад '+suffix),buyer=await company('Приёмка '+suffix);
   const owner=await invite(seller,'stock_'+suffix,'OWNER'),recipient=await invite(buyer,'take_'+suffix,'OWNER');
   const view=async token=>(await request('/me',null,token)).wave;
@@ -180,11 +201,11 @@ async function checkAcceptance({db,request,company,invite,origin,browserRun}) {
   const nextSale={companyId:buyer.id,proposalId:again.id};
   const q=await sale(recipient,{...nextSale,action:'preview'});
   await sale(recipient,{...nextSale,action:'accept',price:q.price,units:q.units,debt:q.debt,requestId:randomUUID()});
-  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu});
+  await checkColdStart({db,request,origin,browserRun,owner,seller,sale:again.id,gpu,restart});
 }
 
-export async function checkSaleProposals({db,request,company,invite,origin,browserRun}) {
-  await checkAcceptance({db,request,company,invite,origin,browserRun});
+export async function checkSaleProposals({db,request,company,invite,origin,browserRun,restart}) {
+  await checkAcceptance({db,request,company,invite,origin,browserRun,restart});
   const suffix=randomUUID().slice(0,8);
   const buyerName='Покупатель '+suffix;
   const seller=await company('Продавец '+suffix), buyer=await company(buyerName);

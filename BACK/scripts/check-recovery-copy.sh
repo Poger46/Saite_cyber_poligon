@@ -78,6 +78,7 @@ if [[ "$mode" == sale-proposals ]]; then
   grep -q '^PASS AT-63 acceptance:' "$log"
   grep -q '^PASS AT-63 replacement:' "$log"
   grep -q '^PASS AT-63 cold start:' "$log"
+  grep -q '^PASS AT-63 storage restart:' "$log"
   echo "Evidence: $state"
   exit 0
 fi
