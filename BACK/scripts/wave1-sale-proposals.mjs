@@ -206,7 +206,8 @@ async function checkRecoveryAfter300(db,request,fleets,at,since) {
     const rates={gpu:6,storage:4};
     const fee=(m,start)=>Math.floor((Number(m.accrued)+(Number(m.due_ms)-start)*rates[m.kind])/3600000);
     const fees=meters.map(m=>fee(m,wave.recovery.now));
-    const needed=debt+fees[0]+fees[1];
+    const needed=debt+fees[0]+fees[1]-fleet.shortAfter300;
+    assert.deepEqual(fees,[4,4]);
     const act=(action,fields={})=>request('/wave1/recovery',{action,requestId:randomUUID(),...fields},owner);
     const sale=await act('sell',{amount:needed});
     assert.deepEqual([sale.credits,sale.externalData],[String(needed),wave.externalData-needed]);
@@ -216,23 +217,46 @@ async function checkRecoveryAfter300(db,request,fleets,at,since) {
     const started=(await request('/me',null,owner)).wave;
     assert.deepEqual([started.online,started.storedData,started.credits],[true,15,String(needed-debt)]);
     assert.ok(started.recovery.nodes.every(n=>n.on));
-    assert.ok(started.recovery.storageForecast.disconnectAt>since+360*60000);
-    plans.push({fleet,debt,fees,needed});
+    const billAt=since+360*60000;
+    const {rows:[row]}=await db.query('SELECT next_storage FROM wave1_companies WHERE corporation_id=$1',[id]);
+    const cycle=Number(row.next_storage);
+    assert.ok(cycle>billAt);
+    if(fleet.shortAfter300) {
+      assert.deepEqual([started.recovery.storageForecast.disconnectAt,started.recovery.problem.at,started.recovery.problem.node],
+        [billAt,billAt,meters[1].node_id]);
+    } else assert.ok(started.recovery.storageForecast.disconnectAt>billAt);
+    plans.push({fleet,debt,fees,needed,cycle});
   }
-  for(const minute of [340,360]) {
+  for(const minute of [340,359,360]) {
     await at(since+minute*60000);
     for(const {fleet,debt,fees,needed} of plans) {
       const {wave}=await request('/me',null,fleet.owner);
-      const {w,nodes,bills}=await shortageState(db,fleet);
+      const {w,nodes,bills,batches}=await shortageState(db,fleet);
       const actual=bills.map(e=>[(Number(e.idempotency_key.split(':').at(-1))-since)/60000,e.kind,e.type,Number(e.amount),Number(e.balance_after)])
         .filter(([t])=>t>300);
-      const expected=[[340,'gpu','NODE_UPKEEP',-fees[0],fees[1]]];
-      if(minute===360) expected.push([360,'storage','NODE_UPKEEP',-fees[1],0]);
+      const left=fees[1]-fleet.shortAfter300;
+      const missed=minute===360 && fleet.shortAfter300===1;
+      const expected=[[340,'gpu','NODE_UPKEEP',-fees[0],left]];
+      if(minute===360) expected.push(missed?[360,'storage','UPKEEP_DEBT',0,left]:[360,'storage','NODE_UPKEEP',-fees[1],0]);
       assert.deepEqual(actual,expected);
-      assert.deepEqual([wave.online,wave.debt,Number(wave.credits),w.auction_case],[true,0,expected.at(-1)[4],null]);
-      assert.ok(nodes.every(n=>n.running_since!==null && n.arrears===null));
-      if(minute===360) console.log(`PASS AT-63 recovery after 300: debt=${debt}, predicted sale=actual sale=${needed}, forecast=actual GPU@340=${fees[0]} storage@360=${fees[1]}, cash=0, debt cleared, both online`);
+      assert.deepEqual([wave.online,wave.debt,Number(wave.credits),Boolean(w.auction_case)],[!missed,missed?fees[1]:0,expected.at(-1)[4],missed]);
+      assert.ok(nodes.every(n=>(n.running_since!==null)===!missed));
+      assert.deepEqual(nodes.map(n=>[n.kind,Number(n.arrears)]),[['gpu',0],['storage',missed?fees[1]:0]]);
+      if(fleet.shortAfter300) {
+        assert.equal(wave.storedData,15);
+        assert.ok(batches.every(b=>Number(b.game_ms)<since+300*60000));
+        if(missed) assert.equal(Number(w.auction_due)-7*24*3600000,since+360*60000);
+      } else if(minute===360) console.log(`PASS AT-63 recovery after 300: debt=${debt}, predicted sale=actual sale=${needed}, forecast=actual GPU@340=${fees[0]} storage@360=${fees[1]}, cash=0, debt cleared, both online`);
     }
+  }
+  await at(Math.max(...plans.map(p=>p.cycle))+1000);
+  for(const {fleet,cycle,debt,needed} of plans) {
+    const {wave}=await request('/me',null,fleet.owner);
+    const {batches}=await shortageState(db,fleet);
+    const produced=batches.filter(b=>Number(b.game_ms)>since+300*60000).map(b=>[Number(b.game_ms),b.amount]);
+    assert.deepEqual(produced,fleet.shortAfter300?[]:[[cycle,5]]);
+    assert.equal(wave.storedData,fleet.shortAfter300?15:20);
+    if(fleet.shortAfter300) console.log(`PASS AT-63 short recovery after 300: debt=${debt}, sold=${needed}, cash after pay=7, GPU@340 paid 4, both on at +359, forecast=actual storage@360 unpaid 4, both off, cash=3, new debt=4, scheduled batch +${((cycle-since)/60000).toFixed(4)} cancelled, stock=15`);
   }
 }
 
@@ -276,9 +300,11 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   const fleets=[];
   for(const balance of [6,10]) fleets.push(await outageFleet(db,company,since,balance));
   const recoveryFleets=[];
-  for(const balance of [6,10]) for(const shortBy of [0,1]) {
+  for(const balance of [6,10]) for(const [shortBy,shortAfter300] of [[0,0],[1,0],[0,1]]) {
     const fleet=await outageFleet(db,company,since,balance);
     fleet.shortBy=shortBy;
+    fleet.shortAfter300=shortAfter300;
+    if(shortAfter300) fleet.owner=await invite(fleet,'recover_'+randomUUID().slice(0,8),'OWNER');
     recoveryFleets.push(fleet);
   }
   await db.query(migrate);assert.equal(Number(await pendingBill()),due);
@@ -292,7 +318,7 @@ async function checkColdStart({db,request,origin,browserRun,owner,seller,sale,gp
   assert.equal(Number(before.running_since),since);assert.equal(Number(before.next_storage),due);assert.equal(Number(before.due_ms),due);
   assert.equal((await batches()).length,0);assert.equal((await bills()).length,0);
   const processes=await restart();
-  for(const fleet of recoveryFleets) fleet.owner=await invite(fleet,'recover_'+randomUUID().slice(0,8),'OWNER');
+  for(const fleet of recoveryFleets.filter(f=>!f.owner)) fleet.owner=await invite(fleet,'recover_'+randomUUID().slice(0,8),'OWNER');
   assert.deepEqual(await schedule(),before);
   await at(due-60000);
   assert.deepEqual(await schedule(),before);
