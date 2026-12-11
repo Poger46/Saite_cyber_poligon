@@ -282,6 +282,36 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       assert.equal(response.status(),200);
       return {command:response.request().postDataJSON(),receipt:await response.json()};
     }
+    if(scenario==='backdoor-control') {
+      const page=await context.newPage();
+      const {action,gateway}=attempt;
+      let button;
+      if(action==='release-backdoor') {
+        await page.goto(origin+'/#corporation');
+        button=page.locator(`#corporation [data-command="release-backdoor"][data-link="${attempt.link}"]`);
+      } else {
+        await page.goto(origin+'/#nodes');
+        await page.locator(`.map-node-button[data-id="${gateway}"]`).click();
+        const card=page.locator('.map-inspector');
+        if(action==='remove-backdoor' || action==='scan-network') {
+          await card.locator('a.segment-link').click();
+          button=page.getByRole('button',{name:action==='scan-network'?/Сканировать свою сеть/:/Удалить игровой бэкдор/});
+        } else button=card.locator(`[data-command="${action}"]`);
+      }
+      // Capture the real HTTP receipt before the client refresh replaces the page.
+      let reply;
+      await page.route('**/api/v1/wave1/training',async route=>{
+        const command=route.request().postDataJSON();
+        const response=await route.fetch();
+        if(command.action===action) reply={command,result:await response.json()};
+        await route.fulfill({response});
+      });
+      const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST' &&
+        r.url().endsWith('/wave1/training') && r.request().postDataJSON().action===action),button.click()]);
+      assert.equal(response.status(),200);
+      assert.ok(reply);
+      return reply;
+    }
     if(scenario==='raid-defense') {
       const page=await context.newPage(),commands=[];
       await page.goto(origin+'/#nodes');

@@ -278,6 +278,24 @@ export async function trainingCommand(c,row,s,player,cmd,now,fail,occupied,capac
     if(prior) return transferReceipt(prior);
   }
   if(!member.netrunner) fail(403,'NETRUNNER_REQUIRED','Нужен допуск нетраннера');
+  if(cmd.action==='release-backdoor') {
+    const link=uuid(cmd.link,'link');
+    const prior=(await c.query('SELECT actor,payload,result FROM wave1_recovery_receipts WHERE corporation_id=$1 AND request_id=$2',[id,link])).rows[0];
+    if(prior) {
+      if(prior.actor!==player || prior.payload.action!==cmd.action) fail(409,'BACKDOOR_UNAVAILABLE','Игровой бэкдор уже снят');
+      return prior.result;
+    }
+    const removed=await c.query('UPDATE wave1_backdoors SET deleted=true WHERE id=$1 AND company=$2 AND NOT deleted RETURNING id',[link,id]);
+    if(!removed.rowCount) fail(409,'BACKDOOR_UNAVAILABLE','Игровой бэкдор недоступен');
+    await spendAction(c,player,now,fail);
+    if(s.viaBackdoor===link) {
+      reset(s,'known','Игровой бэкдор снят владельцем. Сеанс закрыт, резерв освобождён.');
+      await save(c,id,s);
+    }
+    const result={link,status:'removed'};
+    await c.query('INSERT INTO wave1_recovery_receipts VALUES($1,$2,$3,$4,$5)',[id,link,player,{action:cmd.action,link},result]);
+    return result;
+  }
   if(!row.online) fail(409,'OFFLINE','Оборудование отключено');
   if (!Number.isSafeInteger(cmd.version) || cmd.version<0 || cmd.version>2147483647) fail(400,'INVALID_VERSION','Неверная версия рейда');
   if(cmd.version!==s.version) {

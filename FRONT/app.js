@@ -482,7 +482,9 @@ function render() {
       }
       for(const node of forecast.nodes.filter(n=>n.kind==='gpu'||n.kind==='support')) {
         const support=stock.training?.backdoors?.supports.find(s=>s.id===node.id);
-        const slots=support?`<p>Слоты поддержки: ${support.used} из ${support.slots} занято</p>`:'';
+        const release=support && stock.training.netrunner?stock.training.backdoors.links.filter(link=>link.support===node.id).map(link=>
+          button('Снять свой бэкдор · шлюз '+link.gateway.slice(0,8)+' · 1 действие','wave-training',`data-command="release-backdoor" data-link="${esc(link.id)}" data-version="${stock.training.version}"`)).join(''):'';
+        const slots=support?`<p>Слоты поддержки: ${support.used} из ${support.slots} занято</p>${release}`:'';
         const stop=support?.on && canManage?button('Выключить поддержку · 1 действие','wave-stop-support',`data-id="${node.id}"`):'';
         $("#corporation").insertAdjacentHTML("afterbegin",`<div class="item"><small>Узел ${esc(node.id.slice(0,8))} · ${node.on?'Работает':'Выключен'}</small>${slots}${stop}${storageUpgradeMarkup(node.upgrade,node.id,canManage&&stock.online&&!stock.debt,node.kind)}</div>`);
       }
@@ -780,6 +782,7 @@ async function action(name, element) {
         payload.gateway=element.dataset.gateway;
       }
       if (element.dataset.support) payload.support=element.dataset.support;
+      if (element.dataset.link) payload.link=element.dataset.link;
       if (element.dataset.node) payload.node=element.dataset.node;
       if (element.dataset.amount) payload.amount=Number(element.dataset.amount);
       try {
