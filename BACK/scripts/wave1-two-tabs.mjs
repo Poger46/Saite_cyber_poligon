@@ -18,17 +18,14 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       await Promise.all([historyTab.goto(origin+'/#trainingRaid'),transferTab.goto(origin+'/#trainingRaid')]);
       const dialog=historyTab.getByRole('dialog',{name:'История квитанций'});
       const rows=dialog.locator('details > summary');
-      async function loadPage(button,before,expectedUrl) {
-        const [response]=await Promise.all([
-          historyTab.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/wave1/transfer-receipts'),
-          button.click()
-        ]);
-        assert.equal(response.status(),200);
-        assert.equal(new URL(response.url()).searchParams.get('before'),String(before));
-        if(expectedUrl) assert.equal(response.url(),expectedUrl);
-        return response.json();
-      }
-      const first=await loadPage(historyTab.getByRole('button',{name:'История квитанций'}),attempt.current);
+      const historyRequest=req=>new URL(req.url()).pathname==='/api/v1/wave1/transfer-receipts';
+      const [initial]=await Promise.all([
+        historyTab.waitForResponse(historyRequest),
+        historyTab.getByRole('button',{name:'История квитанций'}).click()
+      ]);
+      assert.equal(initial.status(),200);
+      assert.equal(new URL(initial.url()).searchParams.get('before'),String(attempt.current));
+      const first=await initial.json();
       await rows.nth(19).waitFor();
       assert.equal(await rows.count(),20);
 
@@ -70,13 +67,36 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       assert.equal(await failed.response(),null);
       assert.deepEqual(await rows.allTextContents(),firstLabels);
       assert.deepEqual(await reservation(),pending);
-      const second=await loadPage(retry,first.nextBefore,failed.url());
+      const retryRequests=[];
+      historyTab.on('request',req=>{
+        if(historyRequest(req)) retryRequests.push([req.method(),req.url()]);
+      });
+      const held=Promise.withResolvers();
+      await historyTab.route(isContinuation,route=>held.resolve(route),{times:1});
+      await retry.click();
+      const route=await held.promise;
+      const upstream=await route.fetch();
+      assert.equal(upstream.status(),200);
+      assert.equal(await more.isDisabled(),true);
+      // Use physical mouse input so the driver does not wait for the button to become enabled.
+      await more.click({force:true});
+      assert.deepEqual(await rows.allTextContents(),firstLabels);
+      assert.deepEqual(await reservation(),pending);
+      const [response]=await Promise.all([
+        historyTab.waitForResponse(historyRequest),
+        route.fulfill({response:upstream})
+      ]);
+      await upstream.dispose();
+      assert.equal(response.status(),200);
+      assert.equal(response.url(),failed.url());
+      const second=await response.json();
       assert.deepEqual(second,lostPage);
       await rows.nth(20).waitFor();
       await more.waitFor({state:'hidden'});
       const shown=(await rows.allTextContents()).map(label=>Number(label.match(/№(\d+)/u)[1]));
       assert.equal(new Set(shown).size,21);
       assert.deepEqual(await reservation(),pending);
+      assert.deepEqual(retryRequests,[['GET',failed.url()]]);
       return {first,second,shown,accepted};
     }
     if(scenario==='transfer-history') {
