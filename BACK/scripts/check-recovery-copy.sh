@@ -116,7 +116,7 @@ fi
 if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
   export WAVE1_TWO_TAB_BRIDGE=1
   suites=(equipment raid equipment-lot unsold-equipment unsold-variations equipment-relot equipment-buyer-default bids recovery)
-  if [[ "$mode" == gateway-discovery ]]; then suites=(raid-defense-tie raid-defense map-raid segment gateway-discovery raid transfers); fi
+  if [[ "$mode" == gateway-discovery ]]; then suites=(raid-defense-restart raid-defense-tie raid-defense map-raid segment gateway-discovery raid transfers); fi
   for suite in "${suites[@]}"; do
     if [[ "$suite" != equipment ]]; then
       runuser -u postgres -- dropdb "$qa"
@@ -133,6 +133,7 @@ if [[ "$mode" == transfer-regression || "$mode" == gateway-discovery ]]; then
       map-raid) marker='PASS map raid';;
       raid-defense) marker='PASS late revocation';;
       raid-defense-tie) marker='PASS raid defense tie: first=delivery';;
+      raid-defense-restart) marker='PASS raid defense tie restart: first=delivery';;
       transfers) marker='PASS Chrome -> Kontur:';;
       equipment) marker='PASS support installments:' ;;
       raid) marker='PASS system raid' ;;

@@ -43,8 +43,8 @@ const restartScenario=process.env.KIT_RESTART_PHASE?.split('-')[0];
 const restartModule={boundaries:'./wave1-kit-boundaries.mjs',decision:'./wave1-kit-decisions.mjs',lower:'./wave1-kit-lower.mjs'}[restartScenario]??'./wave1-kit-restart-cases.mjs';
 const kitRestart=process.argv.includes('--kit-restart-copy')?await import(restartModule):null;
 if(kitRestart) await kitRestart.beforeStart(db,process.env.KIT_RESTART_PHASE);
-const saleCopy=process.argv.includes('--economy-audit-copy') && process.env.ECONOMY_SUITE==='sale-proposals';
-if(!saleCopy) await import('../src/server.mjs');
+const separateWorker=process.argv.includes('--economy-audit-copy') && ['sale-proposals','raid-defense-restart'].includes(process.env.ECONOMY_SUITE);
+if(!separateWorker) await import('../src/server.mjs');
 async function request(path,data,token,expected=200,method=data?'POST':'GET') {
   const res=await fetch(origin+'/api/v1'+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined});
   const body=await res.json();
@@ -124,9 +124,7 @@ try {
       await checkDiscovery({db,request,company,invite,origin});
       await db.end();process.exit(0);
     }
-    if(suite==='sale-proposals') {
-      const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
-      const {browserRun}=await import('./copy-browser.mjs');
+    if(separateWorker) {
       let worker;
       async function launch() {
         worker=spawn(process.execPath,[fileURLToPath(new URL('../src/server.mjs',import.meta.url))],{stdio:['ignore','inherit','inherit']});
@@ -160,7 +158,14 @@ try {
       }
       try {
         await launch();
-        await checkSaleProposals({db,request,company,invite,origin,browserRun,restart});
+        if(suite==='raid-defense-restart') {
+          const {checkDefenseTie}=await import('./wave1-raid-defense-tie.mjs');
+          await checkDefenseTie({db,request,company,invite,restart});
+        } else {
+          const {checkSaleProposals}=await import('./wave1-sale-proposals.mjs');
+          const {browserRun}=await import('./copy-browser.mjs');
+          await checkSaleProposals({db,request,company,invite,origin,browserRun,restart});
+        }
       } finally {await stop();}
       await db.end();process.exit(0);
     }
