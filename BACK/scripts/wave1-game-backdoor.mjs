@@ -140,7 +140,9 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   await cmd(a,'enter-backdoor',{gateway});
   const newSession=await segment(a);
   assert.ok(newSession.expiresAt>winningSession.expiresAt);
-  const activeRaid=await one("SELECT state->>'viaBackdoor' AS link FROM wave1_training WHERE corporation_id=$1",[alpha.id]);
+  const readSession=()=>one("SELECT state->>'sessionId' AS id,state->>'viaBackdoor' AS link FROM wave1_training WHERE corporation_id=$1",[alpha.id]);
+  const activeRaid=await readSession();
+  assert.ok(activeRaid.id);
   assert.equal(activeRaid.link,replacementId);
   assert.equal(await verifySlot(1,true,true),replacementId);
   assert.equal(await wins(),winsBeforeEntry);
@@ -148,4 +150,24 @@ export async function checkGameBackdoor({db,request,company,invite}) {
   const replacementRemovals=await one("SELECT count(*)::int AS total FROM wave1_defense_ops WHERE company=$1 AND action='remove-backdoor' AND backdoor=$2",[gamma.id,replacementId]);
   assert.equal(replacementRemovals.total,0);
   console.log('PASS game backdoor replaced on same gateway: old removal replay returned original receipt, 0 extra actions and 0 removals for detected replacement; active slot 1/4; winning session expired (404), fresh entry through replacement (200), 0 additional wins');
+
+  const actionsWithSessionOpen=await gammaActions();
+  assert.deepEqual(await training(command,g),receipt);
+  assert.equal(await gammaActions(),actionsWithSessionOpen);
+  const verifyOpenSession=async()=>{
+    const current=await segment(a);
+    assert.equal(current.gateway,gateway);
+    assert.equal(current.expiresAt,newSession.expiresAt);
+    assert.deepEqual(await readSession(),activeRaid);
+    assert.equal(await verifySlot(1,true,true),replacementId);
+    const defense=(await segment(g)).defense;
+    assert.deepEqual(defense.pending,[]);
+    assert.deepEqual(defense.backdoors,[{id:replacementId}]);
+    return current.now;
+  };
+  const checkedAt=await verifyOpenSession();
+  // Pass the deadline a new removal would have had.
+  await jump(checkedAt+31000);
+  await verifyOpenSession();
+  console.log('PASS game backdoor old removal during replacement session: original receipt, 0 Gamma actions spent; same session, expiry and link immediately and after 31s, segment 200, active slot 1/4, no pending removal');
 }
