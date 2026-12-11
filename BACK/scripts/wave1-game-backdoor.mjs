@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {gameTime} from '../src/wave1.mjs';
 import {waveActions} from './wave1-test-actions.mjs';
 
-export async function checkGameBackdoor({db,request,company,invite,restart}) {
+export async function checkGameBackdoor({db,request,company,invite,restart,restartBeforeDue=false}) {
   const {view,one,jump,due,cmd}=waveActions(db,request);
   const alpha=await company('Альфа · Поддержка'), gamma=await company('Гамма · Поддержка');
   const a=await invite(alpha,'backdoor_alpha','OWNER',true), g=await invite(gamma,'backdoor_gamma','OWNER',true);
@@ -188,15 +188,32 @@ export async function checkGameBackdoor({db,request,company,invite,restart}) {
   assert.deepEqual((await segment(g)).defense.pending,onlyNewRemoval);
   assert.equal(await gammaActions(),startingActions-2);
 
-  const beforeDeadline=restart?10000:1000;
+  let workers;
+  if(restartBeforeDue) {
+    // Both the shutdown and the replay must fall inside the original 30 seconds.
+    await jump(newReceipt.due-25000);
+    workers=await restart(async()=>{
+      assert.ok(await gameTime(db)<newReceipt.due-20000);
+      await jump(newReceipt.due-20000);
+    });
+    const restored=await segment(g);
+    assert.ok(restored.now<newReceipt.due);
+    assert.deepEqual(restored.defense.pending,onlyNewRemoval);
+    assert.deepEqual(await training(newRemoval,g),newReceipt);
+    const replayed=await segment(g);
+    assert.ok(replayed.now<newReceipt.due);
+    assert.deepEqual(replayed.defense.pending,onlyNewRemoval);
+    assert.equal(await gammaActions(),startingActions-2);
+  }
+  const restartAcrossDue=restart && !restartBeforeDue;
+  const beforeDeadline=restartAcrossDue?10000:1000;
   await jump(newReceipt.due-beforeDeadline);
   const stillOpen=await segment(a);
   assert.ok(stillOpen.now>=newReceipt.due-beforeDeadline && stillOpen.now<newReceipt.due);
   assert.equal(stillOpen.expiresAt,newSession.expiresAt);
   assert.deepEqual(await readSession(),activeRaid);
   assert.equal(await verifySlot(1,true,true),replacementId);
-  let workers;
-  if(restart) {
+  if(restartAcrossDue) {
     const readRemoval=()=>one(`SELECT o.outcome,b.deleted,t.state->>'sessionId' AS session,t.state->>'viaBackdoor' AS link
       FROM wave1_defense_ops o JOIN wave1_backdoors b ON b.id=o.backdoor
       JOIN wave1_training t ON t.corporation_id=b.company WHERE o.id=$1`,[newReceipt.id]);
@@ -221,7 +238,7 @@ export async function checkGameBackdoor({db,request,company,invite,restart}) {
   }
   const completed=await segment(g);
   assert.ok(completed.now>=newReceipt.due && completed.now<newSession.expiresAt);
-  if(!restart) assert.ok(completed.now<newReceipt.due+1000);
+  if(!restartAcrossDue) assert.ok(completed.now<newReceipt.due+1000);
   assert.deepEqual(completed.defense.operation,{action:'remove-backdoor',outcome:'removed',due:newReceipt.due});
   assert.deepEqual(completed.defense.pending,[]);
   assert.deepEqual(completed.defense.backdoors,[]);
@@ -236,7 +253,9 @@ export async function checkGameBackdoor({db,request,company,invite,restart}) {
     {id:newReceipt.id,backdoor:replacementId,outcome:'removed'}
   ]);
   assert.equal(await gammaActions(),startingActions-2);
-  if(restart) {
+  if(restartBeforeDue) {
+    console.log(`PASS game backdoor early restart: worker ${workers.before} -> ${workers.after}; same receipt and deadline on retry before due; t=29s session open, slot 1/4; t=30s session closed, slot 0/4; one completed removal, 2 actions total`);
+  } else if(restartAcrossDue) {
     console.log(`PASS game backdoor restart: worker ${workers.before} -> ${workers.after}; pending offline across deadline; background removal before player requests; session closed, slot 0/4, one removal, identical receipt, 2 actions total including retries`);
   } else {
     console.log('PASS game backdoor pending replacement removal plus old replay: old receipt returned; only new removal pending; t=29s same session and 1/4 slots, t=30s session closed and 0/4 slots, entry denied; 1 new removal, 2 actions total including retries');
