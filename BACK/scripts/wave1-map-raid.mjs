@@ -11,7 +11,7 @@ export async function checkMapRaid({db,request,company,invite,origin,buyMemory=f
   const owner=await invite(alpha,'map_raid_director','OWNER');
   const token=await invite(alpha,'map_raid_alpha','MEMBER',true);
   const defender=await invite(gamma,'map_raid_gamma','OWNER');
-  const {gateway_id:gateway,storage_id:storage}=await one('SELECT gateway_id,storage_id FROM wave1_companies WHERE corporation_id=$1',[gamma.id]);
+  const {gateway_id:gateway,gpu_id:gpu,storage_id:storage}=await one('SELECT gateway_id,gpu_id,storage_id FROM wave1_companies WHERE corporation_id=$1',[gamma.id]);
   // Only the two QA companies are aged out of new-company protection.
   await db.query('UPDATE wave1_companies SET born_ms=born_ms-49*3600000::bigint WHERE corporation_id IN ($1,$2)',[alpha.id,gamma.id]);
   await db.query("UPDATE nodes SET difficulty=2,created_at=(SELECT min(created_at)-interval '1 second' FROM nodes) WHERE id=$1",[gateway]);
@@ -43,8 +43,10 @@ export async function checkMapRaid({db,request,company,invite,origin,buyMemory=f
   };
   let commands;
   const clock=advance();
-  try { ({commands}=await browserRun({origin,token,scenario:'map-raid',attempt:{gateway,storage}})); }
+  try { ({commands}=await browserRun({origin,token,scenario:'map-raid',attempt:{gateway,gpu,storage}})); }
   finally {running=false;await clock;}
+  console.log('PASS map target before entry: GPU replaced by storage at the gateway; only the storage card selected after victory');
+  console.log('PASS map target during session: GPU then storage opened directly; selection sent no training commands');
   assert.deepEqual(commands.map(c=>c.action),['move','decode','transfer']);
   for(const body of commands.slice(1)) assert.deepEqual([body.gateway,body.storage],[gateway,storage]);
   assert.equal(commands[2].amount,10);

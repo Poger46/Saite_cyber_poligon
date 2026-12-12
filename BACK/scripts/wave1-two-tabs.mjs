@@ -400,23 +400,51 @@ export async function twoTabRetry({origin,token,lot,amount,change,scenario,node,
       return response.request().postDataJSON();
     }
     if(scenario==='map-raid') {
-      const {gateway,storage}=attempt;
+      const {gateway,gpu,storage}=attempt;
       const page=await context.newPage(), commands=[];
+      let trainingPosts=0;
       page.on('request',req=>{
         if(req.method()!=='POST' || !req.url().endsWith('/wave1/training')) return;
+        trainingPosts++;
         const body=req.postDataJSON();
         if(body.node==='EXIT' || ['decode','transfer'].includes(body.action)) commands.push(body);
       });
       await page.goto(origin+'/#nodes');
       await page.locator('#nodes [data-command="discover"]').click();
-      await page.locator(`.map-node-button[data-id="${storage}"]`).click();
       const card=page.locator('.map-inspector');
-      await card.getByRole('button',{name:'Выбрать сервер'}).click();
-      await card.getByText('Выбранный сервер:',{exact:false}).waitFor();
+      async function choose(id) {
+        await page.locator(`.map-node-button[data-id="${id}"]`).click();
+        const chooseButton=card.locator(`[data-action="choose-raid-server"][data-id="${id}"]`);
+        await chooseButton.waitFor();
+        const name=await card.getByRole('heading').innerText();
+        await chooseButton.click();
+        return name;
+      }
+      async function checkSelectedCard(id) {
+        await page.waitForURL(url=>url.pathname==='/segment.html' &&
+          url.searchParams.get('gateway')===gateway && url.hash==='#node-'+id);
+        const selected=page.locator('#segmentTree .node.selected-server');
+        await selected.getByText('Выбранный сервер',{exact:true}).waitFor();
+        assert.deepEqual(await selected.evaluateAll(cards=>cards.map(c=>c.parentElement.dataset.nodeId)),[id]);
+      }
+      const gatewayTarget=card.locator('p').filter({hasText:'Выбранный сервер:'}).locator('b');
+      for(const id of [gpu,storage]) {
+        const name=await choose(id);
+        await gatewayTarget.filter({hasText:name}).waitFor();
+        assert.equal(await gatewayTarget.innerText(),name);
+      }
       await card.locator('[data-command="scan-gateway"]').click();
       await card.locator('[data-command="play"]').click();
       for(const node of ['A1','D1','G1','EXIT']) await card.locator(`[data-node="${node}"]`).click();
       await card.getByRole('link',{name:'Открыть выбранный сервер'}).click();
+      await checkSelectedCard(storage);
+      const beforeSwitch=trainingPosts;
+      for(const id of [gpu,storage]) {
+        await page.locator('#returnMap').click();
+        await choose(id);
+        await checkSelectedCard(id);
+      }
+      assert.equal(trainingPosts,beforeSwitch);
       const warehouse=page.locator(`[data-node-id="${storage}"]`);
       await warehouse.getByText('Выбранный сервер',{exact:true}).waitFor();
       await warehouse.getByRole('button',{name:/Расшифровать/}).click();
